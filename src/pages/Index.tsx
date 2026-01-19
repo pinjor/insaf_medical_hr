@@ -7,6 +7,7 @@ import { RecentActivity } from "@/components/dashboard/RecentActivity";
 import { UpcomingShifts } from "@/components/dashboard/UpcomingShifts";
 import { LeaveOverview } from "@/components/dashboard/LeaveOverview";
 import { QuickActions } from "@/components/dashboard/QuickActions";
+import { PunchClock } from "@/components/attendance/PunchClock";
 
 const Index = () => {
   return (
@@ -72,79 +73,80 @@ const Index = () => {
           <UpcomingShifts />
         </div>
 
-        {/* Right Column - Quick Actions & Activity */}
+        {/* Right Column - Punch Clock & Quick Actions */}
         <div className="space-y-6">
+          <PunchClock />
           <QuickActions />
-          <RecentActivity />
         </div>
       </div>
 
-      {/* Bottom Section - Leave Overview */}
+      {/* Bottom Section - Leave Overview & Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
         <LeaveOverview />
-        
-        {/* Alerts/Notifications Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.7 }}
-          className="bg-card rounded-xl p-6 shadow-card border border-border/50"
-        >
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="text-lg font-semibold text-foreground">Alerts & Reminders</h3>
-            <span className="flex items-center justify-center w-6 h-6 rounded-full bg-destructive text-destructive-foreground text-xs font-bold">
-              3
-            </span>
-          </div>
-          
-          <div className="space-y-4">
-            <motion.div
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.8 }}
-              className="flex items-start gap-3 p-4 rounded-lg bg-destructive/5 border border-destructive/20"
-            >
-              <AlertCircle className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-foreground">Overtime Alert</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  5 employees have exceeded weekly overtime limits
-                </p>
-              </div>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.9 }}
-              className="flex items-start gap-3 p-4 rounded-lg bg-warning/5 border border-warning/20"
-            >
-              <TrendingUp className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-foreground">Budget Warning</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Department expense budget at 85% utilization
-                </p>
-              </div>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 1.0 }}
-              className="flex items-start gap-3 p-4 rounded-lg bg-info/5 border border-info/20"
-            >
-              <Clock className="w-5 h-5 text-info flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-foreground">Shift Reminder</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Next week's roster needs to be published
-                </p>
-              </div>
-            </motion.div>
-          </div>
-        </motion.div>
+        <RecentActivity />
       </div>
+
+      {/* Alerts Section */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.7 }}
+        className="mt-6 bg-card rounded-xl p-6 shadow-card border border-border/50"
+      >
+        <div className="flex items-center justify-between mb-6">
+          <h3 className="text-lg font-semibold text-foreground">Alerts & Reminders</h3>
+          <span className="flex items-center justify-center w-6 h-6 rounded-full bg-destructive text-destructive-foreground text-xs font-bold">
+            3
+          </span>
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <motion.div
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.8 }}
+            className="flex items-start gap-3 p-4 rounded-lg bg-destructive/5 border border-destructive/20"
+          >
+            <AlertCircle className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-foreground">Overtime Alert</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                5 employees have exceeded weekly overtime limits
+              </p>
+            </div>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.9 }}
+            className="flex items-start gap-3 p-4 rounded-lg bg-warning/5 border border-warning/20"
+          >
+            <TrendingUp className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-foreground">Budget Warning</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Department expense budget at 85% utilization
+              </p>
+            </div>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 1.0 }}
+            className="flex items-start gap-3 p-4 rounded-lg bg-info/5 border border-info/20"
+          >
+            <Clock className="w-5 h-5 text-info flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-foreground">Shift Reminder</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Next week's roster needs to be published
+              </p>
+            </div>
+          </motion.div>
+        </div>
+      </motion.div>
     </MainLayout>
   );
 };
