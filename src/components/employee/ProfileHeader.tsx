@@ -1,0 +1,117 @@
+import { motion } from "framer-motion";
+import { Mail, Phone, MapPin, Calendar, Edit } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+
+interface Employee {
+  id: number;
+  name: string;
+  email: string;
+  phone: string;
+  department: string;
+  designation: string;
+  status: string;
+  avatar: string;
+  location: string;
+  joinDate: string;
+  employeeId: string;
+}
+
+interface ProfileHeaderProps {
+  employee: Employee;
+}
+
+export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="bg-card rounded-xl p-6 shadow-card border border-border/50"
+    >
+      <div className="flex flex-col md:flex-row gap-6">
+        {/* Avatar */}
+        <motion.div
+          initial={{ scale: 0.9, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ delay: 0.1 }}
+          className="flex-shrink-0"
+        >
+          <div className="w-24 h-24 md:w-32 md:h-32 rounded-2xl bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center text-primary-foreground text-3xl md:text-4xl font-bold shadow-glow">
+            {employee.avatar}
+          </div>
+        </motion.div>
+
+        {/* Main Info */}
+        <div className="flex-1">
+          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-3 mb-1">
+                <h1 className="text-2xl md:text-3xl font-bold text-foreground">
+                  {employee.name}
+                </h1>
+                <Badge
+                  className={
+                    employee.status === "active"
+                      ? "bg-success/10 text-success hover:bg-success/20"
+                      : employee.status === "on-leave"
+                      ? "bg-warning/10 text-warning hover:bg-warning/20"
+                      : "bg-destructive/10 text-destructive hover:bg-destructive/20"
+                  }
+                >
+                  {employee.status === "active"
+                    ? "Active"
+                    : employee.status === "on-leave"
+                    ? "On Leave"
+                    : "Inactive"}
+                </Badge>
+              </div>
+              <p className="text-lg text-muted-foreground">{employee.designation}</p>
+              <p className="text-sm text-primary font-medium">{employee.department}</p>
+            </div>
+
+            <Button className="gradient-primary text-primary-foreground shadow-glow">
+              <Edit className="w-4 h-4 mr-2" />
+              Edit Profile
+            </Button>
+          </div>
+
+          {/* Quick Info */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
+            <div className="flex items-center gap-2 text-sm">
+              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                <Mail className="w-4 h-4 text-primary" />
+              </div>
+              <span className="text-muted-foreground truncate">{employee.email}</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                <Phone className="w-4 h-4 text-primary" />
+              </div>
+              <span className="text-muted-foreground">{employee.phone}</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                <MapPin className="w-4 h-4 text-primary" />
+              </div>
+              <span className="text-muted-foreground">{employee.location}</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                <Calendar className="w-4 h-4 text-primary" />
+              </div>
+              <span className="text-muted-foreground">Joined {formatDate(employee.joinDate)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+};

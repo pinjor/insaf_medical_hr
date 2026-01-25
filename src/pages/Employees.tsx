@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Plus, Filter, MoreHorizontal, Mail, Phone, MapPin } from "lucide-react";
 import { MainLayout } from "@/components/layout/MainLayout";
@@ -82,6 +83,7 @@ const employees = [
 ];
 
 const Employees = () => {
+  const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDepartment, setSelectedDepartment] = useState("all");
 
@@ -160,6 +162,7 @@ const Employees = () => {
               exit={{ opacity: 0, scale: 0.9 }}
               transition={{ duration: 0.3, delay: index * 0.05 }}
               whileHover={{ y: -4 }}
+              onClick={() => navigate(`/employees/${employee.id}`)}
               className="bg-card rounded-xl p-6 shadow-card hover:shadow-card-hover border border-border/50 transition-all cursor-pointer group"
             >
               <div className="flex items-start justify-between mb-4">
@@ -181,8 +184,8 @@ const Employees = () => {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem>View Profile</DropdownMenuItem>
-                    <DropdownMenuItem>Edit</DropdownMenuItem>
+                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); navigate(`/employees/${employee.id}`); }}>View Profile</DropdownMenuItem>
+                    <DropdownMenuItem onClick={(e) => e.stopPropagation()}>Edit</DropdownMenuItem>
                     <DropdownMenuItem>View Schedule</DropdownMenuItem>
                     <DropdownMenuItem className="text-destructive">Deactivate</DropdownMenuItem>
                   </DropdownMenuContent>
