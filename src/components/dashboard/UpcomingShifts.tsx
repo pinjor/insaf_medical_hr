@@ -1,42 +1,61 @@
 import { motion } from "framer-motion";
-import { Clock, MapPin, Users } from "lucide-react";
-
-const shifts = [
-  {
-    id: 1,
-    name: "Morning Shift",
-    time: "06:00 - 14:00",
-    department: "Operations",
-    employees: 12,
-    status: "active",
-  },
-  {
-    id: 2,
-    name: "Day Shift",
-    time: "09:00 - 17:00",
-    department: "Administration",
-    employees: 25,
-    status: "upcoming",
-  },
-  {
-    id: 3,
-    name: "Evening Shift",
-    time: "14:00 - 22:00",
-    department: "Customer Support",
-    employees: 8,
-    status: "upcoming",
-  },
-  {
-    id: 4,
-    name: "Night Shift",
-    time: "22:00 - 06:00",
-    department: "Security",
-    employees: 4,
-    status: "scheduled",
-  },
-];
+import { Clock, MapPin, Users, Loader2 } from "lucide-react";
+import { useShifts } from "@/hooks/useShifts";
+import { useShiftTemplates } from "@/hooks/useShifts";
+import { useEmployees } from "@/hooks/useEmployees";
+import { useRole } from "@/hooks/useRole";
+import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
+import { format, startOfDay, endOfDay } from "date-fns";
+import { useMemo } from "react";
 
 export const UpcomingShifts = () => {
+  const { isAdmin, isManagerOrAdmin } = useRole();
+  const { data: currentEmployee } = useCurrentEmployee();
+  const today = new Date();
+  const todayStart = format(startOfDay(today), "yyyy-MM-dd");
+  const todayEnd = format(endOfDay(today), "yyyy-MM-dd");
+  
+  const { data: shifts = [], isLoading: shiftsLoading } = useShifts(todayStart, todayEnd);
+  const { data: templates = [] } = useShiftTemplates();
+  const { data: employees = [], isLoading: employeesLoading } = useEmployees();
+
+  // Group shifts by template and get employee count
+  // For employees: filter to show only their shifts
+  const shiftsByTemplate = useMemo(() => {
+    const grouped = new Map();
+    
+    // Filter shifts based on role
+    const relevantShifts = isAdmin || isManagerOrAdmin 
+      ? shifts 
+      : shifts.filter(shift => shift.employee_id === currentEmployee?.id);
+    
+    relevantShifts.forEach(shift => {
+      const template = templates.find(t => t.id === shift.shift_template_id);
+      if (!template) return;
+      
+      const key = template.id;
+      if (!grouped.has(key)) {
+        grouped.set(key, {
+          id: template.id,
+          name: template.name,
+          startTime: template.start_time,
+          endTime: template.end_time,
+          employees: new Set(),
+          status: shift.status,
+        });
+      }
+      
+      grouped.get(key).employees.add(shift.employee_id);
+    });
+    
+    return Array.from(grouped.values()).map(group => ({
+      id: group.id,
+      name: group.name,
+      time: `${group.startTime} - ${group.endTime}`,
+      employees: group.employees.size,
+      status: group.status === "active" ? "active" : group.status === "scheduled" ? "scheduled" : "upcoming",
+    }));
+  }, [shifts, templates, isAdmin, isManagerOrAdmin, currentEmployee?.id]);
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -45,13 +64,22 @@ export const UpcomingShifts = () => {
       className="bg-card rounded-xl p-6 shadow-card border border-border/50"
     >
       <div className="flex items-center justify-between mb-6">
-        <h3 className="text-lg font-semibold text-foreground">Today's Shifts</h3>
+        <h3 className="text-lg font-semibold text-foreground">
+          {isAdmin || isManagerOrAdmin ? "Today's Shifts" : "My Shifts"}
+        </h3>
         <span className="text-xs font-medium text-muted-foreground bg-muted px-3 py-1 rounded-full">
           {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
         </span>
       </div>
       <div className="space-y-3">
-        {shifts.map((shift, index) => (
+        {shiftsLoading || employeesLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="w-6 h-6 animate-spin text-primary" />
+          </div>
+        ) : shiftsByTemplate.length === 0 ? (
+          <p className="text-sm text-muted-foreground text-center py-4">No shifts scheduled for today</p>
+        ) : (
+          shiftsByTemplate.map((shift, index) => (
           <motion.div
             key={shift.id}
             initial={{ opacity: 0, x: 20 }}
@@ -66,9 +94,9 @@ export const UpcomingShifts = () => {
                 ? "bg-warning"
                 : "bg-muted-foreground/30"
             }`} />
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between mb-1">
-                <h4 className="font-medium text-foreground group-hover:text-primary transition-colors">
+                <h4 className="font-medium text-foreground group-hover:text-primary transition-colors truncate pr-2">
                   {shift.name}
                 </h4>
                 <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
@@ -97,7 +125,8 @@ export const UpcomingShifts = () => {
               </div>
             </div>
           </motion.div>
-        ))}
+          ))
+        )}
       </div>
     </motion.div>
   );

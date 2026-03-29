@@ -1,33 +1,50 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { Mail, Phone, MapPin, Calendar, Edit } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-
-interface Employee {
-  id: number;
-  name: string;
-  email: string;
-  phone: string;
-  department: string;
-  designation: string;
-  status: string;
-  avatar: string;
-  location: string;
-  joinDate: string;
-  employeeId: string;
-}
+import { toast } from "sonner";
+import { EditEmployeeDialog } from "@/components/employees/EditEmployeeDialog";
+import { Employee } from "@/services/employees";
+import { ImageUpload } from "./ImageUpload";
+import { useAuth } from "@/contexts/AuthContext";
+import { useUpdateEmployee } from "@/hooks/useEmployees";
 
 interface ProfileHeaderProps {
   employee: Employee;
 }
 
 export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const { user } = useAuth();
+  const updateEmployee = useUpdateEmployee();
+  
+  // Check if current user can edit this profile (own profile or admin)
+  const canEdit = user?.id === employee.user_id || user?.role === "admin";
+
   const formatDate = (dateStr: string) => {
     return new Date(dateStr).toLocaleDateString("en-US", {
       year: "numeric",
       month: "long",
       day: "numeric",
     });
+  };
+
+  const handleImageChange = async (imageData: string | null) => {
+    if (!canEdit) {
+      toast.error("You don't have permission to edit this profile");
+      return;
+    }
+
+    try {
+      await updateEmployee.mutateAsync({
+        id: employee.id,
+        updates: { avatar: imageData },
+      });
+      toast.success("Profile picture updated successfully");
+    } catch (error: any) {
+      toast.error(error.message || "Failed to update profile picture");
+    }
   };
 
   return (
@@ -44,9 +61,13 @@ export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
           transition={{ delay: 0.1 }}
           className="flex-shrink-0"
         >
-          <div className="w-24 h-24 md:w-32 md:h-32 rounded-2xl bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center text-primary-foreground text-3xl md:text-4xl font-bold shadow-glow">
-            {employee.avatar}
-          </div>
+          <ImageUpload
+            currentImage={employee.avatar}
+            onImageChange={handleImageChange}
+            size="md"
+            disabled={!canEdit || updateEmployee.isPending}
+            name={employee.full_name}
+          />
         </motion.div>
 
         {/* Main Info */}
@@ -55,7 +76,7 @@ export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
             <div>
               <div className="flex items-center gap-3 mb-1">
                 <h1 className="text-2xl md:text-3xl font-bold text-foreground">
-                  {employee.name}
+                  {employee.full_name}
                 </h1>
                 <Badge
                   className={
@@ -77,7 +98,10 @@ export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
               <p className="text-sm text-primary font-medium">{employee.department}</p>
             </div>
 
-            <Button className="gradient-primary text-primary-foreground shadow-glow">
+            <Button 
+              className="gradient-primary text-primary-foreground shadow-glow"
+              onClick={() => setEditDialogOpen(true)}
+            >
               <Edit className="w-4 h-4 mr-2" />
               Edit Profile
             </Button>
@@ -107,11 +131,18 @@ export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
               <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
                 <Calendar className="w-4 h-4 text-primary" />
               </div>
-              <span className="text-muted-foreground">Joined {formatDate(employee.joinDate)}</span>
+              <span className="text-muted-foreground">Joined {formatDate(employee.join_date)}</span>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Edit Employee Dialog */}
+      <EditEmployeeDialog 
+        open={editDialogOpen} 
+        onOpenChange={setEditDialogOpen}
+        employee={employee}
+      />
     </motion.div>
   );
 };

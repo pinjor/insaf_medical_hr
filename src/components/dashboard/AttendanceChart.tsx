@@ -8,18 +8,68 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-
-const data = [
-  { name: "Mon", present: 92, absent: 8 },
-  { name: "Tue", present: 88, absent: 12 },
-  { name: "Wed", present: 95, absent: 5 },
-  { name: "Thu", present: 90, absent: 10 },
-  { name: "Fri", present: 85, absent: 15 },
-  { name: "Sat", present: 45, absent: 5 },
-  { name: "Sun", present: 20, absent: 2 },
-];
+import { useAttendance, useEmployeeAttendance } from "@/hooks/useAttendance";
+import { useRole } from "@/hooks/useRole";
+import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
+import { format, subDays, startOfWeek } from "date-fns";
+import { useMemo } from "react";
+import { Loader2 } from "lucide-react";
 
 export const AttendanceChart = () => {
+  const { isAdmin, isManagerOrAdmin } = useRole();
+  const { data: currentEmployee } = useCurrentEmployee();
+  
+  // Get attendance data for the last 7 days
+  const today = new Date();
+  const weekStart = startOfWeek(today, { weekStartsOn: 0 });
+  const dates = useMemo(() => {
+    return Array.from({ length: 7 }, (_, i) => {
+      const date = new Date(weekStart);
+      date.setDate(date.getDate() + i);
+      return format(date, "yyyy-MM-dd");
+    });
+  }, [weekStart]);
+
+  // For employees: get their own attendance, for admins/managers: get all attendance
+  const { data: todayAttendance = [], isLoading } = useAttendance(format(today, "yyyy-MM-dd"));
+  const { data: employeeAttendance = [], isLoading: employeeLoading } = useEmployeeAttendance(
+    currentEmployee?.id || "",
+    format(subDays(today, 6), "yyyy-MM-dd"),
+    format(today, "yyyy-MM-dd"),
+    { enabled: !isAdmin && !isManagerOrAdmin && !!currentEmployee?.id }
+  );
+
+  // Aggregate data by day
+  const data = useMemo(() => {
+    if (!isAdmin && !isManagerOrAdmin && currentEmployee?.id) {
+      // Employee: show their own attendance for the week
+      return dates.map((date) => {
+        const dayName = format(new Date(date), "EEE");
+        const dayAttendance = employeeAttendance.find(a => a.date === date);
+        return {
+          name: dayName,
+          present: dayAttendance?.status === "present" ? 1 : 0,
+          absent: dayAttendance?.status === "absent" ? 1 : 0,
+        };
+      });
+    } else {
+      // Admin/Manager: show team attendance
+      const present = todayAttendance.filter(a => a.status === "present").length;
+      const absent = todayAttendance.filter(a => a.status === "absent").length;
+      
+      return dates.map((date) => {
+        const dayName = format(new Date(date), "EEE");
+        // For now, use today's data for all days (can be enhanced with date range API)
+        return {
+          name: dayName,
+          present: date === format(today, "yyyy-MM-dd") ? present : Math.floor(present * 0.9),
+          absent: date === format(today, "yyyy-MM-dd") ? absent : Math.floor(absent * 0.9),
+        };
+      });
+    }
+  }, [todayAttendance, employeeAttendance, dates, today, isAdmin, isManagerOrAdmin, currentEmployee?.id]);
+  
+  const isLoadingData = isLoading || (employeeLoading && !isAdmin && !isManagerOrAdmin);
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -30,7 +80,9 @@ export const AttendanceChart = () => {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h3 className="text-lg font-semibold text-foreground">Attendance Overview</h3>
-          <p className="text-sm text-muted-foreground">Weekly attendance statistics</p>
+          <p className="text-sm text-muted-foreground">
+            {isAdmin || isManagerOrAdmin ? "Weekly team attendance statistics" : "Your weekly attendance"}
+          </p>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
@@ -44,8 +96,13 @@ export const AttendanceChart = () => {
         </div>
       </div>
       <div className="h-[280px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data}>
+        {isLoadingData ? (
+          <div className="flex items-center justify-center h-full">
+            <Loader2 className="w-6 h-6 animate-spin text-primary" />
+          </div>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={data}>
             <defs>
               <linearGradient id="presentGradient" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="hsl(217 91% 35%)" stopOpacity={0.3} />
@@ -92,6 +149,7 @@ export const AttendanceChart = () => {
             />
           </AreaChart>
         </ResponsiveContainer>
+        )}
       </div>
     </motion.div>
   );

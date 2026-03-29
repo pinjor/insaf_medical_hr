@@ -1,7 +1,36 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { NavLink, useLocation } from "react-router-dom";
 import {
+  LayoutDashboard,
+  Users,
+  User,
+  AlertCircle,
+  Calendar,
+  CalendarDays,
+  Clock,
+  Plane,
+  Receipt,
+  BarChart3,
+  CheckCircle,
+  Settings,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  Building2,
+  Fingerprint,
+  Wallet,
+  FlaskConical,
+  ClipboardList,
+  ListChecks,
+  FileText
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
+import { getAccessibleMenus, UserRole } from "@/lib/rbac";
+
+// Icon mapping
+const iconMap: Record<string, any> = {
   LayoutDashboard,
   Users,
   Calendar,
@@ -9,27 +38,38 @@ import {
   Plane,
   Receipt,
   BarChart3,
+  CheckCircle,
   Settings,
-  ChevronLeft,
-  ChevronRight,
-  Building2,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-
-const menuItems = [
-  { icon: LayoutDashboard, label: "Dashboard", path: "/" },
-  { icon: Users, label: "Employees", path: "/employees" },
-  { icon: Calendar, label: "Shifts & Roster", path: "/shifts" },
-  { icon: Clock, label: "Attendance", path: "/attendance" },
-  { icon: Plane, label: "Leave", path: "/leave" },
-  { icon: Receipt, label: "Expenses", path: "/expenses" },
-  { icon: BarChart3, label: "Reports", path: "/reports" },
-  { icon: Settings, label: "Settings", path: "/settings" },
-];
+  Fingerprint,
+  Wallet,
+  // Extra icons for submenu
+  FlaskConical,
+  ClipboardList,
+  ListChecks,
+  FileText,
+  User,
+  AlertCircle,
+  CalendarDays,
+};
 
 export const Sidebar = () => {
   const [collapsed, setCollapsed] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const location = useLocation();
+  const { user } = useAuth();
+  const userRole = (user?.role || "employee") as UserRole;
+  const accessibleMenus = getAccessibleMenus(userRole);
+
+  // Open the submenu for the active parent by default
+  useEffect(() => {
+    const updates: Record<string, boolean> = {};
+    accessibleMenus.forEach((m) => {
+      if (m.children?.length) {
+        updates[m.path] = location.pathname.startsWith(m.path);
+      }
+    });
+    setOpenGroups((prev) => ({ ...updates, ...prev }));
+  }, [location.pathname]);
 
   return (
     <motion.aside
@@ -55,8 +95,8 @@ export const Sidebar = () => {
                 exit={{ opacity: 0, x: -10 }}
                 transition={{ duration: 0.2 }}
               >
-                <h1 className="text-lg font-bold text-sidebar-foreground">Treal</h1>
-                <p className="text-xs text-sidebar-foreground/60">Workforce Suite</p>
+                <h1 className="text-lg font-bold text-sidebar-foreground">Innovasi Hrm</h1>
+                <p className="text-xs text-sidebar-foreground/60">HR Management Suite</p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -66,8 +106,9 @@ export const Sidebar = () => {
       {/* Navigation */}
       <nav className="flex-1 py-4 px-3 overflow-y-auto">
         <ul className="space-y-1">
-          {menuItems.map((item, index) => {
+          {accessibleMenus.map((item, index) => {
             const isActive = location.pathname === item.path;
+            const IconComponent = iconMap[item.icon];
             return (
               <motion.li
                 key={item.path}
@@ -75,40 +116,93 @@ export const Sidebar = () => {
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: index * 0.05 }}
               >
-                <NavLink
-                  to={item.path}
-                  className={cn(
-                    "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group relative",
-                    isActive
-                      ? "bg-sidebar-accent text-sidebar-primary"
-                      : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-                  )}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="activeTab"
-                      className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-sidebar-primary rounded-r-full"
-                      transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                    />
-                  )}
-                  <item.icon className={cn(
-                    "w-5 h-5 flex-shrink-0 transition-transform duration-200",
-                    !isActive && "group-hover:scale-110"
-                  )} />
-                  <AnimatePresence>
-                    {!collapsed && (
-                      <motion.span
-                        initial={{ opacity: 0, width: 0 }}
-                        animate={{ opacity: 1, width: "auto" }}
-                        exit={{ opacity: 0, width: 0 }}
-                        transition={{ duration: 0.2 }}
-                        className="text-sm font-medium whitespace-nowrap overflow-hidden"
-                      >
-                        {item.label}
-                      </motion.span>
+                <div className="relative">
+                  <NavLink
+                    to={item.path}
+                    className={cn(
+                      "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group relative",
+                      isActive
+                        ? "bg-sidebar-accent text-sidebar-primary"
+                        : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
                     )}
-                  </AnimatePresence>
-                </NavLink>
+                  >
+                    {isActive && (
+                      <motion.div
+                        layoutId="activeTab"
+                        className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-sidebar-primary rounded-r-full"
+                        transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                      />
+                    )}
+                    {IconComponent && (
+                      <IconComponent className={cn(
+                        "w-5 h-5 flex-shrink-0 transition-transform duration-200",
+                        !isActive && "group-hover:scale-110"
+                      )} />
+                    )}
+                    <AnimatePresence>
+                      {!collapsed && (
+                        <motion.span
+                          initial={{ opacity: 0, width: 0 }}
+                          animate={{ opacity: 1, width: "auto" }}
+                          exit={{ opacity: 0, width: 0 }}
+                          transition={{ duration: 0.2 }}
+                          className="text-sm font-medium whitespace-nowrap overflow-hidden flex-1 text-left"
+                        >
+                          {item.label}
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                    {item.children && !collapsed && (
+                      <button
+                        type="button"
+                        aria-label="Toggle submenu"
+                        className="ml-auto p-1 rounded hover:bg-sidebar-accent/60"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setOpenGroups((prev) => ({ ...prev, [item.path]: !prev[item.path] }));
+                        }}
+                      >
+                        {openGroups[item.path] ? (
+                          <ChevronDown className="w-4 h-4" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4" />
+                        )}
+                      </button>
+                    )}
+                  </NavLink>
+                </div>
+                {/* Submenu for items with children */}
+                {item.children && openGroups[item.path] && (
+                  <ul className="mt-1 ml-6 space-y-1">
+                    {item.children.map((child) => {
+                      const ChildIcon = child.icon ? iconMap[child.icon] : null;
+                      const childActive = location.pathname.startsWith(child.path);
+                      return (
+                        <li key={child.path}>
+                          <NavLink
+                            to={child.path}
+                            className={cn(
+                              "group flex items-center gap-2 px-3 py-2 rounded-md relative",
+                              childActive
+                                ? "bg-sidebar-accent/60 text-sidebar-primary"
+                                : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50"
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 rounded-r-full transition-opacity",
+                                childActive ? "bg-sidebar-primary opacity-100" : "bg-sidebar-primary/60 opacity-0 group-hover:opacity-70"
+                              )}
+                            />
+                            {ChildIcon && <ChildIcon className="w-4 h-4" />}
+                            <span className="text-sm">{child.label}</span>
+                          </NavLink>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </motion.li>
             );
           })}

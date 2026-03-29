@@ -1,20 +1,94 @@
 import { motion } from "framer-motion";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
-
-const leaveData = [
-  { name: "Annual Leave", value: 45, color: "hsl(217 91% 35%)" },
-  { name: "Sick Leave", value: 20, color: "hsl(0 84% 60%)" },
-  { name: "Personal Leave", value: 15, color: "hsl(180 55% 40%)" },
-  { name: "Remaining", value: 20, color: "hsl(210 20% 94%)" },
-];
-
-const pendingRequests = [
-  { id: 1, name: "John Smith", days: 3, type: "Annual", avatar: "JS" },
-  { id: 2, name: "Emma Wilson", days: 1, type: "Sick", avatar: "EW" },
-  { id: 3, name: "Michael Brown", days: 5, type: "Personal", avatar: "MB" },
-];
+import { useLeaveRequests } from "@/hooks/useLeave";
+import { useEmployees } from "@/hooks/useEmployees";
+import { useRole } from "@/hooks/useRole";
+import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
+import { useLeaveBalance } from "@/hooks/useLeave";
+import { Loader2 } from "lucide-react";
+import { useMemo } from "react";
 
 export const LeaveOverview = () => {
+  const { isAdmin, isManagerOrAdmin } = useRole();
+  const { data: currentEmployee } = useCurrentEmployee();
+  
+  // For employees: get their own leave requests and balance
+  // For admins/managers: get pending requests to approve
+  const { data: leaveRequests = [], isLoading } = useLeaveRequests(
+    isAdmin || isManagerOrAdmin ? undefined : currentEmployee?.id,
+    isAdmin || isManagerOrAdmin ? "pending" : undefined
+  );
+  const { data: employees = [], isLoading: employeesLoading } = useEmployees();
+  const { data: leaveBalance = [], isLoading: balanceLoading } = useLeaveBalance(
+    currentEmployee?.id,
+    undefined,
+    { enabled: !isAdmin && !isManagerOrAdmin && !!currentEmployee?.id }
+  );
+  
+  const employeeMap = new Map(employees.map(emp => [emp.id, emp]));
+  
+  const normalizeText = (value: string | undefined, fallback = "Unknown") => {
+    const v = (value || "").replace(/\s+/g, " ").trim();
+    if (!v) return fallback;
+    return v.length > 60 ? `${v.slice(0, 57)}...` : v;
+  };
+
+  // For employees: show their leave balance
+  // For admins/managers: show pending requests to approve
+  const pendingRequests = useMemo(() => {
+    if (isAdmin || isManagerOrAdmin) {
+      return leaveRequests
+        .filter(req => req.status === "pending")
+        .slice(0, 3)
+        .map(req => {
+          const employee = employeeMap.get(req.employee_id);
+          const avatarRaw = employee?.avatar || employee?.full_name?.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) || "U";
+          const avatar = String(avatarRaw).slice(0, 2).toUpperCase();
+          return {
+            id: req.id,
+            name: normalizeText(employee?.full_name, "Unknown"),
+            days: req.days,
+            type: normalizeText(req.leave_type?.name, "Leave"),
+            avatar,
+          };
+        });
+    } else {
+      // Employee: show their own pending requests
+      return leaveRequests
+        .filter(req => req.status === "pending")
+        .slice(0, 3)
+        .map(req => ({
+          id: req.id,
+          name: "My Request",
+          days: req.days,
+          type: req.leave_type?.name || "Leave",
+          avatar: currentEmployee?.full_name?.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) || "U",
+        }));
+    }
+  }, [leaveRequests, employees, isAdmin, isManagerOrAdmin, currentEmployee, employeeMap]);
+
+  // Calculate leave data
+  const leaveData = useMemo(() => {
+    if (isAdmin || isManagerOrAdmin) {
+      // Admin/Manager: show distribution of pending requests
+      return [
+        { name: "Annual Leave", value: pendingRequests.filter(r => r.type.includes("Annual")).length * 20, color: "hsl(217 91% 35%)" },
+        { name: "Sick Leave", value: pendingRequests.filter(r => r.type.includes("Sick")).length * 10, color: "hsl(0 84% 60%)" },
+        { name: "Personal Leave", value: pendingRequests.filter(r => r.type.includes("Personal")).length * 5, color: "hsl(180 55% 40%)" },
+        { name: "Remaining", value: Math.max(0, 100 - pendingRequests.length * 15), color: "hsl(210 20% 94%)" },
+      ].filter(item => item.value > 0);
+    } else {
+      // Employee: show their leave balance
+      const totalDays = leaveBalance.reduce((sum, bal) => sum + (bal.total_days || 0), 0);
+      const usedDays = leaveBalance.reduce((sum, bal) => sum + (bal.used_days || 0), 0);
+      const remainingDays = totalDays - usedDays;
+      
+      return [
+        { name: "Used", value: usedDays, color: "hsl(0 84% 60%)" },
+        { name: "Remaining", value: remainingDays, color: "hsl(217 91% 35%)" },
+      ].filter(item => item.value > 0);
+    }
+  }, [pendingRequests, leaveBalance, isAdmin, isManagerOrAdmin]);
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -22,7 +96,9 @@ export const LeaveOverview = () => {
       transition={{ duration: 0.4, delay: 0.6 }}
       className="bg-card rounded-xl p-6 shadow-card border border-border/50"
     >
-      <h3 className="text-lg font-semibold text-foreground mb-6">Leave Overview</h3>
+      <h3 className="text-lg font-semibold text-foreground mb-6">
+        {isAdmin || isManagerOrAdmin ? "Leave Overview" : "My Leave Balance"}
+      </h3>
       
       <div className="grid grid-cols-2 gap-6">
         {/* Pie Chart */}
@@ -70,13 +146,25 @@ export const LeaveOverview = () => {
         </div>
       </div>
 
-      {/* Pending Requests */}
+      {/* Pending Requests / My Requests */}
       <div className="mt-6 pt-6 border-t border-border">
         <h4 className="text-sm font-medium text-muted-foreground mb-4">
-          Pending Approvals ({pendingRequests.length})
+          {isAdmin || isManagerOrAdmin 
+            ? `Pending Approvals (${pendingRequests.length})`
+            : `My Pending Requests (${pendingRequests.length})`
+          }
         </h4>
-        <div className="space-y-3">
-          {pendingRequests.map((request, index) => (
+        {isLoading || employeesLoading || balanceLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="w-6 h-6 animate-spin text-primary" />
+          </div>
+        ) : pendingRequests.length === 0 ? (
+          <p className="text-sm text-muted-foreground text-center py-4">
+            {isAdmin || isManagerOrAdmin ? "No pending leave requests" : "No pending leave requests"}
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {pendingRequests.map((request, index) => (
             <motion.div
               key={request.id}
               initial={{ opacity: 0, y: 10 }}
@@ -84,28 +172,33 @@ export const LeaveOverview = () => {
               transition={{ delay: 0.8 + index * 0.1 }}
               className="flex items-center justify-between p-2 rounded-lg hover:bg-muted/50 transition-colors"
             >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium text-primary">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium text-primary shrink-0 overflow-hidden">
                   {request.avatar}
                 </div>
-                <div>
-                  <p className="text-sm font-medium text-foreground">{request.name}</p>
-                  <p className="text-xs text-muted-foreground">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground truncate">{request.name}</p>
+                  <p className="text-xs text-muted-foreground truncate">
                     {request.days} days • {request.type}
                   </p>
                 </div>
               </div>
-              <div className="flex gap-2">
-                <button className="px-3 py-1 text-xs font-medium bg-success/10 text-success rounded-md hover:bg-success/20 transition-colors">
-                  Approve
-                </button>
-                <button className="px-3 py-1 text-xs font-medium bg-destructive/10 text-destructive rounded-md hover:bg-destructive/20 transition-colors">
-                  Deny
-                </button>
-              </div>
+              {isAdmin || isManagerOrAdmin ? (
+                <div className="flex gap-2">
+                  <button className="px-3 py-1 text-xs font-medium bg-success/10 text-success rounded-md hover:bg-success/20 transition-colors">
+                    Approve
+                  </button>
+                  <button className="px-3 py-1 text-xs font-medium bg-destructive/10 text-destructive rounded-md hover:bg-destructive/20 transition-colors">
+                    Deny
+                  </button>
+                </div>
+              ) : (
+                <span className="text-xs text-muted-foreground">Pending</span>
+              )}
             </motion.div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </motion.div>
   );

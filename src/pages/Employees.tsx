@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Plus, Filter, MoreHorizontal, Mail, Phone, MapPin } from "lucide-react";
-import { MainLayout } from "@/components/layout/MainLayout";
+import { Search, Plus, Filter, MoreHorizontal, Mail, Phone, MapPin, Loader2, Edit, Calendar, Trash2, List, Grid3x3, User, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,96 +10,154 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
 import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import { useEmployees, useDeleteEmployee, useUpdateEmployee } from "@/hooks/useEmployees";
+import { AddEmployeeDialog } from "@/components/employees/AddEmployeeDialog";
+import { EditEmployeeDialog } from "@/components/employees/EditEmployeeDialog";
+import { useRole } from "@/hooks/useRole";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 
-const employees = [
-  {
-    id: 1,
-    name: "Sarah Johnson",
-    email: "sarah.johnson@treal.com",
-    phone: "+1 (555) 123-4567",
-    department: "Engineering",
-    designation: "Senior Developer",
-    status: "active",
-    avatar: "SJ",
-    location: "New York",
-  },
-  {
-    id: 2,
-    name: "Michael Chen",
-    email: "michael.chen@treal.com",
-    phone: "+1 (555) 234-5678",
-    department: "Design",
-    designation: "UI/UX Lead",
-    status: "active",
-    avatar: "MC",
-    location: "San Francisco",
-  },
-  {
-    id: 3,
-    name: "Emily Davis",
-    email: "emily.davis@treal.com",
-    phone: "+1 (555) 345-6789",
-    department: "Marketing",
-    designation: "Marketing Manager",
-    status: "on-leave",
-    avatar: "ED",
-    location: "Chicago",
-  },
-  {
-    id: 4,
-    name: "James Wilson",
-    email: "james.wilson@treal.com",
-    phone: "+1 (555) 456-7890",
-    department: "Operations",
-    designation: "Operations Specialist",
-    status: "active",
-    avatar: "JW",
-    location: "Austin",
-  },
-  {
-    id: 5,
-    name: "Amanda Rodriguez",
-    email: "amanda.rodriguez@treal.com",
-    phone: "+1 (555) 567-8901",
-    department: "HR",
-    designation: "HR Coordinator",
-    status: "active",
-    avatar: "AR",
-    location: "Miami",
-  },
-  {
-    id: 6,
-    name: "David Thompson",
-    email: "david.thompson@treal.com",
-    phone: "+1 (555) 678-9012",
-    department: "Finance",
-    designation: "Financial Analyst",
-    status: "inactive",
-    avatar: "DT",
-    location: "Boston",
-  },
-];
+type ViewMode = "grid" | "list";
+
+type SortOption = "alphabetical" | "recent";
 
 const Employees = () => {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDepartment, setSelectedDepartment] = useState("all");
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [sortOption, setSortOption] = useState<SortOption>("alphabetical");
+  const [newlyAddedIds, setNewlyAddedIds] = useState<Set<string>>(new Set());
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(12);
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
+  const { data: employees = [], isLoading, error } = useEmployees();
+  const deleteEmployee = useDeleteEmployee();
+  const { isAdmin, hasPermission } = useRole();
+  const { confirm, Dialog } = useConfirmDialog();
 
-  const filteredEmployees = employees.filter((employee) => {
-    const matchesSearch =
-      employee.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      employee.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      employee.department.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesDepartment =
-      selectedDepartment === "all" || employee.department === selectedDepartment;
-    return matchesSearch && matchesDepartment;
-  });
+  // If user gets 403, they shouldn't be on this page - redirect handled by RoleProtectedRoute
+  // But handle gracefully in case of race condition
+  useEffect(() => {
+    if (error && (error as any)?.status === 403) {
+      // RoleProtectedRoute should handle this, but just in case
+      console.warn("Access denied to employees list - user should be redirected");
+    }
+  }, [error]);
 
-  const departments = ["all", ...new Set(employees.map((e) => e.department))];
+  const filteredEmployees = useMemo(() => {
+    if (!employees || employees.length === 0) return [];
+    
+    let filtered = employees.filter((employee) => {
+      const matchesSearch =
+        employee.full_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        employee.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        employee.department?.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesDepartment =
+        selectedDepartment === "all" || employee.department === selectedDepartment;
+      return matchesSearch && matchesDepartment;
+    });
+
+    // Sort employees
+    if (sortOption === "recent") {
+      // Sort by created_at descending (newest first)
+      filtered = [...filtered].sort((a, b) => {
+        const dateA = new Date(a.created_at).getTime();
+        const dateB = new Date(b.created_at).getTime();
+        return dateB - dateA;
+      });
+    } else {
+      // Alphabetical sort (default)
+      // If there are newly added employees, show them first, then sort alphabetically
+      const newlyAdded = filtered.filter(emp => newlyAddedIds.has(emp.id));
+      const others = filtered.filter(emp => !newlyAddedIds.has(emp.id));
+      
+      newlyAdded.sort((a, b) => 
+        (a.full_name || "").localeCompare(b.full_name || "")
+      );
+      others.sort((a, b) => 
+        (a.full_name || "").localeCompare(b.full_name || "")
+      );
+      
+      filtered = [...newlyAdded, ...others];
+    }
+
+    return filtered;
+  }, [employees, searchQuery, selectedDepartment, sortOption, newlyAddedIds]);
+
+  // Pagination calculations
+  const totalEmployees = filteredEmployees.length;
+  const totalPages = Math.ceil(totalEmployees / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const endIndex = startIndex + itemsPerPage;
+  const paginatedEmployees = filteredEmployees.slice(startIndex, endIndex);
+
+  // Reset to page 1 when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedDepartment, sortOption]);
+
+  const departments = useMemo(() => {
+    // Only show departments that currently have employees
+    const depts = employees
+      .map((e) => e.department)
+      .filter((d): d is string => !!d);
+    const uniqueDepts = Array.from(new Set(depts)).sort();
+    return ["all", ...uniqueDepts];
+  }, [employees]);
+
+  const handleDelete = async (id: string, name: string) => {
+    confirm(
+      `Are you sure you want to delete ${name}? This action cannot be undone and will permanently remove the employee from the system.`,
+      async () => {
+        try {
+          await deleteEmployee.mutateAsync(id);
+        } catch (error) {
+          // Error handled by mutation
+        }
+      },
+      {
+        title: "Delete Employee",
+        confirmText: "Delete",
+        cancelText: "Cancel",
+        type: "delete",
+        variant: "destructive",
+      }
+    );
+  };
+
+  if (error) {
+    return (
+      <>
+        <div className="text-center py-12">
+          <p className="text-destructive">Error loading employees: {(error as Error).message}</p>
+        </div>
+      </>
+    );
+  }
 
   return (
-    <MainLayout>
+    <>
+      <Dialog />
       {/* Page Header */}
       <motion.div
         initial={{ opacity: 0, y: -10 }}
@@ -113,7 +170,10 @@ const Employees = () => {
             Manage your workforce directory and employee profiles
           </p>
         </div>
-        <Button className="gradient-primary text-primary-foreground shadow-glow">
+        <Button 
+          className="gradient-primary text-primary-foreground shadow-glow"
+          onClick={() => setAddDialogOpen(true)}
+        >
           <Plus className="w-4 h-4 mr-2" />
           Add Employee
         </Button>
@@ -124,10 +184,11 @@ const Employees = () => {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="flex flex-col md:flex-row gap-4 mb-6"
+        className="flex flex-col gap-4 mb-6"
       >
+        {/* Search Bar */}
         <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none z-10" />
           <Input
             placeholder="Search employees..."
             value={searchQuery}
@@ -135,109 +196,442 @@ const Employees = () => {
             className="pl-10"
           />
         </div>
-        <div className="flex gap-2">
-          {departments.map((dept) => (
-            <Button
-              key={dept}
-              variant={selectedDepartment === dept ? "default" : "outline"}
-              size="sm"
-              onClick={() => setSelectedDepartment(dept)}
-              className="capitalize"
-            >
-              {dept === "all" ? "All" : dept}
-            </Button>
-          ))}
+
+        {/* Filter Controls */}
+        <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+          {/* Department Filter - Scrollable */}
+          <div className="flex-1 w-full sm:w-auto min-w-0">
+            <div className="flex items-center gap-2 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-thin scrollbar-thumb-muted-foreground/30 scrollbar-track-transparent hover:scrollbar-thumb-muted-foreground/50">
+              {departments.map((dept) => (
+                <Button
+                  key={dept}
+                  variant={selectedDepartment === dept ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setSelectedDepartment(dept)}
+                  className="capitalize whitespace-nowrap flex-shrink-0"
+                >
+                  {dept === "all" ? "All" : dept}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          {/* Sort and View Controls */}
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex items-center gap-1 border rounded-lg p-1 bg-muted/30">
+              <Button
+                variant={sortOption === "alphabetical" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => {
+                  setSortOption("alphabetical");
+                  setNewlyAddedIds(new Set()); // Clear newly added when switching to alphabetical
+                }}
+                className="h-8 px-3 text-xs"
+                title="Sort Alphabetically"
+              >
+                <ArrowUpDown className="w-3 h-3 mr-1" />
+                A-Z
+              </Button>
+              <Button
+                variant={sortOption === "recent" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setSortOption("recent")}
+                className="h-8 px-3 text-xs"
+                title="Sort by Recently Added"
+              >
+                <ArrowUpDown className="w-3 h-3 mr-1" />
+                Recent
+              </Button>
+            </div>
+            <div className="flex items-center gap-1 border rounded-lg p-1 bg-muted/30">
+              <Button
+                variant={viewMode === "grid" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setViewMode("grid")}
+                className="h-8 w-8 p-0"
+                title="Grid View"
+              >
+                <Grid3x3 className="w-4 h-4" />
+              </Button>
+              <Button
+                variant={viewMode === "list" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setViewMode("list")}
+                className="h-8 w-8 p-0"
+                title="List View"
+              >
+                <List className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
         </div>
       </motion.div>
 
-      {/* Employee Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <AnimatePresence mode="popLayout">
-          {filteredEmployees.map((employee, index) => (
-            <motion.div
-              key={employee.id}
-              layout
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              transition={{ duration: 0.3, delay: index * 0.05 }}
-              whileHover={{ y: -4 }}
-              onClick={() => navigate(`/employees/${employee.id}`)}
-              className="bg-card rounded-xl p-6 shadow-card hover:shadow-card-hover border border-border/50 transition-all cursor-pointer group"
-            >
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold">
-                    {employee.avatar}
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors">
-                      {employee.name}
-                    </h3>
-                    <p className="text-sm text-muted-foreground">{employee.designation}</p>
-                  </div>
-                </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                      <MoreHorizontal className="w-4 h-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); navigate(`/employees/${employee.id}`); }}>View Profile</DropdownMenuItem>
-                    <DropdownMenuItem onClick={(e) => e.stopPropagation()}>Edit</DropdownMenuItem>
-                    <DropdownMenuItem>View Schedule</DropdownMenuItem>
-                    <DropdownMenuItem className="text-destructive">Deactivate</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-
-              <div className="space-y-2 mb-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Mail className="w-4 h-4" />
-                  <span className="truncate">{employee.email}</span>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Phone className="w-4 h-4" />
-                  <span>{employee.phone}</span>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <MapPin className="w-4 h-4" />
-                  <span>{employee.location}</span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-border">
-                <Badge variant="secondary">{employee.department}</Badge>
-                <Badge
-                  variant={
-                    employee.status === "active"
-                      ? "default"
-                      : employee.status === "on-leave"
-                      ? "secondary"
-                      : "destructive"
-                  }
-                  className={
-                    employee.status === "active"
-                      ? "bg-success/10 text-success hover:bg-success/20"
-                      : employee.status === "on-leave"
-                      ? "bg-warning/10 text-warning hover:bg-warning/20"
-                      : ""
-                  }
+      {/* Employee List/Grid */}
+      {isLoading ? (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      ) : viewMode === "grid" ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <AnimatePresence mode="popLayout">
+            {paginatedEmployees.map((employee, index) => {
+              const avatarInitials = employee.full_name?.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) || "U";
+              const avatarImage = employee.avatar;
+              const isNewlyAdded = newlyAddedIds.has(employee.id);
+              return (
+                <motion.div
+                  key={employee.id}
+                  layout
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.9 }}
+                  transition={{ duration: 0.3, delay: index * 0.05 }}
+                  whileHover={{ y: -4 }}
+                  onClick={() => navigate(`/employees/${employee.id}`)}
+                  className={`bg-card rounded-xl p-6 shadow-card hover:shadow-card-hover border transition-all cursor-pointer group ${
+                    isNewlyAdded ? "border-primary/50 ring-2 ring-primary/20" : "border-border/50"
+                  }`}
                 >
-                  {employee.status === "active"
-                    ? "Active"
-                    : employee.status === "on-leave"
-                    ? "On Leave"
-                    : "Inactive"}
-                </Badge>
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
+                  {isNewlyAdded && (
+                    <div className="mb-2">
+                      <Badge className="bg-primary/10 text-primary border-primary/20">
+                        New
+                      </Badge>
+                    </div>
+                  )}
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold overflow-hidden flex-shrink-0">
+                        {avatarImage && avatarImage.startsWith("data:image") ? (
+                          <img
+                            src={avatarImage}
+                            alt={employee.full_name}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              const target = e.target as HTMLImageElement;
+                              target.style.display = "none";
+                              const parent = target.parentElement;
+                              if (parent) {
+                                parent.textContent = avatarInitials;
+                              }
+                            }}
+                          />
+                        ) : avatarImage ? (
+                          <img
+                            src={avatarImage}
+                            alt={employee.full_name}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              const target = e.target as HTMLImageElement;
+                              target.style.display = "none";
+                              const parent = target.parentElement;
+                              if (parent) {
+                                parent.textContent = avatarInitials;
+                              }
+                            }}
+                          />
+                        ) : (
+                          avatarInitials
+                        )}
+                      </div>
+                      <div>
+                        <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors">
+                          {employee.full_name}
+                        </h3>
+                        <p className="text-sm text-muted-foreground">{employee.designation || "Employee"}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 hover:bg-primary/10"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/employees/${employee.id}`);
+                        }}
+                        title="View Profile"
+                      >
+                        <User className="w-4 h-4" />
+                      </Button>
+                      {isAdmin && (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 hover:bg-primary/10"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedEmployee(employee);
+                              setEditDialogOpen(true);
+                            }}
+                            title="Edit Employee"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(employee.id, employee.full_name || "Employee");
+                            }}
+                            title="Delete Employee"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 hover:bg-primary/10"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/shifts?employee=${employee.id}`);
+                        }}
+                        title="View Schedule"
+                      >
+                        <Calendar className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
 
-      {filteredEmployees.length === 0 && (
+                  <div className="space-y-2 mb-4">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Mail className="w-4 h-4" />
+                      <span className="truncate">{employee.email}</span>
+                    </div>
+                    {employee.phone && (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Phone className="w-4 h-4" />
+                        <span>{employee.phone}</span>
+                      </div>
+                    )}
+                    {employee.location && (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <MapPin className="w-4 h-4" />
+                        <span>{employee.location}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-4 border-t border-border">
+                    {employee.department && (
+                      <Badge variant="secondary">{employee.department}</Badge>
+                    )}
+                    <Badge
+                      variant={
+                        employee.status === "active"
+                          ? "default"
+                          : employee.status === "on-leave"
+                          ? "secondary"
+                          : "destructive"
+                      }
+                      className={
+                        employee.status === "active"
+                          ? "bg-success/10 text-success hover:bg-success/20"
+                          : employee.status === "on-leave"
+                          ? "bg-warning/10 text-warning hover:bg-warning/20"
+                          : ""
+                      }
+                    >
+                      {employee.status === "active"
+                        ? "Active"
+                        : employee.status === "on-leave"
+                        ? "On Leave"
+                        : "Inactive"}
+                    </Badge>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        </div>
+      ) : (
+        <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50 overflow-hidden">
+          <div className="divide-y divide-border">
+            <AnimatePresence mode="popLayout">
+              {paginatedEmployees.map((employee, index) => {
+                const avatarInitials = employee.full_name?.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) || "U";
+                const avatarImage = employee.avatar;
+                const isNewlyAdded = newlyAddedIds.has(employee.id);
+                return (
+                  <motion.div
+                    key={employee.id}
+                    layout
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 20 }}
+                    transition={{ duration: 0.3, delay: index * 0.03 }}
+                    onClick={() => navigate(`/employees/${employee.id}`)}
+                    className={`p-4 hover:bg-muted/50 transition-colors cursor-pointer group ${
+                      isNewlyAdded ? "bg-primary/5 border-l-4 border-l-primary" : ""
+                    }`}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold flex-shrink-0 overflow-hidden">
+                        {avatarImage && avatarImage.startsWith("data:image") ? (
+                          <img
+                            src={avatarImage}
+                            alt={employee.full_name}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              const target = e.target as HTMLImageElement;
+                              target.style.display = "none";
+                              const parent = target.parentElement;
+                              if (parent) {
+                                parent.textContent = avatarInitials;
+                              }
+                            }}
+                          />
+                        ) : avatarImage ? (
+                          <img
+                            src={avatarImage}
+                            alt={employee.full_name}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              const target = e.target as HTMLImageElement;
+                              target.style.display = "none";
+                              const parent = target.parentElement;
+                              if (parent) {
+                                parent.textContent = avatarInitials;
+                              }
+                            }}
+                          />
+                        ) : (
+                          avatarInitials
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-4 mb-1">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors truncate">
+                              {employee.full_name}
+                            </h3>
+                            {isNewlyAdded && (
+                              <Badge className="bg-primary/10 text-primary border-primary/20 text-xs">
+                                New
+                              </Badge>
+                            )}
+                            {employee.department && (
+                              <Badge variant="secondary" className="text-xs flex-shrink-0">
+                                {employee.department}
+                              </Badge>
+                            )}
+                            <Badge
+                              variant={
+                                employee.status === "active"
+                                  ? "default"
+                                  : employee.status === "on-leave"
+                                  ? "secondary"
+                                  : "destructive"
+                              }
+                              className={
+                                employee.status === "active"
+                                  ? "bg-success/10 text-success hover:bg-success/20 text-xs flex-shrink-0"
+                                  : employee.status === "on-leave"
+                                  ? "bg-warning/10 text-warning hover:bg-warning/20 text-xs flex-shrink-0"
+                                  : "text-xs flex-shrink-0"
+                              }
+                            >
+                              {employee.status === "active"
+                                ? "Active"
+                                : employee.status === "on-leave"
+                                ? "On Leave"
+                                : "Inactive"}
+                            </Badge>
+                          </div>
+                          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 hover:bg-primary/10"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate(`/employees/${employee.id}`);
+                              }}
+                              title="View Profile"
+                            >
+                              <User className="w-4 h-4" />
+                            </Button>
+                            {isAdmin && (
+                              <>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 hover:bg-primary/10"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedEmployee(employee);
+                                    setEditDialogOpen(true);
+                                  }}
+                                  title="Edit Employee"
+                                >
+                                  <Edit className="w-4 h-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDelete(employee.id, employee.full_name || "Employee");
+                                  }}
+                                  title="Delete Employee"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              </>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 hover:bg-primary/10"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate(`/shifts?employee=${employee.id}`);
+                              }}
+                              title="View Schedule"
+                            >
+                              <Calendar className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-6 text-sm text-muted-foreground">
+                          <div className="flex items-center gap-2">
+                            <Mail className="w-4 h-4" />
+                            <span className="truncate">{employee.email}</span>
+                          </div>
+                          {employee.phone && (
+                            <div className="flex items-center gap-2">
+                              <Phone className="w-4 h-4" />
+                              <span>{employee.phone}</span>
+                            </div>
+                          )}
+                          {employee.location && (
+                            <div className="flex items-center gap-2">
+                              <MapPin className="w-4 h-4" />
+                              <span>{employee.location}</span>
+                            </div>
+                          )}
+                          {employee.designation && (
+                            <span className="text-xs">{employee.designation}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          </div>
+        </div>
+      )}
+
+      {totalEmployees === 0 && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -246,7 +640,168 @@ const Employees = () => {
           <p className="text-muted-foreground">No employees found matching your criteria.</p>
         </motion.div>
       )}
-    </MainLayout>
+
+      {/* Pagination and Count */}
+      {totalEmployees > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2 }}
+          className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-8 pt-6 border-t border-border"
+        >
+          {/* Left Side - Count and Items Per Page */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+            {/* Count Display */}
+            <div className="text-sm text-muted-foreground">
+              Showing <span className="font-semibold text-foreground">{startIndex + 1}</span> to{" "}
+              <span className="font-semibold text-foreground">{Math.min(endIndex, totalEmployees)}</span> of{" "}
+              <span className="font-semibold text-foreground">{totalEmployees}</span>{" "}
+              {totalEmployees === 1 ? "employee" : "employees"}
+            </div>
+
+            {/* Items Per Page Selector */}
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-muted-foreground">Show:</span>
+              <Select
+                value={itemsPerPage.toString()}
+                onValueChange={(value) => {
+                  setItemsPerPage(Number(value));
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger className="h-8 w-[110px] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="6">6 per page</SelectItem>
+                  <SelectItem value="12">12 per page</SelectItem>
+                  <SelectItem value="24">24 per page</SelectItem>
+                  <SelectItem value="48">48 per page</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Right Side - Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                disabled={currentPage === 1}
+                className="gap-1"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                <span className="hidden sm:inline">Previous</span>
+              </Button>
+
+              {/* Page Numbers */}
+              <div className="flex items-center gap-1">
+                {(() => {
+                  const pages: (number | string)[] = [];
+                  
+                  if (totalPages <= 7) {
+                    // Show all pages if 7 or fewer
+                    for (let i = 1; i <= totalPages; i++) {
+                      pages.push(i);
+                    }
+                  } else {
+                    // Always show first page
+                    pages.push(1);
+                    
+                    if (currentPage <= 3) {
+                      // Near the start
+                      for (let i = 2; i <= 4; i++) {
+                        pages.push(i);
+                      }
+                      pages.push("ellipsis");
+                      pages.push(totalPages);
+                    } else if (currentPage >= totalPages - 2) {
+                      // Near the end
+                      pages.push("ellipsis");
+                      for (let i = totalPages - 3; i <= totalPages; i++) {
+                        pages.push(i);
+                      }
+                    } else {
+                      // In the middle
+                      pages.push("ellipsis");
+                      for (let i = currentPage - 1; i <= currentPage + 1; i++) {
+                        pages.push(i);
+                      }
+                      pages.push("ellipsis");
+                      pages.push(totalPages);
+                    }
+                  }
+
+                  return pages.map((page, index) => {
+                    if (page === "ellipsis") {
+                      return (
+                        <span key={`ellipsis-${index}`} className="flex h-9 w-9 items-center justify-center text-muted-foreground">
+                          ...
+                        </span>
+                      );
+                    }
+                    const pageNum = page as number;
+                    return (
+                      <Button
+                        key={pageNum}
+                        variant={currentPage === pageNum ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setCurrentPage(pageNum)}
+                        className="min-w-[2.5rem]"
+                      >
+                        {pageNum}
+                      </Button>
+                    );
+                  });
+                })()}
+              </div>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                disabled={currentPage === totalPages}
+                className="gap-1"
+              >
+                <span className="hidden sm:inline">Next</span>
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
+        </motion.div>
+      )}
+
+      {/* Add Employee Dialog */}
+      <AddEmployeeDialog 
+        open={addDialogOpen} 
+        onOpenChange={setAddDialogOpen}
+        onEmployeeAdded={(employeeId) => {
+          // Add the new employee ID to the newly added set
+          setNewlyAddedIds(prev => new Set([...prev, employeeId]));
+          // Switch to alphabetical sort to show new employee first
+          setSortOption("alphabetical");
+          // Clear the "new" status after 5 seconds
+          setTimeout(() => {
+            setNewlyAddedIds(prev => {
+              const next = new Set(prev);
+              next.delete(employeeId);
+              return next;
+            });
+          }, 5000);
+        }}
+      />
+
+      {/* Edit Employee Dialog */}
+      {selectedEmployee && (
+        <EditEmployeeDialog 
+          open={editDialogOpen} 
+          onOpenChange={setEditDialogOpen}
+          employee={selectedEmployee}
+        />
+      )}
+    </>
   );
 };
 

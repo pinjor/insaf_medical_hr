@@ -1,54 +1,134 @@
-# Welcome to your Lovable project
+# Treal Workforce Suite
 
-## Project info
+A comprehensive workforce management application built with React, TypeScript, Express, and PostgreSQL.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## Features
 
-## How can I edit this code?
+- ✅ **Authentication** - Secure JWT-based user authentication
+- ✅ **Employee Management** - Complete employee profiles and directory
+- ✅ **Attendance Tracking** - Clock in/out with GPS location
+- ✅ **Shift Management** - Shift templates and scheduling
+- ✅ **Leave Management** - Leave requests and balance tracking
+- ✅ **Expense Management** - Expense claims and budget tracking
+- ✅ **Reports & Analytics** - Comprehensive workforce analytics
+- ✅ **PostgreSQL Database** - Full database schema with automatic migrations
+- ✅ **REST API** - Complete backend API with Express.js
 
-There are several ways of editing your application.
+## Quick Start
 
-**Use Lovable**
+### Option 1: Docker (Recommended - Easiest)
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+**Prerequisites**: Docker Desktop installed and running
 
-Changes made via Lovable will be committed automatically to this repo.
+1. **Start all services with Docker:**
+   ```bash
+   docker-compose up --build
+   ```
 
-**Use your preferred IDE**
+2. **Access the application:**
+   - Frontend: http://localhost:5173
+   - Backend API: http://localhost:3001
+   - Login with: `john.doe@workforce.com` / `password123`
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+3. **That's it!** The database is automatically set up and seeded with sample data.
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+For detailed Docker instructions, see [DOCKER_SETUP.md](./DOCKER_SETUP.md).
 
-Follow these steps:
+### Option 2: Local Development
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
+1. **Install Dependencies**
+   ```bash
+   npm install
+   ```
 
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
+2. **Set Up PostgreSQL**
+   - Install PostgreSQL 14+ on your system
+   - Create a database: `CREATE DATABASE workforce;`
+   - See [POSTGRESQL_SETUP.md](./POSTGRESQL_SETUP.md) for detailed instructions
 
-# Step 3: Install the necessary dependencies.
-npm i
+3. **Configure Environment Variables**
+   
+   Create a `.env` file in the root:
+   ```env
+   # Database
+   DB_HOST=localhost
+   DB_PORT=5432
+   DB_NAME=workforce
+   DB_USER=postgres
+   DB_PASSWORD=your_password
+   
+   # JWT Secret
+   JWT_SECRET=your-super-secret-jwt-key-change-in-production
+   
+   # Server
+   PORT=3001
+   
+   # Frontend API URL
+   VITE_API_URL=http://localhost:3001/api
+   ```
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+4. **Run the Application**
+   
+   Start both backend and frontend:
+   ```bash
+   npm run dev:all
+   ```
+   
+   Or separately:
+   ```bash
+   # Terminal 1: Backend (migrations run automatically)
+   npm run dev:server
+   
+   # Terminal 2: Frontend
+   npm run dev
+   ```
+
+5. **Seed Database (Optional)**
+   ```bash
+   npm run seed
+   ```
+
+6. **Sign Up & Login**
+   - Visit `http://localhost:5173`
+   - Create an account or use seeded credentials: `john.doe@workforce.com` / `password123`
+
+For detailed setup instructions, see [POSTGRESQL_SETUP.md](./POSTGRESQL_SETUP.md).
+
+## Development
+
+### Local Development
+
+1. **Install dependencies:**
+   ```bash
+   npm install
+   ```
+
+2. **Set up environment variables:**
+   - Copy `.env.example` to `.env`
+   - Configure database and JWT secret
+
+3. **Start development servers:**
+   ```bash
+   # Start both frontend and backend
+   npm run dev:all
+   
+   # Or separately:
+   npm run dev:server  # Backend
+   npm run dev         # Frontend
+   ```
+
+4. **Seed database (optional):**
+   ```bash
+   npm run seed
+   ```
+
+### Docker Development
+
+See [DOCKER_SETUP.md](./DOCKER_SETUP.md) for complete Docker instructions.
+
+```bash
+docker-compose up --build
 ```
-
-**Edit a file directly in GitHub**
-
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
-
-**Use GitHub Codespaces**
-
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
 
 ## What technologies are used for this project?
 
@@ -60,14 +140,32 @@ This project is built with:
 - shadcn-ui
 - Tailwind CSS
 
-## How can I deploy this project?
+## Deployment
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+### Production Build
 
-## Can I connect a custom domain to my Lovable project?
+```bash
+# Build frontend
+npm run build
 
-Yes, you can!
+# Build backend
+npm run build:server
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+# Start production server
+npm run start:server
+```
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+### Docker Production
+
+For production deployment with Docker, see [DOCKER_SETUP.md](./DOCKER_SETUP.md).
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Submit a pull request
+
+## License
+
+This project is proprietary software.

@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Clock, CheckCircle, XCircle, AlertCircle, Calendar } from "lucide-react";
+import { Clock, CheckCircle, XCircle, AlertCircle, Calendar, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -9,44 +9,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useAttendance, useEmployeeAttendance } from "@/hooks/useAttendance";
+import { format, subDays } from "date-fns";
+import { useMemo } from "react";
 
 interface AttendanceHistoryProps {
-  employeeId: number;
+  employeeId: string;
 }
-
-// Mock attendance data
-const generateAttendanceData = (employeeId: number) => {
-  const statuses = ["present", "present", "present", "late", "absent", "leave", "present"];
-  const data = [];
-  
-  for (let i = 0; i < 14; i++) {
-    const date = new Date();
-    date.setDate(date.getDate() - i);
-    
-    if (date.getDay() === 0 || date.getDay() === 6) continue; // Skip weekends
-    
-    const status = statuses[Math.floor(Math.random() * statuses.length)];
-    const punchIn = status === "present" || status === "late" 
-      ? `${8 + (status === "late" ? 1 : 0)}:${String(Math.floor(Math.random() * 60)).padStart(2, "0")} AM`
-      : "-";
-    const punchOut = status === "present" || status === "late"
-      ? `${5 + Math.floor(Math.random() * 2)}:${String(Math.floor(Math.random() * 60)).padStart(2, "0")} PM`
-      : "-";
-    const hours = status === "present" || status === "late" ? `${7 + Math.floor(Math.random() * 3)}h ${Math.floor(Math.random() * 60)}m` : "-";
-
-    data.push({
-      id: i + 1,
-      date: date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
-      status,
-      punchIn,
-      punchOut,
-      hoursWorked: hours,
-      location: status !== "absent" && status !== "leave" ? "Office - HQ" : "-",
-    });
-  }
-  
-  return data;
-};
 
 const getStatusIcon = (status: string) => {
   switch (status) {
@@ -79,7 +48,47 @@ const getStatusBadge = (status: string) => {
 };
 
 export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
-  const attendanceData = generateAttendanceData(employeeId);
+  // Get attendance for last 14 days
+  const endDate = format(new Date(), "yyyy-MM-dd");
+  const startDate = format(subDays(new Date(), 14), "yyyy-MM-dd");
+  
+  // Fetch attendance for the employee with date range
+  const { data: attendanceRecords = [], isLoading } = useEmployeeAttendance(employeeId, startDate, endDate);
+
+  // Transform attendance data for display
+  const attendanceData = useMemo(() => {
+    return attendanceRecords
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, 14)
+      .map((record) => {
+        const formatTime = (timeStr?: string) => {
+          if (!timeStr) return "-";
+          return new Date(timeStr).toLocaleTimeString("en-US", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: true,
+          });
+        };
+        const formatHours = (hours?: number) => {
+          if (!hours) return "-";
+          const h = Math.floor(hours);
+          const m = Math.floor((hours - h) * 60);
+          return `${h}h ${m}m`;
+        };
+        
+        return {
+          id: record.id,
+          date: format(new Date(record.date), "EEE, MMM d"),
+          status: record.status,
+          punchIn: formatTime(record.clock_in),
+          punchOut: formatTime(record.clock_out),
+          hoursWorked: formatHours(record.hours_worked),
+          location: record.location_latitude && record.location_longitude 
+            ? `${record.location_latitude.toFixed(4)}, ${record.location_longitude.toFixed(4)}`
+            : "-",
+        };
+      });
+  }, [attendanceRecords]);
 
   // Calculate summary
   const summary = {
@@ -143,7 +152,20 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {attendanceData.map((record, index) => (
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center py-8">
+                    <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto" />
+                  </TableCell>
+                </TableRow>
+              ) : attendanceData.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                    No attendance records found
+                  </TableCell>
+                </TableRow>
+              ) : (
+                attendanceData.map((record, index) => (
                 <TableRow key={record.id}>
                   <TableCell className="font-medium">{record.date}</TableCell>
                   <TableCell>
@@ -157,7 +179,8 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
                   <TableCell>{record.hoursWorked}</TableCell>
                   <TableCell className="text-muted-foreground">{record.location}</TableCell>
                 </TableRow>
-              ))}
+                ))
+              )}
             </TableBody>
           </Table>
         </div>

@@ -1,8 +1,18 @@
+import { useState, useMemo, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Download, Filter, FileText, BarChart3, PieChart, TrendingUp } from "lucide-react";
-import { MainLayout } from "@/components/layout/MainLayout";
+import { Download, Filter, FileText, BarChart3, PieChart, TrendingUp, Calendar, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+// Removed Tabs; use sidebar submenu + routing
+import { toast } from "sonner";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { format, subMonths, startOfMonth, endOfMonth, eachMonthOfInterval } from "date-fns";
 import {
   BarChart,
   Bar,
@@ -16,73 +26,202 @@ import {
   PieChart as RePieChart,
   Pie,
   Cell,
+  Legend,
 } from "recharts";
+import { useEmployees } from "@/hooks/useEmployees";
+import { useExpenses } from "@/hooks/useExpenses";
+import { useLeaveRequests } from "@/hooks/useLeave";
+import { useEmployeeAttendance } from "@/hooks/useAttendance";
+import { useAttendanceReport, useExpenseReport, useLeaveReport, useOverviewReport, useDepartmentDistribution } from "@/hooks/useReports";
 
-const attendanceData = [
-  { month: "Jan", present: 95, absent: 5 },
-  { month: "Feb", present: 92, absent: 8 },
-  { month: "Mar", present: 88, absent: 12 },
-  { month: "Apr", present: 94, absent: 6 },
-  { month: "May", present: 91, absent: 9 },
-  { month: "Jun", present: 89, absent: 11 },
-];
-
-const expenseData = [
-  { month: "Jan", amount: 15000 },
-  { month: "Feb", amount: 18000 },
-  { month: "Mar", amount: 12000 },
-  { month: "Apr", amount: 22000 },
-  { month: "May", amount: 16000 },
-  { month: "Jun", amount: 19000 },
-];
-
-const departmentData = [
-  { name: "Engineering", value: 45, color: "hsl(217 91% 35%)" },
-  { name: "Design", value: 20, color: "hsl(180 55% 40%)" },
-  { name: "Marketing", value: 15, color: "hsl(38 92% 50%)" },
-  { name: "Operations", value: 12, color: "hsl(142 71% 45%)" },
-  { name: "Other", value: 8, color: "hsl(215 16% 47%)" },
-];
-
-const reportTypes = [
-  {
-    id: 1,
-    title: "Attendance Report",
-    description: "Daily, weekly, and monthly attendance statistics",
-    icon: BarChart3,
-    color: "bg-primary/10 text-primary",
-  },
-  {
-    id: 2,
-    title: "Leave Report",
-    description: "Leave utilization and balance analysis",
-    icon: PieChart,
-    color: "bg-info/10 text-info",
-  },
-  {
-    id: 3,
-    title: "Expense Report",
-    description: "Expense claims and budget utilization",
-    icon: TrendingUp,
-    color: "bg-success/10 text-success",
-  },
-  {
-    id: 4,
-    title: "Custom Report",
-    description: "Generate custom reports with filters",
-    icon: FileText,
-    color: "bg-warning/10 text-warning",
-  },
-];
+const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4"];
 
 const Reports = () => {
+  const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
+    from: startOfMonth(subMonths(new Date(), 5)),
+    to: endOfMonth(new Date()),
+  });
+  const [activeTab, setActiveTab] = useState("overview");
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const seg = pathname.split("/")[2];
+    if (seg) setActiveTab(seg);
+  }, [pathname]);
+  const { data: employees = [], isLoading: employeesLoading } = useEmployees();
+  const { data: expenses = [], isLoading: expensesLoading } = useExpenses();
+  const { data: leaveRequests = [], isLoading: leaveLoading } = useLeaveRequests();
+  
+  // Real API data
+  const { data: attendanceReportData = [], isLoading: attendanceReportLoading } = useAttendanceReport(
+    format(dateRange.from, "yyyy-MM-dd"),
+    format(dateRange.to, "yyyy-MM-dd")
+  );
+  const { data: expenseReportData = [], isLoading: expenseReportLoading } = useExpenseReport(
+    format(dateRange.from, "yyyy-MM-dd"),
+    format(dateRange.to, "yyyy-MM-dd")
+  );
+  const { data: leaveReportData = [], isLoading: leaveReportLoading } = useLeaveReport(
+    format(dateRange.from, "yyyy-MM-dd"),
+    format(dateRange.to, "yyyy-MM-dd")
+  );
+  const { data: overviewData, isLoading: overviewLoading } = useOverviewReport(
+    format(dateRange.from, "yyyy-MM-dd"),
+    format(dateRange.to, "yyyy-MM-dd")
+  );
+  const { data: departmentData = [], isLoading: departmentLoading } = useDepartmentDistribution();
+
+  // Transform attendance report data for charts
+  const attendanceData = useMemo(() => {
+    return attendanceReportData
+      .filter((row) => row.month) // Filter out rows with no month
+      .map((row) => {
+        const date = new Date(row.month);
+        // Check if date is valid
+        if (isNaN(date.getTime())) {
+          console.warn("Invalid date for month:", row.month);
+          return null;
+        }
+        return {
+          month: format(date, "MMM"),
+          present: row.present,
+          absent: row.absent,
+          late: row.late,
+          leave: row.leave,
+          total: row.total,
+        };
+      })
+      .filter((item) => item !== null) as Array<{
+        month: string;
+        present: number;
+        absent: number;
+        late: number;
+        leave: number;
+        total: number;
+      }>;
+  }, [attendanceReportData]);
+
+  // Transform expense report data for charts
+  const expenseData = useMemo(() => {
+    return expenseReportData
+      .filter((row) => row.month) // Filter out rows with no month
+      .map((row) => {
+        const date = new Date(row.month);
+        // Check if date is valid
+        if (isNaN(date.getTime())) {
+          console.warn("Invalid date for month:", row.month);
+          return null;
+        }
+        return {
+          month: format(date, "MMM"),
+          amount: row.totalApproved,
+        };
+      })
+      .filter((item) => item !== null) as Array<{
+        month: string;
+        amount: number;
+      }>;
+  }, [expenseReportData]);
+
+  // Transform department data for charts
+  const departmentChartData = useMemo(() => {
+    return departmentData.map((dept, index) => ({
+      name: dept.name,
+      value: dept.value,
+      count: dept.count,
+      color: COLORS[index % COLORS.length],
+    }));
+  }, [departmentData]);
+
+  // Key metrics from overview report
+  const keyMetrics = useMemo(() => {
+    if (!overviewData) {
+      return {
+        totalEmployees: 0,
+        activeEmployees: 0,
+        attendanceRate: 0,
+        totalExpenses: 0,
+        pendingExpenses: 0,
+        approvedLeaves: 0,
+        pendingLeaves: 0,
+      };
+    }
+
+    const attendanceRate = overviewData.attendance.totalDays > 0
+      ? (overviewData.attendance.presentDays / overviewData.attendance.totalDays) * 100
+      : 0;
+
+    return {
+      totalEmployees: overviewData.employees.total,
+      activeEmployees: overviewData.employees.active,
+      attendanceRate: Math.round(attendanceRate * 10) / 10,
+      totalExpenses: overviewData.expenses.totalApprovedAmount,
+      pendingExpenses: overviewData.expenses.totalPendingAmount,
+      approvedLeaves: overviewData.leave.approvedRequests,
+      pendingLeaves: overviewData.leave.pendingRequests,
+    };
+  }, [overviewData]);
+
+  const handleExport = (type: string) => {
+    try {
+      let csvContent = "";
+      let filename = "";
+
+      switch (type) {
+        case "attendance":
+          csvContent = [
+            ["Month", "Present Days", "Absent Days", "Total Days"].join(","),
+            ...attendanceData.map((d) => [d.month, d.present, d.absent, d.total].join(",")),
+          ].join("\n");
+          filename = `attendance-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
+          break;
+        case "expenses":
+          csvContent = [
+            ["Month", "Amount (BDT)"].join(","),
+            ...expenseData.map((d) => [d.month, d.amount.toLocaleString()].join(",")),
+          ].join("\n");
+          filename = `expense-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
+          break;
+        case "all":
+          csvContent = [
+            ["Report Type", "Data"].join(","),
+            ["Total Employees", keyMetrics.totalEmployees].join(","),
+            ["Active Employees", keyMetrics.activeEmployees].join(","),
+            ["Attendance Rate", `${keyMetrics.attendanceRate}%`].join(","),
+            ["Total Expenses", `৳${keyMetrics.totalExpenses.toLocaleString()}`].join(","),
+            ["Pending Expenses", `৳${keyMetrics.pendingExpenses.toLocaleString()}`].join(","),
+            ["Approved Leaves", keyMetrics.approvedLeaves].join(","),
+            ["Pending Leaves", keyMetrics.pendingLeaves].join(","),
+          ].join("\n");
+          filename = `full-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
+          break;
+        default:
+          return;
+      }
+
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      const url = URL.createObjectURL(blob);
+      link.setAttribute("href", url);
+      link.setAttribute("download", filename);
+      link.style.visibility = "hidden";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      toast.success(`${type === "all" ? "All reports" : type.charAt(0).toUpperCase() + type.slice(1)} exported successfully!`);
+    } catch (error) {
+      toast.error("Failed to export report");
+      console.error("Export error:", error);
+    }
+  };
+
   return (
-    <MainLayout>
+    <>
       {/* Page Header */}
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8"
+        className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
           <h1 className="text-2xl font-bold text-foreground">Reports & Analytics</h1>
@@ -91,61 +230,223 @@ const Reports = () => {
           </p>
         </div>
         <div className="flex gap-3">
-          <Button variant="outline">
-            <Filter className="w-4 h-4 mr-2" />
-            Filters
-          </Button>
-          <Button className="gradient-primary text-primary-foreground shadow-glow">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline">
+                <Calendar className="w-4 h-4 mr-2" />
+                Date Range
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end">
+              <CalendarComponent
+                mode="range"
+                selected={{ from: dateRange.from, to: dateRange.to }}
+                onSelect={(range) => {
+                  if (range?.from && range?.to) {
+                    setDateRange({ from: range.from, to: range.to });
+                  }
+                }}
+                numberOfMonths={2}
+              />
+            </PopoverContent>
+          </Popover>
+          <Button 
+            className="gradient-primary text-primary-foreground shadow-glow"
+            onClick={() => handleExport("all")}
+          >
             <Download className="w-4 h-4 mr-2" />
             Export All
           </Button>
         </div>
       </motion.div>
 
-      {/* Report Types */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"
-      >
-        {reportTypes.map((report, index) => (
-          <motion.div
-            key={report.id}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.1 + index * 0.05 }}
-            whileHover={{ scale: 1.02 }}
-            className="bg-card rounded-xl p-4 shadow-card border border-border/50 cursor-pointer group"
-          >
-            <div className={`p-3 rounded-xl ${report.color} w-fit mb-3`}>
-              <report.icon className="w-5 h-5" />
-            </div>
-            <h3 className="font-medium text-foreground group-hover:text-primary transition-colors">
-              {report.title}
-            </h3>
-            <p className="text-xs text-muted-foreground mt-1">{report.description}</p>
-          </motion.div>
-        ))}
-      </motion.div>
+      {/* Sections controlled by sidebar submenu */}
+        {/* Overview */}
+        {activeTab === "overview" && (<div className="space-y-6">
+          {/* Key Metrics */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="bg-gradient-to-br from-primary/20 via-primary/10 to-primary/5 rounded-xl p-4 shadow-lg border-2 border-primary/30"
+            >
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                Total Employees
+              </p>
+              <p className="text-3xl font-bold text-primary">
+                {employeesLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : keyMetrics.totalEmployees}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {keyMetrics.activeEmployees} active
+              </p>
+            </motion.div>
 
-      {/* Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-        {/* Attendance Chart */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-        >
-          <Card className="shadow-card border-border/50">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.1 }}
+              className="bg-gradient-to-br from-success/20 via-success/10 to-success/5 rounded-xl p-4 shadow-lg border-2 border-success/30"
+            >
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                Attendance Rate
+              </p>
+              <p className="text-3xl font-bold text-success">
+                {keyMetrics.attendanceRate}%
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Last 6 months average
+              </p>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.2 }}
+              className="bg-gradient-to-br from-info/20 via-info/10 to-info/5 rounded-xl p-4 shadow-lg border-2 border-info/30"
+            >
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                Total Expenses
+              </p>
+              <p className="text-3xl font-bold text-info">
+                ৳{keyMetrics.totalExpenses.toLocaleString()}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                ৳{keyMetrics.pendingExpenses.toLocaleString()} pending
+              </p>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.3 }}
+              className="bg-gradient-to-br from-warning/20 via-warning/10 to-warning/5 rounded-xl p-4 shadow-lg border-2 border-warning/30"
+            >
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                Leave Requests
+              </p>
+              <p className="text-3xl font-bold text-warning">
+                {keyMetrics.approvedLeaves + keyMetrics.pendingLeaves}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {keyMetrics.pendingLeaves} pending approval
+              </p>
+            </motion.div>
+          </div>
+
+          {/* Charts Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Attendance Chart */}
+            <Card className="shadow-lg border-2 border-border/50">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="text-lg">Attendance Trends</CardTitle>
+                <Button 
+                  variant="ghost" 
+                  size="sm"
+                  onClick={() => handleExport("attendance")}
+                >
+                  <Download className="w-4 h-4" />
+                </Button>
+              </CardHeader>
+              <CardContent>
+                <div className="h-[280px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={attendanceData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(214 32% 91%)" />
+                      <XAxis
+                        dataKey="month"
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fill: "hsl(215 16% 47%)", fontSize: 12 }}
+                      />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fill: "hsl(215 16% 47%)", fontSize: 12 }}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "hsl(0 0% 100%)",
+                          border: "1px solid hsl(214 32% 91%)",
+                          borderRadius: "8px",
+                        }}
+                      />
+                      <Legend />
+                      <Bar dataKey="present" fill="#10b981" radius={[4, 4, 0, 0]} name="Present" />
+                      <Bar dataKey="absent" fill="#ef4444" radius={[4, 4, 0, 0]} name="Absent" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Expense Trend */}
+            <Card className="shadow-lg border-2 border-border/50">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="text-lg">Expense Trends</CardTitle>
+                <Button 
+                  variant="ghost" 
+                  size="sm"
+                  onClick={() => handleExport("expenses")}
+                >
+                  <Download className="w-4 h-4" />
+                </Button>
+              </CardHeader>
+              <CardContent>
+                <div className="h-[280px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={expenseData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(214 32% 91%)" />
+                      <XAxis
+                        dataKey="month"
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fill: "hsl(215 16% 47%)", fontSize: 12 }}
+                      />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fill: "hsl(215 16% 47%)", fontSize: 12 }}
+                        tickFormatter={(value) => `৳${(value / 1000).toFixed(0)}k`}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "hsl(0 0% 100%)",
+                          border: "1px solid hsl(214 32% 91%)",
+                          borderRadius: "8px",
+                        }}
+                        formatter={(value: number) => [`৳${value.toLocaleString()}`, "Amount"]}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="amount"
+                        stroke="#3b82f6"
+                        strokeWidth={3}
+                        dot={{ fill: "#3b82f6", strokeWidth: 2 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>)}
+
+        {/* Attendance */}
+        {activeTab === "attendance" && (<div className="space-y-6">
+          <Card className="shadow-lg border-2 border-border/50">
             <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-lg">Attendance Trends</CardTitle>
-              <Button variant="ghost" size="sm">
-                <Download className="w-4 h-4" />
+              <CardTitle className="text-lg">Monthly Attendance Analysis</CardTitle>
+              <Button 
+                variant="ghost" 
+                size="sm"
+                onClick={() => handleExport("attendance")}
+              >
+                <Download className="w-4 h-4 mr-2" />
+                Export
               </Button>
             </CardHeader>
             <CardContent>
-              <div className="h-[280px]">
+              <div className="h-[400px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={attendanceData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(214 32% 91%)" />
@@ -167,30 +468,32 @@ const Reports = () => {
                         borderRadius: "8px",
                       }}
                     />
-                    <Bar dataKey="present" fill="hsl(217 91% 35%)" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="absent" fill="hsl(0 84% 60%)" radius={[4, 4, 0, 0]} />
+                    <Legend />
+                    <Bar dataKey="present" fill="#10b981" radius={[4, 4, 0, 0]} name="Present Days" />
+                    <Bar dataKey="absent" fill="#ef4444" radius={[4, 4, 0, 0]} name="Absent Days" />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </CardContent>
           </Card>
-        </motion.div>
+        </div>)}
 
-        {/* Expense Trend */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-        >
-          <Card className="shadow-card border-border/50">
+        {/* Expenses */}
+        {activeTab === "expenses" && (<div className="space-y-6">
+          <Card className="shadow-lg border-2 border-border/50">
             <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-lg">Expense Trends</CardTitle>
-              <Button variant="ghost" size="sm">
-                <Download className="w-4 h-4" />
+              <CardTitle className="text-lg">Monthly Expense Analysis</CardTitle>
+              <Button 
+                variant="ghost" 
+                size="sm"
+                onClick={() => handleExport("expenses")}
+              >
+                <Download className="w-4 h-4 mr-2" />
+                Export
               </Button>
             </CardHeader>
             <CardContent>
-              <div className="h-[280px]">
+              <div className="h-[400px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={expenseData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(214 32% 91%)" />
@@ -204,7 +507,7 @@ const Reports = () => {
                       axisLine={false}
                       tickLine={false}
                       tick={{ fill: "hsl(215 16% 47%)", fontSize: 12 }}
-                      tickFormatter={(value) => `$${value / 1000}k`}
+                      tickFormatter={(value) => `৳${(value / 1000).toFixed(0)}k`}
                     />
                     <Tooltip
                       contentStyle={{
@@ -212,114 +515,73 @@ const Reports = () => {
                         border: "1px solid hsl(214 32% 91%)",
                         borderRadius: "8px",
                       }}
-                      formatter={(value: number) => [`$${value.toLocaleString()}`, "Amount"]}
+                      formatter={(value: number) => [`৳${value.toLocaleString()}`, "Amount"]}
                     />
                     <Line
                       type="monotone"
                       dataKey="amount"
-                      stroke="hsl(180 55% 40%)"
+                      stroke="#3b82f6"
                       strokeWidth={3}
-                      dot={{ fill: "hsl(180 55% 40%)", strokeWidth: 2 }}
+                      dot={{ fill: "#3b82f6", strokeWidth: 2, r: 4 }}
                     />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
             </CardContent>
           </Card>
-        </motion.div>
+        </div>)}
 
-        {/* Department Distribution */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-        >
-          <Card className="shadow-card border-border/50">
-            <CardHeader className="flex flex-row items-center justify-between">
+        {/* Departments */}
+        {activeTab === "departments" && (<div className="space-y-6">
+          <Card className="shadow-lg border-2 border-border/50">
+            <CardHeader>
               <CardTitle className="text-lg">Department Distribution</CardTitle>
-              <Button variant="ghost" size="sm">
-                <Download className="w-4 h-4" />
-              </Button>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-8">
-                <div className="h-[200px] w-[200px]">
+                <div className="h-[300px] w-[300px]">
                   <ResponsiveContainer width="100%" height="100%">
-                    <RePieChart>
-                      <Pie
-                        data={departmentData}
+                <RePieChart>
+                  <Pie
+                    data={departmentChartData}
                         cx="50%"
                         cy="50%"
-                        innerRadius={50}
-                        outerRadius={80}
+                        innerRadius={60}
+                        outerRadius={100}
                         paddingAngle={2}
                         dataKey="value"
                       >
-                        {departmentData.map((entry, index) => (
+                        {departmentChartData.map((entry, index) => (
                           <Cell key={`cell-${index}`} fill={entry.color} />
                         ))}
                       </Pie>
                       <Tooltip />
+                      <Legend />
                     </RePieChart>
                   </ResponsiveContainer>
                 </div>
                 <div className="flex-1 space-y-3">
-                  {departmentData.map((item) => (
-                    <div key={item.name} className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                  {departmentChartData.map((item) => (
+                    <div key={item.name} className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
+                      <div className="flex items-center gap-3">
                         <div
-                          className="w-3 h-3 rounded-full"
+                          className="w-4 h-4 rounded-full"
                           style={{ backgroundColor: item.color }}
                         />
-                        <span className="text-sm text-muted-foreground">{item.name}</span>
+                        <span className="text-sm font-medium text-foreground">{item.name}</span>
                       </div>
-                      <span className="text-sm font-medium text-foreground">{item.value}%</span>
+                      <div className="text-right">
+                        <span className="text-sm font-bold text-foreground">{item.value}%</span>
+                        <p className="text-xs text-muted-foreground">{item.count} employees</p>
+                      </div>
                     </div>
                   ))}
                 </div>
               </div>
             </CardContent>
           </Card>
-        </motion.div>
-
-        {/* Key Metrics */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.35 }}
-        >
-          <Card className="shadow-card border-border/50">
-            <CardHeader>
-              <CardTitle className="text-lg">Key Metrics</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 rounded-lg bg-muted/30">
-                  <p className="text-sm text-muted-foreground">Avg. Attendance Rate</p>
-                  <p className="text-2xl font-bold text-foreground mt-1">91.5%</p>
-                  <p className="text-xs text-success mt-1">↑ 2.3% from last month</p>
-                </div>
-                <div className="p-4 rounded-lg bg-muted/30">
-                  <p className="text-sm text-muted-foreground">Leave Utilization</p>
-                  <p className="text-2xl font-bold text-foreground mt-1">68%</p>
-                  <p className="text-xs text-muted-foreground mt-1">On track</p>
-                </div>
-                <div className="p-4 rounded-lg bg-muted/30">
-                  <p className="text-sm text-muted-foreground">Budget Utilization</p>
-                  <p className="text-2xl font-bold text-foreground mt-1">72%</p>
-                  <p className="text-xs text-warning mt-1">Approaching limit</p>
-                </div>
-                <div className="p-4 rounded-lg bg-muted/30">
-                  <p className="text-sm text-muted-foreground">Overtime Hours</p>
-                  <p className="text-2xl font-bold text-foreground mt-1">245h</p>
-                  <p className="text-xs text-destructive mt-1">↑ 15% from last month</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-      </div>
-    </MainLayout>
+        </div>)}
+    </>
   );
 };
 

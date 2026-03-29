@@ -1,0 +1,93 @@
+# version: '3.8' # Removed - obsolete in newer Docker Compose versions
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: workforce-postgres
+    environment:
+      POSTGRES_DB: workforce
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "55432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - workforce-network
+
+  # Backend API Server
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: workforce-backend
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: workforce
+      DB_USER: postgres
+      DB_PASSWORD: postgres123
+      JWT_SECRET: your-super-secret-jwt-key-change-in-production-min-32-chars
+      PORT: 3001
+      NODE_ENV: development
+      SEED_DB: "false"
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - workforce-network
+    volumes:
+      - ./server:/app/server:cached
+      - ./tsconfig.json:/app/tsconfig.json:cached
+      - ./server/tsconfig.json:/app/server/tsconfig.json:cached
+      - /app/node_modules
+      - /app/server/node_modules
+    command: sh -c "npm install && (cd server && npm install) && npx tsx watch server/index.ts"
+    restart: unless-stopped
+
+  # Frontend React App
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: workforce-frontend
+    environment:
+      VITE_API_URL: http://localhost:3001/api
+      DOCKER: "true"
+      CHOKIDAR_USEPOLLING: "true" # Enable polling for file changes in Docker
+      WATCHPACK_POLLING: "true" # Enable polling for webpack/vite watchers
+    ports:
+      - "5173:5173"
+    # Note: VITE_API_URL uses localhost because the browser (not the container) makes API calls
+    depends_on:
+      - backend
+    networks:
+      - workforce-network
+    volumes:
+      - ./src:/app/src:cached
+      - ./public:/app/public:cached
+      - ./index.html:/app/index.html:cached
+      - ./vite.config.ts:/app/vite.config.ts:cached
+      - ./tailwind.config.ts:/app/tailwind.config.ts:cached
+      - ./tsconfig.json:/app/tsconfig.json:cached
+      - ./tsconfig.app.json:/app/tsconfig.app.json:cached
+      - ./package.json:/app/package.json:cached
+      - /app/node_modules # Exclude node_modules from volume mount
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  workforce-network:
+    driver: bridge

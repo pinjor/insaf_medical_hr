@@ -14,6 +14,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
+import { useClockIn, useClockOut, usePunchRecords } from "@/hooks/useAttendance";
+import { 
+  useEmployeeShifts, 
+  useShiftTemplates 
+} from "@/hooks/useShifts";
 
 interface ShiftInfo {
   name: string;
@@ -22,60 +28,93 @@ interface ShiftInfo {
   status: "upcoming" | "active" | "ended";
 }
 
-interface PunchRecord {
-  type: "in" | "out";
-  time: Date;
-  location?: {
-    latitude: number;
-    longitude: number;
-    address?: string;
-  };
-}
 
-// Mock shift data - in real app, this would come from API
-const shifts: ShiftInfo[] = [
-  { name: "Morning Shift", startTime: "06:00", endTime: "14:00", status: "ended" },
-  { name: "Day Shift", startTime: "09:00", endTime: "17:00", status: "active" },
-  { name: "Evening Shift", startTime: "14:00", endTime: "22:00", status: "upcoming" },
-  { name: "Night Shift", startTime: "22:00", endTime: "06:00", status: "upcoming" },
-];
+// Real shift data from API
 
-const detectCurrentShift = (): ShiftInfo | null => {
-  const now = new Date();
-  const currentHour = now.getHours();
-  const currentMinute = now.getMinutes();
-  const currentTime = currentHour * 60 + currentMinute;
-
-  for (const shift of shifts) {
-    const [startHour, startMin] = shift.startTime.split(":").map(Number);
-    const [endHour, endMin] = shift.endTime.split(":").map(Number);
+export const PunchClock = () => {
+  const { data: currentEmployee } = useCurrentEmployee();
+  const [currentTime, setCurrentTime] = useState(new Date());
+  const [isPunchedIn, setIsPunchedIn] = useState(false);
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [location, setLocation] = useState<GeolocationPosition | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [currentShift, setCurrentShift] = useState<ShiftInfo | null>(null);
+  
+  const today = new Date().toISOString().split("T")[0];
+  const { data: punchRecords = [] } = usePunchRecords(currentEmployee?.id || "", today);
+  const clockInMutation = useClockIn();
+  const clockOutMutation = useClockOut();
+  
+  // Get today's shift for current employee
+  const { data: todayShifts = [] } = useEmployeeShifts(
+    currentEmployee?.id || "",
+    today,
+    today
+  );
+  const { data: templates = [] } = useShiftTemplates();
+  
+  // Detect current shift from real data
+  const detectCurrentShift = useCallback((): ShiftInfo | null => {
+    if (todayShifts.length === 0 || templates.length === 0) return null;
+    
+    const now = new Date();
+    const currentHour = now.getHours();
+    const currentMinute = now.getMinutes();
+    const currentTime = currentHour * 60 + currentMinute;
+    
+    // Find today's shift
+    const todayShift = todayShifts[0];
+    const template = templates.find(t => t.id === todayShift.shift_template_id);
+    if (!template) return null;
+    
+    const [startHour, startMin] = template.start_time.split(":").map(Number);
+    const [endHour, endMin] = template.end_time.split(":").map(Number);
     
     const startTime = startHour * 60 + startMin;
     let endTime = endHour * 60 + endMin;
     
     // Handle overnight shifts
     if (endTime < startTime) {
-      if (currentTime >= startTime || currentTime < endTime) {
-        return { ...shift, status: "active" };
-      }
-    } else if (currentTime >= startTime && currentTime < endTime) {
-      return { ...shift, status: "active" };
+      endTime += 24 * 60; // Add 24 hours for overnight
     }
-  }
-  
-  // Return the Day Shift as default for demo
-  return shifts[1];
-};
+    
+    let status: "upcoming" | "active" | "ended" = "upcoming";
+    if (endTime < startTime) {
+      // Overnight shift
+      if (currentTime >= startTime || currentTime < (endTime % (24 * 60))) {
+        status = "active";
+      } else if (currentTime < startTime) {
+        status = "upcoming";
+      } else {
+        status = "ended";
+      }
+    } else {
+      // Regular shift
+      if (currentTime >= startTime && currentTime < endTime) {
+        status = "active";
+      } else if (currentTime < startTime) {
+        status = "upcoming";
+      } else {
+        status = "ended";
+      }
+    }
+    
+    return {
+      name: template.name,
+      startTime: template.start_time,
+      endTime: template.end_time,
+      status,
+    };
+  }, [todayShifts, templates]);
 
-export const PunchClock = () => {
-  const [currentTime, setCurrentTime] = useState(new Date());
-  const [isPunchedIn, setIsPunchedIn] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [locationLoading, setLocationLoading] = useState(false);
-  const [location, setLocation] = useState<GeolocationPosition | null>(null);
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const [punchRecords, setPunchRecords] = useState<PunchRecord[]>([]);
-  const [currentShift, setCurrentShift] = useState<ShiftInfo | null>(null);
+  // Check if user is punched in based on today's records
+  useEffect(() => {
+    if (punchRecords.length > 0) {
+      const lastPunch = punchRecords[0]; // Most recent
+      const isIn = lastPunch.punch_type === "in";
+      setIsPunchedIn(isIn);
+    }
+  }, [punchRecords]);
 
   // Real-time clock
   useEffect(() => {
@@ -85,18 +124,23 @@ export const PunchClock = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // Detect current shift
+  // Detect current shift from real data
   useEffect(() => {
-    const shift = detectCurrentShift();
-    setCurrentShift(shift);
+    if (todayShifts.length > 0 && templates.length > 0) {
+      const shift = detectCurrentShift();
+      setCurrentShift(shift);
+    }
     
     // Update shift every minute
     const interval = setInterval(() => {
-      setCurrentShift(detectCurrentShift());
+      if (todayShifts.length > 0 && templates.length > 0) {
+        const shift = detectCurrentShift();
+        setCurrentShift(shift);
+      }
     }, 60000);
     
     return () => clearInterval(interval);
-  }, []);
+  }, [todayShifts, templates, detectCurrentShift]);
 
   // Get GPS location
   const getLocation = useCallback(() => {
@@ -144,32 +188,39 @@ export const PunchClock = () => {
   }, [getLocation]);
 
   const handlePunch = async () => {
-    setIsLoading(true);
-    
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    
-    const newRecord: PunchRecord = {
-      type: isPunchedIn ? "out" : "in",
-      time: new Date(),
-      location: location
-        ? {
-            latitude: location.coords.latitude,
-            longitude: location.coords.longitude,
-          }
-        : undefined,
-    };
-    
-    setPunchRecords((prev) => [...prev, newRecord]);
-    setIsPunchedIn(!isPunchedIn);
-    setIsLoading(false);
-    
-    toast.success(
-      isPunchedIn ? "Successfully punched out!" : "Successfully punched in!",
-      {
-        description: `Time: ${currentTime.toLocaleTimeString()}`,
+    if (!currentEmployee?.id) {
+      toast.error("Employee record not found. Please contact administrator.");
+      return;
+    }
+
+    // Check if employee is active
+    if (currentEmployee.status !== "active") {
+      toast.error("Cannot clock in/out. Your employee account is not active. Please contact administrator.");
+      return;
+    }
+
+    const latitude = location?.coords.latitude;
+    const longitude = location?.coords.longitude;
+
+    try {
+      if (isPunchedIn) {
+        await clockOutMutation.mutateAsync({
+          employeeId: currentEmployee.id,
+          latitude,
+          longitude,
+        });
+      } else {
+        await clockInMutation.mutateAsync({
+          employeeId: currentEmployee.id,
+          latitude,
+          longitude,
+        });
       }
-    );
+    } catch (error: any) {
+      // Error is handled by the mutation, but log for debugging
+      console.error("Punch error:", error);
+      // The mutation's onError will show the toast, so we don't need to show it here
+    }
   };
 
   const formatTime = (date: Date) => {
@@ -190,9 +241,9 @@ export const PunchClock = () => {
     });
   };
 
-  const lastPunchIn = punchRecords.filter((r) => r.type === "in").pop();
-  const totalWorkedMs = lastPunchIn
-    ? currentTime.getTime() - lastPunchIn.time.getTime()
+  const lastPunchIn = punchRecords.find((r) => r.punch_type === "in");
+  const totalWorkedMs = lastPunchIn && isPunchedIn
+    ? currentTime.getTime() - new Date(lastPunchIn.punch_time).getTime()
     : 0;
   const workedHours = Math.floor(totalWorkedMs / (1000 * 60 * 60));
   const workedMinutes = Math.floor((totalWorkedMs % (1000 * 60 * 60)) / (1000 * 60));
@@ -332,7 +383,7 @@ export const PunchClock = () => {
         <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
           <Button
             onClick={handlePunch}
-            disabled={isLoading || locationLoading}
+            disabled={clockInMutation.isPending || clockOutMutation.isPending || locationLoading || !currentEmployee}
             className={cn(
               "w-full h-14 text-lg font-semibold transition-all duration-300",
               isPunchedIn
@@ -340,14 +391,14 @@ export const PunchClock = () => {
                 : "bg-success hover:bg-success/90"
             )}
           >
-            {isLoading ? (
+            {(clockInMutation.isPending || clockOutMutation.isPending) ? (
               <Loader2 className="w-5 h-5 animate-spin mr-2" />
             ) : isPunchedIn ? (
               <LogOut className="w-5 h-5 mr-2" />
             ) : (
               <LogIn className="w-5 h-5 mr-2" />
             )}
-            {isLoading
+            {(clockInMutation.isPending || clockOutMutation.isPending)
               ? "Processing..."
               : isPunchedIn
               ? "Punch Out"
@@ -366,30 +417,29 @@ export const PunchClock = () => {
               Today's Records
             </h4>
             <div className="space-y-2">
-              {punchRecords.map((record, index) => (
+              {punchRecords.map((record) => (
                 <motion.div
-                  key={index}
+                  key={record.id}
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: index * 0.1 }}
                   className="flex items-center justify-between p-3 rounded-lg bg-muted/30"
                 >
                   <div className="flex items-center gap-2">
-                    {record.type === "in" ? (
+                    {record.punch_type === "in" ? (
                       <LogIn className="w-4 h-4 text-success" />
                     ) : (
                       <LogOut className="w-4 h-4 text-destructive" />
                     )}
                     <span className="text-sm font-medium text-foreground">
-                      {record.type === "in" ? "Punch In" : "Punch Out"}
+                      {record.punch_type === "in" ? "Punch In" : "Punch Out"}
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
-                    {record.location && (
+                    {(record.location_latitude && record.location_longitude) && (
                       <MapPin className="w-3 h-3 text-muted-foreground" />
                     )}
                     <span className="text-sm text-muted-foreground font-mono">
-                      {record.time.toLocaleTimeString("en-US", {
+                      {new Date(record.punch_time).toLocaleTimeString("en-US", {
                         hour: "2-digit",
                         minute: "2-digit",
                         hour12: true,

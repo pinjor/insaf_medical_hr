@@ -1,6 +1,6 @@
+import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Bell, Search, User, ChevronDown } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Bell, User, ChevronDown, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -10,24 +10,81 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { useAuth } from "@/contexts/AuthContext";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
+import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
+import { useNotifications, useUnreadNotificationCount, useMarkNotificationAsRead, useMarkAllNotificationsAsRead, useDeleteNotification } from "@/hooks/useNotifications";
+import { formatDistanceToNow } from "date-fns";
 
 export const Header = () => {
-  return (
-    <motion.header
-      initial={{ opacity: 0, y: -10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="h-16 bg-card border-b border-border px-6 flex items-center justify-between sticky top-0 z-40"
-    >
-      {/* Search */}
-      <div className="relative w-80">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input
-          placeholder="Search employees, shifts, reports..."
-          className="pl-10 bg-muted/50 border-0 focus-visible:ring-1 focus-visible:ring-primary"
-        />
-      </div>
+  const navigate = useNavigate();
+  const { user, signOut } = useAuth();
+  const { confirm, Dialog } = useConfirmDialog();
+  const { data: currentEmployee } = useCurrentEmployee();
+  const { data: notifications = [], isLoading: notificationsLoading } = useNotifications(undefined, 10);
+  const { data: unreadCount = 0 } = useUnreadNotificationCount();
+  const markAsRead = useMarkNotificationAsRead();
+  const markAllAsRead = useMarkAllNotificationsAsRead();
+  const deleteNotification = useDeleteNotification();
 
+  const handleLogout = async () => {
+    confirm(
+      "Are you sure you want to logout? You will need to sign in again to access your account.",
+      async () => {
+        await signOut();
+        navigate("/login");
+      },
+      {
+        title: "Confirm Logout",
+        confirmText: "Logout",
+        cancelText: "Cancel",
+        type: "logout",
+        variant: "default",
+      }
+    );
+  };
+
+  const handleNotificationClick = async (notification: any) => {
+    if (!notification.read) {
+      await markAsRead.mutateAsync(notification.id);
+    }
+    if (notification.link) {
+      navigate(notification.link);
+    }
+  };
+
+  const handleMarkAllAsRead = async () => {
+    await markAllAsRead.mutateAsync();
+  };
+
+  const handleDeleteNotification = async (e: React.MouseEvent, notificationId: string) => {
+    e.stopPropagation();
+    await deleteNotification.mutateAsync(notificationId);
+  };
+
+  const userDisplayName = currentEmployee?.full_name || user?.full_name || user?.email?.split("@")[0] || "User";
+  const userEmail = user?.email || "";
+  
+  // Get avatar - use employee avatar if available, otherwise use initials
+  const avatarUrl = currentEmployee?.avatar;
+  const avatarInitials = userDisplayName
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+
+  return (
+    <>
+      <Dialog />
+      <motion.header
+        key="app-header"
+        initial={{ opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="h-16 bg-card border-b border-border px-6 flex items-center justify-end sticky top-0 z-40"
+      >
       {/* Right Section */}
       <div className="flex items-center gap-4">
         {/* Notifications */}
@@ -35,24 +92,72 @@ export const Header = () => {
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="relative">
               <Bell className="w-5 h-5" />
-              <span className="absolute top-1 right-1 w-2 h-2 bg-destructive rounded-full animate-pulse-subtle" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1 right-1 w-2 h-2 bg-destructive rounded-full animate-pulse" />
+              )}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-80">
-            <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+          <DropdownMenuContent align="end" className="w-80 max-h-[500px] overflow-y-auto">
+            <div className="flex items-center justify-between px-2 py-1.5">
+              <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+              {unreadCount > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={handleMarkAllAsRead}
+                >
+                  Mark all as read
+                </Button>
+              )}
+            </div>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
-              <span className="font-medium">Leave Request Pending</span>
-              <span className="text-xs text-muted-foreground">John Doe requested 3 days leave</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
-              <span className="font-medium">Expense Approved</span>
-              <span className="text-xs text-muted-foreground">Your expense claim of $250 was approved</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
-              <span className="font-medium">Shift Change</span>
-              <span className="text-xs text-muted-foreground">Your shift for tomorrow has been updated</span>
-            </DropdownMenuItem>
+            {notificationsLoading ? (
+              <div className="px-2 py-4 text-center text-sm text-muted-foreground">
+                Loading notifications...
+              </div>
+            ) : notifications.length === 0 ? (
+              <div className="px-2 py-4 text-center text-sm text-muted-foreground">
+                No notifications
+              </div>
+            ) : (
+              notifications.map((notification) => (
+                <DropdownMenuItem
+                  key={notification.id}
+                  className={`flex flex-col items-start gap-1 py-3 cursor-pointer ${
+                    !notification.read ? "bg-muted/50" : ""
+                  }`}
+                  onClick={() => handleNotificationClick(notification)}
+                >
+                  <div className="flex items-start justify-between w-full gap-2">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className={`font-medium ${!notification.read ? "font-semibold" : ""}`}>
+                          {notification.title}
+                        </span>
+                        {!notification.read && (
+                          <span className="w-2 h-2 bg-primary rounded-full" />
+                        )}
+                      </div>
+                      <span className="text-xs text-muted-foreground block mt-1">
+                        {notification.message}
+                      </span>
+                      <span className="text-xs text-muted-foreground mt-1">
+                        {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true })}
+                      </span>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                      onClick={(e) => handleDeleteNotification(e, notification.id)}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </DropdownMenuItem>
+              ))
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -60,12 +165,17 @@ export const Header = () => {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="flex items-center gap-2 px-2">
-              <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
-                <User className="w-4 h-4 text-primary-foreground" />
-              </div>
+              <Avatar className="w-8 h-8">
+                {avatarUrl ? (
+                  <AvatarImage src={avatarUrl} alt={userDisplayName} />
+                ) : null}
+                <AvatarFallback className="bg-primary text-primary-foreground text-xs">
+                  {avatarInitials || <User className="w-4 h-4" />}
+                </AvatarFallback>
+              </Avatar>
               <div className="text-left hidden md:block">
-                <p className="text-sm font-medium">Admin User</p>
-                <p className="text-xs text-muted-foreground">Administrator</p>
+                <p className="text-sm font-medium">{userDisplayName}</p>
+                <p className="text-xs text-muted-foreground">{userEmail}</p>
               </div>
               <ChevronDown className="w-4 h-4 text-muted-foreground" />
             </Button>
@@ -73,13 +183,19 @@ export const Header = () => {
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuLabel>My Account</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>Profile</DropdownMenuItem>
-            <DropdownMenuItem>Settings</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/employees/me")}>Profile</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigate("/settings")}>Settings</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive">Logout</DropdownMenuItem>
+            <DropdownMenuItem 
+              className="text-destructive"
+              onClick={handleLogout}
+            >
+              Logout
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
     </motion.header>
+    </>
   );
 };

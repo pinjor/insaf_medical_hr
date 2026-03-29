@@ -1,72 +1,26 @@
+import { useEffect, useState, useMemo } from "react";
+import { useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Plus, Calendar, CheckCircle, XCircle, Clock, Filter } from "lucide-react";
-import { MainLayout } from "@/components/layout/MainLayout";
+import { Plus, Calendar, CheckCircle, XCircle, Clock, Filter, Loader2, TrendingUp, TrendingDown, CalendarDays, BarChart3, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+// Removed Tabs UI, using div sections controlled by sidebar submenu
 import { cn } from "@/lib/utils";
-
-const leaveBalances = [
-  { type: "Annual Leave", used: 10, total: 20, color: "bg-primary" },
-  { type: "Sick Leave", used: 3, total: 10, color: "bg-destructive" },
-  { type: "Personal Leave", used: 2, total: 5, color: "bg-secondary" },
-  { type: "Unpaid Leave", used: 0, total: 15, color: "bg-muted-foreground" },
-];
-
-const leaveRequests = [
-  {
-    id: 1,
-    employee: "John Smith",
-    avatar: "JS",
-    type: "Annual",
-    startDate: "Jan 20, 2025",
-    endDate: "Jan 24, 2025",
-    days: 5,
-    status: "pending",
-    reason: "Family vacation",
-    approvers: ["Manager", "HR"],
-    currentApprover: 0,
-  },
-  {
-    id: 2,
-    employee: "Emma Wilson",
-    avatar: "EW",
-    type: "Sick",
-    startDate: "Jan 18, 2025",
-    endDate: "Jan 18, 2025",
-    days: 1,
-    status: "approved",
-    reason: "Medical appointment",
-    approvers: ["Manager", "HR"],
-    currentApprover: 2,
-  },
-  {
-    id: 3,
-    employee: "Michael Brown",
-    avatar: "MB",
-    type: "Personal",
-    startDate: "Jan 25, 2025",
-    endDate: "Jan 27, 2025",
-    days: 3,
-    status: "pending",
-    reason: "Personal matters",
-    approvers: ["Manager", "HR"],
-    currentApprover: 1,
-  },
-  {
-    id: 4,
-    employee: "Sarah Davis",
-    avatar: "SD",
-    type: "Annual",
-    startDate: "Feb 1, 2025",
-    endDate: "Feb 5, 2025",
-    days: 5,
-    status: "rejected",
-    reason: "Vacation",
-    approvers: ["Manager", "HR"],
-    currentApprover: 0,
-  },
-];
+import { toast } from "sonner";
+import { useLeaveTypes, useLeaveBalance, useLeaveRequests, useUpdateLeaveRequestStatus } from "@/hooks/useLeave";
+import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
+import { useEmployees } from "@/hooks/useEmployees";
+import { useRole } from "@/hooks/useRole";
+import { LeaveRequestDialog } from "@/components/leave/LeaveRequestDialog";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { format } from "date-fns";
 
 const statusConfig = {
   pending: { label: "Pending", color: "bg-warning/10 text-warning", icon: Clock },
@@ -75,13 +29,120 @@ const statusConfig = {
 };
 
 const Leave = () => {
+  const [leaveRequestDialogOpen, setLeaveRequestDialogOpen] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [activeTab, setActiveTab] = useState("overview");
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const seg = pathname.split("/")[2];
+    if (seg) setActiveTab(seg);
+  }, [pathname]);
+  const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
+  const { data: currentEmployee } = useCurrentEmployee();
+  const { data: leaveTypes = [] } = useLeaveTypes();
+  const { data: employees = [] } = useEmployees();
+  const { isAdmin, isManagerOrAdmin } = useRole();
+  // Try to get balance for current employee, or first employee if current employee doesn't have balance
+  const employeeIdForBalance = currentEmployee?.id || employees[0]?.id || "";
+  const { data: leaveBalanceData = [], isLoading: balanceLoading } = useLeaveBalance(employeeIdForBalance, new Date().getFullYear());
+  
+  // Real data only - no demo fallback
+  const leaveBalance = useMemo(() => {
+    return leaveBalanceData;
+  }, [leaveBalanceData]);
+  
+  const { data: leaveRequests = [], isLoading } = useLeaveRequests(undefined, filterStatus === "all" ? undefined : filterStatus);
+  const updateRequestStatus = useUpdateLeaveRequestStatus();
+  const { confirm, Dialog } = useConfirmDialog();
+
+  const employeeMap = new Map(employees.map(emp => [emp.id, emp]));
+
+  // Filter pending requests that need manager approval
+  const pendingApprovals = useMemo(() => {
+    if (!isManagerOrAdmin || !currentEmployee) return [];
+    // For admins: show all pending requests
+    // For managers: show only requests assigned to them
+    if (isAdmin) {
+      return leaveRequests.filter(req => req.status === "pending");
+    } else {
+      return leaveRequests.filter(req => 
+        req.status === "pending" && req.approver_id === currentEmployee.id
+      );
+    }
+  }, [leaveRequests, isManagerOrAdmin, isAdmin, currentEmployee]);
+
+  // Calculate summary statistics
+  const summaryStats = useMemo(() => {
+    const totalRemaining = leaveBalance.reduce((sum, balance) => sum + balance.remaining_days, 0);
+    const totalTaken = leaveBalance.reduce((sum, balance) => sum + balance.used_days, 0);
+    const totalAllocated = leaveBalance.reduce((sum, balance) => sum + balance.total_days, 0);
+    
+    // Get approved leave requests (taken leaves)
+    const approvedRequests = leaveRequests.filter(req => req.status === "approved");
+    const totalApprovedDays = approvedRequests.reduce((sum, req) => sum + req.days, 0);
+    
+    return {
+      totalRemaining,
+      totalTaken,
+      totalAllocated,
+      totalApprovedDays,
+      approvedRequestsCount: approvedRequests.length,
+    };
+  }, [leaveBalance, leaveRequests]);
+
+  const handleApprove = async (requestId: string, approverId: string) => {
+    console.log("[Leave] handleApprove called", { requestId, approverId });
+    setProcessingRequestId(requestId);
+    try {
+      console.log("[Leave] Calling updateRequestStatus.mutateAsync");
+      await updateRequestStatus.mutateAsync({
+        id: requestId,
+        status: "approved",
+        approverId,
+      });
+      console.log("[Leave] updateRequestStatus.mutateAsync completed successfully");
+    } catch (error) {
+      // Error handled by mutation
+      console.error("[Leave] Error approving leave request:", error);
+    } finally {
+      setProcessingRequestId(null);
+    }
+  };
+
+  const handleReject = async (requestId: string, approverId: string, employeeName: string) => {
+    confirm(
+      `Are you sure you want to reject ${employeeName}'s leave request? This action cannot be undone.`,
+      async () => {
+        try {
+          await updateRequestStatus.mutateAsync({
+            id: requestId,
+            status: "rejected",
+            approverId,
+            rejectionReason: "Rejected by manager",
+          });
+        } catch (error) {
+          // Error handled by mutation
+        }
+      },
+      {
+        title: "Reject Leave Request",
+        confirmText: "Reject",
+        cancelText: "Cancel",
+        type: "reject",
+        variant: "destructive",
+      }
+    );
+  };
+
   return (
-    <MainLayout>
+    <>
+      <Dialog />
       {/* Page Header */}
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8"
+        className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
           <h1 className="text-2xl font-bold text-foreground">Leave Management</h1>
@@ -89,149 +150,569 @@ const Leave = () => {
             Track leave balances and manage requests
           </p>
         </div>
-        <Button className="gradient-primary text-primary-foreground shadow-glow">
+        <Button 
+          className="gradient-primary text-primary-foreground shadow-glow"
+          onClick={() => setLeaveRequestDialogOpen(true)}
+        >
           <Plus className="w-4 h-4 mr-2" />
           Request Leave
         </Button>
       </motion.div>
 
-      {/* Leave Balances */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"
-      >
-        {leaveBalances.map((balance, index) => (
-          <motion.div
-            key={balance.type}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.1 + index * 0.05 }}
-            className="bg-card rounded-xl p-4 shadow-card border border-border/50"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-sm font-medium text-muted-foreground">{balance.type}</p>
-              <div className={cn("w-2 h-2 rounded-full", balance.color)} />
-            </div>
-            <div className="flex items-baseline gap-1 mb-2">
-              <span className="text-2xl font-bold text-foreground">
-                {balance.total - balance.used}
-              </span>
-              <span className="text-sm text-muted-foreground">/ {balance.total} days</span>
-            </div>
-            <Progress
-              value={(balance.used / balance.total) * 100}
-              className="h-2"
-            />
-            <p className="text-xs text-muted-foreground mt-2">
-              {balance.used} days used
-            </p>
-          </motion.div>
-        ))}
-      </motion.div>
+      {/* Sections controlled by sidebar submenu */}
 
-      {/* Leave Requests */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-        className="bg-card rounded-xl shadow-card border border-border/50"
-      >
-        <div className="p-4 border-b border-border flex items-center justify-between">
-          <h3 className="font-semibold text-foreground">Leave Requests</h3>
-          <div className="flex gap-2">
-            <Button variant="ghost" size="sm">
-              <Filter className="w-4 h-4 mr-2" />
-              Filter
-            </Button>
-            <Button variant="ghost" size="sm">
-              <Calendar className="w-4 h-4 mr-2" />
-              Calendar View
-            </Button>
+        {/* Overview Tab */}
+        {activeTab === "overview" && (<div className="space-y-6">
+          {/* Summary Cards - Smaller */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Total Remaining Leaves */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              whileHover={{ scale: 1.02, y: -2 }}
+              className="bg-gradient-to-br from-success/20 via-success/10 to-success/5 rounded-xl p-4 shadow-lg border-2 border-success/30 hover:border-success/50 transition-all duration-300 relative overflow-hidden"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <div className="p-2 rounded-lg bg-success/20">
+                  <TrendingUp className="w-5 h-5 text-success" />
+                </div>
+                <Badge className="bg-success/20 text-success text-xs">Available</Badge>
+              </div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                Remaining Leaves
+              </p>
+              <p className="text-3xl font-bold text-success mb-1">
+                {summaryStats.totalRemaining}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                of {summaryStats.totalAllocated} total days
+              </p>
+            </motion.div>
+
+            {/* Total Taken Leaves */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              whileHover={{ scale: 1.02, y: -2 }}
+              className="bg-gradient-to-br from-primary/20 via-primary/10 to-primary/5 rounded-xl p-4 shadow-lg border-2 border-primary/30 hover:border-primary/50 transition-all duration-300 relative overflow-hidden"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <div className="p-2 rounded-lg bg-primary/20">
+                  <TrendingDown className="w-5 h-5 text-primary" />
+                </div>
+                <Badge className="bg-primary/20 text-primary text-xs">Used</Badge>
+              </div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                Taken Leaves
+              </p>
+              <p className="text-3xl font-bold text-primary mb-1">
+                {summaryStats.totalTaken}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {summaryStats.approvedRequestsCount} approved request{summaryStats.approvedRequestsCount !== 1 ? "s" : ""}
+              </p>
+            </motion.div>
+
+            {/* Leave Requests Summary */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              whileHover={{ scale: 1.02, y: -2 }}
+              className="bg-gradient-to-br from-info/20 via-info/10 to-info/5 rounded-xl p-4 shadow-lg border-2 border-info/30 hover:border-info/50 transition-all duration-300 relative overflow-hidden"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <div className="p-2 rounded-lg bg-info/20">
+                  <CalendarDays className="w-5 h-5 text-info" />
+                </div>
+                <Badge className="bg-info/20 text-info text-xs">Requests</Badge>
+              </div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                Total Requests
+              </p>
+              <p className="text-3xl font-bold text-info mb-1">
+                {leaveRequests.length}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {leaveRequests.filter(r => r.status === "pending").length} pending
+              </p>
+            </motion.div>
           </div>
-        </div>
+        </div>)}
 
-        <div className="divide-y divide-border">
-          {leaveRequests.map((request, index) => {
-            const status = statusConfig[request.status as keyof typeof statusConfig];
-            const StatusIcon = status.icon;
-            return (
-              <motion.div
-                key={request.id}
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.3 + index * 0.05 }}
-                className="p-4 hover:bg-muted/50 transition-colors cursor-pointer"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-sm font-medium text-primary">
-                      {request.avatar}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <h4 className="font-medium text-foreground">{request.employee}</h4>
-                        <Badge variant="secondary">{request.type}</Badge>
-                      </div>
-                      <p className="text-sm text-muted-foreground mb-2">
-                        {request.startDate} - {request.endDate} ({request.days} days)
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        Reason: {request.reason}
-                      </p>
-                      
-                      {/* Approval Progress */}
-                      <div className="flex items-center gap-2 mt-3">
-                        {request.approvers.map((approver, i) => (
-                          <div key={i} className="flex items-center gap-1">
-                            <div
-                              className={cn(
-                                "w-6 h-6 rounded-full flex items-center justify-center text-xs",
-                                i < request.currentApprover
-                                  ? "bg-success text-success-foreground"
-                                  : i === request.currentApprover && request.status === "pending"
-                                  ? "bg-warning text-warning-foreground"
-                                  : request.status === "rejected" && i === request.currentApprover
-                                  ? "bg-destructive text-destructive-foreground"
-                                  : "bg-muted text-muted-foreground"
-                              )}
-                            >
-                              {i + 1}
-                            </div>
-                            <span className="text-xs text-muted-foreground">{approver}</span>
-                            {i < request.approvers.length - 1 && (
-                              <div className="w-4 h-0.5 bg-border mx-1" />
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col items-end gap-2">
-                    <Badge className={cn("gap-1", status.color)}>
-                      <StatusIcon className="w-3 h-3" />
-                      {status.label}
-                    </Badge>
-                    {request.status === "pending" && (
-                      <div className="flex gap-2">
-                        <Button size="sm" variant="ghost" className="text-success hover:text-success">
-                          Approve
-                        </Button>
-                        <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive">
-                          Reject
-                        </Button>
-                      </div>
+        {/* Balance Tab */}
+        {activeTab === "balance" && (<div className="space-y-4">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
+                <CalendarDays className="w-5 h-5 text-primary" />
+                Leave Balance by Type
+              </h3>
+              <p className="text-sm text-muted-foreground mt-1">
+                Track your available and used leave days for each leave type - {new Date().getFullYear()}
+              </p>
+            </div>
+          </div>
+          {balanceLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            </div>
+          ) : leaveBalance.length === 0 ? (
+            <div className="bg-muted/30 rounded-xl p-8 text-center border-2 border-dashed border-border">
+              <CalendarDays className="w-10 h-10 mx-auto text-muted-foreground mb-3" />
+              <p className="text-muted-foreground">No leave balances found for this year</p>
+              <p className="text-sm text-muted-foreground mt-1">Contact HR to set up your leave entitlements</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                {leaveBalance.map((balance, index) => {
+                const leaveType = leaveTypes.find(lt => lt.id === balance.leave_type_id);
+                if (!leaveType) return null;
+                
+                const usagePercentage = (balance.used_days / balance.total_days) * 100;
+                
+                const getLeaveTypeColor = (name: string) => {
+                  if (name.includes('Annual') || name.includes('Vacation')) {
+                    return {
+                      bg: 'from-blue-500/20 via-blue-500/10 to-blue-500/5',
+                      border: 'border-blue-500/30 hover:border-blue-500/50',
+                      icon: 'text-blue-500',
+                      iconBg: 'bg-blue-500/20',
+                      remaining: 'text-blue-600',
+                      taken: 'text-blue-500',
+                    };
+                  } else if (name.includes('Sick')) {
+                    return {
+                      bg: 'from-red-500/20 via-red-500/10 to-red-500/5',
+                      border: 'border-red-500/30 hover:border-red-500/50',
+                      icon: 'text-red-500',
+                      iconBg: 'bg-red-500/20',
+                      remaining: 'text-red-600',
+                      taken: 'text-red-500',
+                    };
+                  } else if (name.includes('Casual') || name.includes('Personal')) {
+                    return {
+                      bg: 'from-purple-500/20 via-purple-500/10 to-purple-500/5',
+                      border: 'border-purple-500/30 hover:border-purple-500/50',
+                      icon: 'text-purple-500',
+                      iconBg: 'bg-purple-500/20',
+                      remaining: 'text-purple-600',
+                      taken: 'text-purple-500',
+                    };
+                  } else {
+                    return {
+                      bg: 'from-primary/20 via-primary/10 to-primary/5',
+                      border: 'border-primary/30 hover:border-primary/50',
+                      icon: 'text-primary',
+                      iconBg: 'bg-primary/20',
+                      remaining: 'text-success',
+                      taken: 'text-primary',
+                    };
+                  }
+                };
+                
+                const colors = getLeaveTypeColor(leaveType.name);
+                
+                return (
+                  <motion.div
+                    key={balance.id}
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ delay: index * 0.05 }}
+                    whileHover={{ scale: 1.02, y: -2 }}
+                    className={cn(
+                      "bg-gradient-to-br rounded-xl p-4 shadow-lg border-2 transition-all duration-300",
+                      colors.bg,
+                      colors.border
                     )}
+                  >
+                    <div className="flex items-center gap-2 mb-3">
+                      <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center", colors.iconBg)}>
+                        <CalendarDays className={cn("w-4 h-4", colors.icon)} />
+                      </div>
+                      <p className="text-sm font-semibold text-foreground">{leaveType.name}</p>
+                    </div>
+                    
+                    <div className="mb-3">
+                      <div className="flex items-baseline gap-1 mb-1">
+                        <span className={cn("text-3xl font-bold", colors.remaining)}>
+                          {balance.remaining_days}
+                        </span>
+                        <span className="text-xs text-muted-foreground">days</span>
+                      </div>
+                      <p className="text-xs font-medium text-success/80 uppercase tracking-wide">
+                        Remaining
+                      </p>
+                    </div>
+
+                    <div className="mb-3 pb-3 border-b border-border/30">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs text-muted-foreground">Taken</p>
+                        <span className={cn("text-lg font-bold", colors.taken)}>
+                          {balance.used_days}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>Usage</span>
+                        <span className="font-semibold">{usagePercentage.toFixed(0)}%</span>
+                      </div>
+                      <Progress value={usagePercentage} className="h-1.5" />
+                      <p className="text-xs text-muted-foreground text-center">
+                        {balance.total_days} total days
+                      </p>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          )}
+        </div>)}
+
+        {/* Requests Tab */}
+        {activeTab === "requests" && (<div className="space-y-4">
+          {/* Pending Approvals Alert for Managers */}
+          {isManagerOrAdmin && pendingApprovals.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-gradient-to-r from-warning/20 via-warning/10 to-transparent border-2 border-warning/30 rounded-xl p-4 shadow-lg"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-warning/20 flex items-center justify-center">
+                    <Clock className="w-5 h-5 text-warning" />
+                  </div>
+                  <div>
+                    <h4 className="font-semibold text-foreground">
+                      {pendingApprovals.length} Pending Approval{pendingApprovals.length !== 1 ? "s" : ""}
+                    </h4>
+                    <p className="text-sm text-muted-foreground">
+                      You have leave requests from your team members awaiting your approval
+                    </p>
                   </div>
                 </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      </motion.div>
-    </MainLayout>
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={() => setFilterStatus("pending")}
+                  className="gradient-primary text-primary-foreground shadow-glow"
+                >
+                  Review Now
+                </Button>
+              </div>
+            </motion.div>
+          )}
+
+          <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50 overflow-hidden">
+            <div className="p-4 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-bold text-foreground">
+                  {isManagerOrAdmin ? "Team Leave Requests" : "My Leave Requests"}
+                </h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {isManagerOrAdmin 
+                    ? "Manage and track leave requests from your team members"
+                    : "Track your leave request status"}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="ghost" size="sm">
+                      <Filter className="w-4 h-4 mr-2" />
+                      Filter
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-56">
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium">Filter by Status</p>
+                      <div className="space-y-1">
+                        <Button
+                          variant={filterStatus === "all" ? "default" : "ghost"}
+                          size="sm"
+                          className="w-full justify-start"
+                          onClick={() => setFilterStatus("all")}
+                        >
+                          All
+                        </Button>
+                        <Button
+                          variant={filterStatus === "pending" ? "default" : "ghost"}
+                          size="sm"
+                          className="w-full justify-start"
+                          onClick={() => setFilterStatus("pending")}
+                        >
+                          Pending
+                        </Button>
+                        <Button
+                          variant={filterStatus === "approved" ? "default" : "ghost"}
+                          size="sm"
+                          className="w-full justify-start"
+                          onClick={() => setFilterStatus("approved")}
+                        >
+                          Approved
+                        </Button>
+                        <Button
+                          variant={filterStatus === "rejected" ? "default" : "ghost"}
+                          size="sm"
+                          className="w-full justify-start"
+                          onClick={() => setFilterStatus("rejected")}
+                        >
+                          Rejected
+                        </Button>
+                      </div>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+                <Popover open={showCalendar} onOpenChange={setShowCalendar}>
+                  <PopoverTrigger asChild>
+                    <Button variant="ghost" size="sm">
+                      <Calendar className="w-4 h-4 mr-2" />
+                      Calendar
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="end">
+                    <CalendarComponent
+                      mode="single"
+                      className="rounded-md border"
+                      modifiers={{
+                        hasLeave: (date) => {
+                          return leaveRequests.some(req => {
+                            const start = new Date(req.start_date);
+                            const end = new Date(req.end_date);
+                            return date >= start && date <= end;
+                          });
+                        }
+                      }}
+                      modifiersClassNames={{
+                        hasLeave: "bg-primary/10"
+                      }}
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
+            </div>
+
+            <div className="divide-y divide-border">
+              {isLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                </div>
+              ) : leaveRequests.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  No leave requests found
+                </div>
+              ) : (
+                leaveRequests.map((request, index) => {
+                  const employee = employeeMap.get(request.employee_id);
+                  const leaveType = leaveTypes.find(lt => lt.id === request.leave_type_id);
+                  const status = statusConfig[request.status as keyof typeof statusConfig];
+                  const StatusIcon = status.icon;
+                  
+                  // Use employee_name from request (from backend join) or fallback to employee map
+                  const employeeName = request.employee_name || employee?.full_name || "Unknown";
+                  const avatar = employee?.avatar || employeeName.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) || "U";
+
+                  return (
+                    <motion.div
+                      key={request.id}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: index * 0.05 }}
+                      className="p-4 hover:bg-muted/50 transition-colors border-b border-border/50 bg-card"
+                    >
+                      <div className="flex items-start justify-between gap-4 w-full">
+                        <div className="flex items-start gap-3 flex-1 min-w-0">
+                          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-sm font-semibold text-primary flex-shrink-0" style={{ minWidth: '48px', minHeight: '48px' }}>
+                            {typeof avatar === 'string' && avatar.length <= 2 ? avatar : 'U'}
+                          </div>
+                          <div className="flex-1 min-w-0" style={{ flex: '1 1 auto', overflow: 'visible' }}>
+                            <div className="flex items-start gap-2 mb-2 flex-wrap">
+                              <h4 className="font-semibold text-base" style={{ fontSize: '16px', fontWeight: '600', color: '#1a1a1a', lineHeight: '1.5', marginBottom: '4px' }}>
+                                {employeeName || "Unknown Employee"}
+                              </h4>
+                              <Badge 
+                                variant="secondary" 
+                                className={cn(
+                                  "text-xs font-semibold border-2 shadow-sm flex-shrink-0",
+                                  leaveType?.name?.includes('Annual') && "bg-blue-100 text-blue-700 border-blue-300 hover:bg-blue-200",
+                                  leaveType?.name?.includes('Sick') && "bg-red-100 text-red-700 border-red-300 hover:bg-red-200",
+                                  leaveType?.name?.includes('Casual') && "bg-purple-100 text-purple-700 border-purple-300 hover:bg-purple-200",
+                                  leaveType?.name?.includes('Personal') && "bg-purple-100 text-purple-700 border-purple-300 hover:bg-purple-200"
+                                )}
+                                style={{ display: 'inline-block' }}
+                              >
+                                {request.leave_type_name || leaveType?.name || "Leave"}
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-2 text-sm mb-1 flex-wrap" style={{ fontSize: '14px', color: '#718096' }}>
+                              <span className="font-medium" style={{ color: '#2d3748', fontWeight: '500' }}>
+                                {format(new Date(request.start_date), "MMM d, yyyy")} - {format(new Date(request.end_date), "MMM d, yyyy")}
+                              </span>
+                              <span style={{ color: '#718096' }}>•</span>
+                              <span style={{ color: '#718096' }}>
+                                {request.days} day{request.days !== 1 ? "s" : ""}
+                              </span>
+                            </div>
+                            {request.reason && (
+                              <p className="text-sm" style={{ fontSize: '13px', color: '#718096', lineHeight: '1.5' }}>
+                                {request.reason}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Right Side: Status and Actions */}
+                        <div className="flex flex-col items-end gap-2 flex-shrink-0" style={{ minWidth: '120px' }}>
+                          {/* Status Badge */}
+                          <Badge 
+                            className={cn(
+                              "gap-1.5 text-xs font-bold px-3 py-1.5 border-2 shadow-md transition-all duration-200",
+                              request.status === "approved" && "bg-gradient-to-r from-green-500 to-green-600 text-white border-green-400 hover:from-green-600 hover:to-green-700 shadow-green-500/50",
+                              request.status === "pending" && "bg-gradient-to-r from-yellow-500 to-yellow-600 text-white border-yellow-400 hover:from-yellow-600 hover:to-yellow-700 shadow-yellow-500/50 animate-pulse",
+                              request.status === "rejected" && "bg-gradient-to-r from-red-500 to-red-600 text-white border-red-400 hover:from-red-600 hover:to-red-700 shadow-red-500/50"
+                            )}
+                          >
+                            <StatusIcon className="w-3.5 h-3.5" />
+                            {status.label}
+                          </Badge>
+                          
+                          {/* Action Buttons - Show for pending requests assigned to current manager/admin, or all pending for admins */}
+                      {request.status === "pending" && isManagerOrAdmin && currentEmployee?.id && (
+                        (isAdmin || (request.approver_id && request.approver_id === currentEmployee.id)) && (
+                          <div className="flex gap-2 mt-1">
+                            <Button 
+                              size="sm" 
+                              type="button"
+                              className={cn(
+                                "h-7 text-xs font-bold px-3 shadow-lg transition-all duration-200",
+                                "bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700",
+                                "text-white border-2 border-green-400 hover:border-green-500",
+                                "hover:scale-105 active:scale-95"
+                              )}
+                              onClick={(e) => {
+                                console.log("[Leave] Approve button clicked", { 
+                                  requestId: request.id, 
+                                  employeeId: currentEmployee?.id,
+                                  currentEmployee: currentEmployee,
+                                  isAdmin,
+                                  approverId: request.approver_id
+                                });
+                                if (!currentEmployee?.id) {
+                                  console.error("[Leave] Cannot approve: currentEmployee.id is missing");
+                                  toast.error("Cannot approve: Employee ID not found");
+                                  return;
+                                }
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleApprove(request.id, currentEmployee.id);
+                              }}
+                              disabled={processingRequestId === request.id || !currentEmployee?.id}
+                            >
+                              <CheckCircle className="w-3.5 h-3.5 mr-1" />
+                              Approve
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              className={cn(
+                                "h-7 text-xs font-bold px-3 shadow-lg transition-all duration-200",
+                                "bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700",
+                                "text-white border-2 border-red-400 hover:border-red-500",
+                                "hover:scale-105 active:scale-95"
+                              )}
+                              onClick={() => handleReject(request.id, currentEmployee.id, employeeName)}
+                              disabled={processingRequestId === request.id}
+                            >
+                              <XCircle className="w-3.5 h-3.5 mr-1" />
+                              Reject
+                            </Button>
+                          </div>
+                        )
+                      )}
+                        </div>
+                      </div>
+                    </motion.div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>)}
+
+        {/* History Tab */}
+        {activeTab === "history" && (<div className="space-y-4">
+          {leaveRequests.filter(r => r.status === "approved").length === 0 ? (
+            <div className="bg-muted/30 rounded-xl p-8 text-center border-2 border-dashed border-border">
+              <CheckCircle className="w-10 h-10 mx-auto text-muted-foreground mb-3" />
+              <p className="text-muted-foreground">No approved leave requests found</p>
+            </div>
+          ) : (
+            <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50 overflow-hidden">
+              <div className="p-4 border-b border-border/50 bg-gradient-to-r from-success/5 to-transparent">
+                <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
+                  <CheckCircle className="w-5 h-5 text-success" />
+                  Taken Leaves History
+                </h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Your approved leave requests ({summaryStats.approvedRequestsCount} request{summaryStats.approvedRequestsCount !== 1 ? "s" : ""})
+                </p>
+              </div>
+              <div className="divide-y divide-border/50">
+                {leaveRequests
+                  .filter(r => r.status === "approved")
+                  .map((request, index) => {
+                    const employee = employeeMap.get(request.employee_id);
+                    const leaveType = leaveTypes.find(lt => lt.id === request.leave_type_id);
+                    
+                    return (
+                      <motion.div
+                        key={request.id}
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: index * 0.05 }}
+                        className="p-4 hover:bg-muted/30 transition-colors"
+                      >
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex items-start gap-3 flex-1">
+                            <div className="w-8 h-8 rounded-full bg-success/20 flex items-center justify-center">
+                              <CheckCircle className="w-4 h-4 text-success" />
+                            </div>
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2 mb-1">
+                                <h4 className="font-semibold text-foreground text-sm">{leaveType?.name || "Leave"}</h4>
+                                <Badge className="bg-success/10 text-success hover:bg-success/20 text-xs">
+                                  {request.days} day{request.days !== 1 ? "s" : ""}
+                                </Badge>
+                              </div>
+                              <p className="text-xs text-muted-foreground mb-1">
+                                {format(new Date(request.start_date), "MMM d, yyyy")} - {format(new Date(request.end_date), "MMM d, yyyy")}
+                              </p>
+                              {request.reason && (
+                                <p className="text-xs text-muted-foreground italic">
+                                  "{request.reason}"
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-xs text-muted-foreground">Approved on</p>
+                            <p className="text-sm font-medium text-foreground">
+                              {format(new Date(request.updated_at), "MMM d, yyyy")}
+                            </p>
+                          </div>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+        </div>)}
+
+      {/* Leave Request Dialog */}
+      <LeaveRequestDialog open={leaveRequestDialogOpen} onOpenChange={setLeaveRequestDialogOpen} />
+    </>
   );
 };
 
