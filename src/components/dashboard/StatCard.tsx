@@ -10,6 +10,9 @@ interface StatCardProps {
   icon: LucideIcon;
   iconColor?: string;
   delay?: number;
+  onClick?: () => void;
+  className?: string;
+  variant?: "primary" | "success" | "info" | "neutral";
 }
 
 export const StatCard = ({
@@ -20,14 +23,34 @@ export const StatCard = ({
   icon: Icon,
   iconColor = "bg-primary/10 text-primary",
   delay = 0,
+  onClick,
+  className,
+  variant = "neutral",
 }: StatCardProps) => {
+  const variantClasses =
+    variant === "primary"
+      ? "bg-gradient-to-br from-primary/15 via-primary/5 to-transparent border border-primary/20"
+      : variant === "success"
+      ? "bg-gradient-to-br from-success/15 via-success/5 to-transparent border border-success/20"
+      : variant === "info"
+      ? "bg-gradient-to-br from-info/15 via-info/5 to-transparent border border-info/20"
+      : "bg-card border border-border/50";
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay }}
       whileHover={{ y: -4, transition: { duration: 0.2 } }}
-      className="bg-card rounded-xl p-6 shadow-card hover:shadow-card-hover transition-shadow border border-border/50"
+      onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      className={cn(
+        "rounded-xl p-6 shadow-card hover:shadow-card-hover transition-all",
+        variantClasses,
+        onClick && "cursor-pointer hover:border-primary/30",
+        className
+      )}
     >
       <div className="flex items-start justify-between">
         <div className="space-y-2">

@@ -1,7 +1,7 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Plus, Filter, MoreHorizontal, Mail, Phone, MapPin, Loader2, Edit, Calendar, Trash2, List, Grid3x3, User, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, Plus, Filter, MoreHorizontal, Mail, Phone, MapPin, Loader2, Edit, Calendar, Trash2, List, Grid3x3, User, ArrowUpDown, ChevronLeft, ChevronRight, Mic, MicOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +41,9 @@ type SortOption = "alphabetical" | "recent";
 const Employees = () => {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
+  const [isListening, setIsListening] = useState(false);
+  const [hasSpeech, setHasSpeech] = useState(false);
+  const recognitionRef = useRef<any>(null);
   const [selectedDepartment, setSelectedDepartment] = useState("all");
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [sortOption, setSortOption] = useState<SortOption>("alphabetical");
@@ -63,6 +66,55 @@ const Employees = () => {
       console.warn("Access denied to employees list - user should be redirected");
     }
   }, [error]);
+
+  // Setup Web Speech API (admin only)
+  useEffect(() => {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (SpeechRecognition && isAdmin) {
+      setHasSpeech(true);
+      const rec = new SpeechRecognition();
+      rec.lang = "en-US";
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.onresult = (e: any) => {
+        let transcript = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          transcript += e.results[i][0].transcript;
+        }
+        setSearchQuery(transcript.trim());
+      };
+      rec.onerror = () => setIsListening(false);
+      rec.onend = () => setIsListening(false);
+      recognitionRef.current = rec;
+    } else {
+      setHasSpeech(false);
+    }
+    return () => {
+      try {
+        recognitionRef.current?.stop?.();
+      } catch {}
+    };
+  }, [isAdmin]);
+
+  const toggleVoice = () => {
+    if (!hasSpeech) return;
+    const rec = recognitionRef.current;
+    if (!rec) return;
+    if (!isListening) {
+      try {
+        setIsListening(true);
+        rec.start();
+      } catch {
+        setIsListening(false);
+      }
+    } else {
+      try {
+        rec.stop();
+      } finally {
+        setIsListening(false);
+      }
+    }
+  };
 
   const filteredEmployees = useMemo(() => {
     if (!employees || employees.length === 0) return [];
@@ -186,7 +238,7 @@ const Employees = () => {
         transition={{ delay: 0.1 }}
         className="flex flex-col gap-4 mb-6"
       >
-        {/* Search Bar */}
+        {/* Search Bar + Voice (Admin) */}
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none z-10" />
           <Input
@@ -195,6 +247,16 @@ const Employees = () => {
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-10"
           />
+          {isAdmin && hasSpeech && (
+            <button
+              type="button"
+              onClick={toggleVoice}
+              aria-label={isListening ? "Stop voice search" : "Start voice search"}
+              className={`absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-md border flex items-center justify-center transition-colors ${isListening ? "bg-destructive text-destructive-foreground border-destructive" : "bg-muted/40 text-foreground border-border hover:bg-muted"}`}
+            >
+              {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
+          )}
         </div>
 
         {/* Filter Controls */}
@@ -384,18 +446,7 @@ const Employees = () => {
                           </Button>
                         </>
                       )}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 hover:bg-primary/10"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/shifts?employee=${employee.id}`);
-                        }}
-                        title="View Schedule"
-                      >
-                        <Calendar className="w-4 h-4" />
-                      </Button>
+                      {/* Schedule button hidden by request */}
                     </div>
                   </div>
 

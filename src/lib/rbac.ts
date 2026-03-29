@@ -81,7 +81,7 @@ export interface MenuItem {
 export const menuItemsWithRoles: MenuItem[] = [
   { path: "/", label: "Dashboard", icon: "LayoutDashboard", roles: ["admin", "manager", "employee"] },
   { path: "/employees", label: "Employees", icon: "Users", roles: ["admin", "manager"] },
-  { path: "/shifts", label: "Shifts & Roster", icon: "Calendar", roles: ["admin", "manager", "employee"] },
+  // Shifts hidden by request
   {
     path: "/attendance",
     label: "Attendance",
@@ -89,6 +89,7 @@ export const menuItemsWithRoles: MenuItem[] = [
     roles: ["admin", "manager", "employee"],
     children: [
       { path: "/attendance/my-attendance", label: "My Attendance", icon: "User" },
+      { path: "/attendance/punch-clock", label: "Punch Clock", icon: "Clock" },
       { path: "/attendance/request-correction", label: "Request Correction", icon: "AlertCircle" },
       { path: "/attendance/pending-corrections", label: "Pending Requests", icon: "Clock" },
       { path: "/attendance/team-attendance", label: "All Attendance", icon: "Users" },
@@ -106,7 +107,7 @@ export const menuItemsWithRoles: MenuItem[] = [
       { path: "/leave/history", label: "History", icon: "CheckCircle" },
     ],
   },
-  { path: "/expenses", label: "Expenses", icon: "Receipt", roles: ["admin", "manager", "employee"] },
+  // Expenses hidden by request
   {
     path: "/reports",
     label: "Reports",
@@ -114,21 +115,21 @@ export const menuItemsWithRoles: MenuItem[] = [
     roles: ["admin", "manager"],
     children: [
       { path: "/reports/overview", label: "Overview", icon: "BarChart3" },
-      { path: "/reports/attendance", label: "Attendance", icon: "BarChart3" },
-      { path: "/reports/expenses", label: "Expenses", icon: "TrendingUp" },
+      // Attendance submenu hidden by request
+      // Expenses submenu hidden by request
       { path: "/reports/departments", label: "Departments", icon: "PieChart" },
     ],
   },
   {
     path: "/payroll",
     label: "Payroll Management",
-    icon: "Wallet",
+    icon: "Banknote",
     roles: ["admin", "manager"],
     children: [
-      { path: "/payroll/components", label: "Salary Components", icon: "FlaskConical" },
-      { path: "/payroll/employee-salaries", label: "Employee Salaries", icon: "ClipboardList" },
-      { path: "/payroll/runs", label: "Payroll Runs", icon: "ListChecks" },
-      { path: "/payroll/payslips", label: "Payslips", icon: "FileText" },
+      { path: "/payroll/components", label: "Salary Components", icon: "Banknote" },
+      { path: "/payroll/employee-salaries", label: "Employee Salaries", icon: "Banknote" },
+      { path: "/payroll/runs", label: "Payroll Runs", icon: "Banknote" },
+      { path: "/payroll/payslips", label: "Payslips", icon: "Banknote" },
     ],
   },
   { path: "/machine-integration", label: "Machine Integration", icon: "Fingerprint", roles: ["admin"] },
@@ -142,9 +143,7 @@ export const menuItemsWithRoles: MenuItem[] = [
       { path: "/settings/work-hours", label: "Work Hours", icon: "Clock" },
       { path: "/settings/leave", label: "Leave", icon: "CalendarDays" },
       { path: "/settings/weekend", label: "Weekend", icon: "CalendarDays" },
-      { path: "/settings/roles", label: "Roles & Permissions", icon: "Users" },
       { path: "/settings/notifications", label: "Notifications", icon: "Bell" },
-      { path: "/settings/security", label: "Security", icon: "Shield" },
     ],
   },
 ];

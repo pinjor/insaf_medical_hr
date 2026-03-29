@@ -48,6 +48,17 @@ const weekendSchema = z.object({
   description: z.string().optional(),
 });
 
+const notificationSchema = z.object({
+  email_enabled: z.boolean().default(true),
+  sms_enabled: z.boolean().default(false),
+  push_enabled: z.boolean().default(false),
+  // Granular toggles (optional)
+  leave_alerts: z.boolean().default(true),
+  expense_approval_alerts: z.boolean().default(true),
+  attendance_reminders: z.boolean().default(false),
+  weekly_reports: z.boolean().default(true),
+});
+
 const leaveSchema = z.object({
   annualLeaveDays: z.number().min(0, "Days must be positive"),
   sickLeaveDays: z.number().min(0, "Days must be positive"),
@@ -70,12 +81,13 @@ type WorkHoursFormData = z.infer<typeof workHoursSchema>;
 type LeaveFormData = z.infer<typeof leaveSchema>;
 type WeekendFormData = z.infer<typeof weekendSchema>;
 type PasswordFormData = z.infer<typeof passwordSchema>;
+type NotificationFormData = z.infer<typeof notificationSchema>;
 
 const Settings = () => {
   const { isAdmin } = useRole();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [activeSection, setActiveSection] = useState(isAdmin ? "organization" : "security");
+  const [activeSection, setActiveSection] = useState("organization");
   useEffect(() => {
     const seg = pathname.split("/")[2];
     if (seg) {
@@ -132,6 +144,19 @@ const Settings = () => {
     },
   });
 
+  const notificationForm = useForm<NotificationFormData>({
+    resolver: zodResolver(notificationSchema),
+    defaultValues: {
+      email_enabled: settings?.notifications?.email_enabled ?? true,
+      sms_enabled: settings?.notifications?.sms_enabled ?? false,
+      push_enabled: settings?.notifications?.push_enabled ?? false,
+      leave_alerts: settings?.notifications?.leave_alerts ?? true,
+      expense_approval_alerts: settings?.notifications?.expense_approval_alerts ?? true,
+      attendance_reminders: settings?.notifications?.attendance_reminders ?? false,
+      weekly_reports: settings?.notifications?.weekly_reports ?? true,
+    },
+  });
+
   const passwordForm = useForm<PasswordFormData>({
     resolver: zodResolver(passwordSchema),
     defaultValues: {
@@ -164,6 +189,17 @@ const Settings = () => {
         description: settings.weekend_days.description || "",
       });
     }
+    if (settings?.notifications) {
+      notificationForm.reset({
+        email_enabled: settings.notifications.email_enabled ?? true,
+        sms_enabled: settings.notifications.sms_enabled ?? false,
+        push_enabled: settings.notifications.push_enabled ?? false,
+        leave_alerts: settings.notifications.leave_alerts ?? true,
+        expense_approval_alerts: settings.notifications.expense_approval_alerts ?? true,
+        attendance_reminders: settings.notifications.attendance_reminders ?? false,
+        weekly_reports: settings.notifications.weekly_reports ?? true,
+      });
+    }
   }, [settings]);
 
   const handleSave = async (section: string) => {
@@ -171,7 +207,9 @@ const Settings = () => {
       let isValid = false;
       let updates: any = {};
 
-      if (section === "Organization") {
+      const s = (section || "").toLowerCase();
+
+      if (s === "organization" || s === "org" || s === "company") {
         isValid = await orgForm.trigger();
         if (isValid) {
           const data = orgForm.getValues();
@@ -183,25 +221,38 @@ const Settings = () => {
             email: data.email,
           };
         }
-      } else if (section === "Work Hours") {
+      } else if (s === "work-hours" || s === "work hours" || s === "attendance") {
         isValid = await workHoursForm.trigger();
         if (isValid) {
           updates.work_hours = workHoursForm.getValues();
         }
-      } else if (section === "Leave") {
+      } else if (s === "leave" || s === "leave-policy" || s === "policy") {
         isValid = await leaveForm.trigger();
         if (isValid) {
           updates.leave = leaveForm.getValues();
         }
-      } else if (section === "Weekend") {
+      } else if (s === "weekend" || s === "weekends") {
         isValid = await weekendForm.trigger();
         if (isValid) {
           updates.weekend_days = weekendForm.getValues();
+        }
+      } else if (s === "notifications" || s === "notification-settings") {
+        isValid = await notificationForm.trigger();
+        if (isValid) {
+          updates.notifications = notificationForm.getValues();
         }
       }
 
       if (isValid && Object.keys(updates).length > 0) {
         await updateSettings.mutateAsync(updates);
+        // Extra confirmation toast (in addition to hook's onSuccess)
+        const pretty =
+          s === "organization" ? "Organization" :
+          s === "work-hours" ? "Work Hours" :
+          s === "leave" ? "Leave" :
+          s === "weekend" ? "Weekend" :
+          s === "notifications" ? "Notifications" : "Settings";
+        toast.success(`${pretty} saved successfully`);
       }
     } catch (error) {
       // Error handled by mutation
@@ -231,12 +282,11 @@ const Settings = () => {
         { icon: Clock, label: "work-hours", title: "Work Hours" },
         { icon: Calendar, label: "leave", title: "Leave" },
         { icon: Calendar, label: "weekend", title: "Weekend" },
-        { icon: Users, label: "roles", title: "Roles & Permissions" },
         { icon: Bell, label: "notifications", title: "Notifications" },
-        { icon: Shield, label: "security", title: "Security" },
       ]
     : [
-        { icon: Shield, label: "security", title: "Security" },
+        // For non-admins, hide Security and Roles & Permissions as requested
+        { icon: Building2, label: "organization", title: "Organization" },
       ];
 
   return (
@@ -660,8 +710,8 @@ const Settings = () => {
             </Card>
           )}
 
-          {/* Roles & Permissions */}
-          {activeSection === "roles" && isAdmin && (
+          {/* Roles & Permissions - hidden */}
+          {false && activeSection === "roles" && isAdmin && (
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -721,29 +771,85 @@ const Settings = () => {
                 <CardDescription>Configure notification preferences</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="space-y-3">
-                  {[
-                    { label: "Email Notifications", desc: "Receive notifications via email", default: true },
-                    { label: "Leave Request Alerts", desc: "Get notified when leave requests are submitted", default: true },
-                    { label: "Expense Approval Alerts", desc: "Get notified when expenses need approval", default: true },
-                    { label: "Attendance Reminders", desc: "Reminders for clock in/out", default: false },
-                    { label: "Weekly Reports", desc: "Receive weekly summary reports", default: true },
-                  ].map((item, index) => (
-                    <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                      <div>
-                        <p className="text-sm font-medium">{item.label}</p>
-                        <p className="text-xs text-muted-foreground">{item.desc}</p>
-                      </div>
-                      <Switch defaultChecked={item.default} />
+                <form onSubmit={notificationForm.handleSubmit(() => handleSave("Notifications"))} className="space-y-3">
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div>
+                      <p className="text-sm font-medium">Email Notifications</p>
+                      <p className="text-xs text-muted-foreground">Receive notifications via email</p>
                     </div>
-                  ))}
-                </div>
+                    <Switch
+                      checked={notificationForm.watch("email_enabled")}
+                      onCheckedChange={(v) => notificationForm.setValue("email_enabled", !!v, { shouldDirty: true })}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div>
+                      <p className="text-sm font-medium">Push Notifications</p>
+                      <p className="text-xs text-muted-foreground">Receive push notifications</p>
+                    </div>
+                    <Switch
+                      checked={notificationForm.watch("push_enabled")}
+                      onCheckedChange={(v) => notificationForm.setValue("push_enabled", !!v, { shouldDirty: true })}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div>
+                      <p className="text-sm font-medium">SMS Notifications</p>
+                      <p className="text-xs text-muted-foreground">Receive SMS notifications</p>
+                    </div>
+                    <Switch
+                      checked={notificationForm.watch("sms_enabled")}
+                      onCheckedChange={(v) => notificationForm.setValue("sms_enabled", !!v, { shouldDirty: true })}
+                    />
+                  </div>
+                  <Separator />
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div>
+                      <p className="text-sm font-medium">Leave Request Alerts</p>
+                      <p className="text-xs text-muted-foreground">Notify when leave requests are submitted</p>
+                    </div>
+                    <Switch
+                      checked={notificationForm.watch("leave_alerts")}
+                      onCheckedChange={(v) => notificationForm.setValue("leave_alerts", !!v, { shouldDirty: true })}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div>
+                      <p className="text-sm font-medium">Expense Approval Alerts</p>
+                      <p className="text-xs text-muted-foreground">Notify when expenses need approval</p>
+                    </div>
+                    <Switch
+                      checked={notificationForm.watch("expense_approval_alerts")}
+                      onCheckedChange={(v) => notificationForm.setValue("expense_approval_alerts", !!v, { shouldDirty: true })}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div>
+                      <p className="text-sm font-medium">Attendance Reminders</p>
+                      <p className="text-xs text-muted-foreground">Reminders for clock in/out</p>
+                    </div>
+                    <Switch
+                      checked={notificationForm.watch("attendance_reminders")}
+                      onCheckedChange={(v) => notificationForm.setValue("attendance_reminders", !!v, { shouldDirty: true })}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div>
+                      <p className="text-sm font-medium">Weekly Reports</p>
+                      <p className="text-xs text-muted-foreground">Receive weekly summary reports</p>
+                    </div>
+                    <Switch
+                      checked={notificationForm.watch("weekly_reports")}
+                      onCheckedChange={(v) => notificationForm.setValue("weekly_reports", !!v, { shouldDirty: true })}
+                    />
+                  </div>
+                </form>
               </CardContent>
             </Card>
           )}
 
-          {/* Security */}
-          {activeSection === "security" && (
+          {/* Security - hidden */}
+          {false && activeSection === "security" && (
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">

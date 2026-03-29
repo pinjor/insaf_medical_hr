@@ -38,6 +38,7 @@ export const PunchClock = () => {
   const [locationLoading, setLocationLoading] = useState(false);
   const [location, setLocation] = useState<GeolocationPosition | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [placeName, setPlaceName] = useState<string | null>(null);
   const [currentShift, setCurrentShift] = useState<ShiftInfo | null>(null);
   
   const today = new Date().toISOString().split("T")[0];
@@ -185,7 +186,72 @@ export const PunchClock = () => {
   // Auto-fetch location on mount
   useEffect(() => {
     getLocation();
+
+    // Also start watching for changes to keep coordinates fresh
+    let watchId: number | null = null;
+    if (navigator.geolocation) {
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => setLocation(pos),
+        () => {}, // ignore errors here; one-off handler above already reports
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      );
+    }
+    return () => {
+      if (watchId !== null && navigator.geolocation?.clearWatch) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+    };
   }, [getLocation]);
+
+  // Reverse geocode coordinates → human-readable place (OpenStreetMap Nominatim)
+  useEffect(() => {
+    const fetchPlace = async () => {
+      try {
+        if (!location?.coords) {
+          setPlaceName(null);
+          return;
+        }
+        const { latitude, longitude } = location.coords;
+        // Nominatim usage: include a descriptive User-Agent
+        const controller = new AbortController();
+        const id = setTimeout(() => controller.abort(), 8000);
+        const resp = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`,
+          {
+            headers: {
+              "User-Agent": "Innovasi-HRM/1.0 (reverse-geocode; contact admin)",
+              "Accept": "application/json",
+            },
+            signal: controller.signal,
+          }
+        );
+        clearTimeout(id);
+        if (!resp.ok) {
+          setPlaceName(null);
+          return;
+        }
+        const data = await resp.json();
+        // Build a more specific label: road/house + area + city + state + country
+        const a = (data.address || {}) as Record<string, string | undefined>;
+        const line1 = [a.house_number, a.road || a.pedestrian || a.footway || a.cycleway]
+          .filter(Boolean)
+          .join(" ");
+        const area = a.neighbourhood || a.suburb || a.quarter || a.hamlet || a.locality;
+        const city = a.city || a.town || a.village || a.municipality || a.county;
+        const admin = a.state_district || a.state;
+        const country = a.country_code ? a.country?.replace(/,? People's Republic/i, "") : a.country;
+        const line2Parts = [area, city, admin, a.postcode].filter(Boolean);
+        const candidate = [line1 || area, ...line2Parts, country].filter(Boolean).join(", ");
+        const label = candidate || (data.display_name as string | undefined);
+        setPlaceName(label ? String(label) : null);
+      } catch {
+        setPlaceName(null);
+      }
+    };
+    // Debounce to avoid spamming service on slight GPS changes
+    const t = setTimeout(fetchPlace, 500);
+    return () => clearTimeout(t);
+  }, [location]);
 
   const handlePunch = async () => {
     if (!currentEmployee?.id) {
@@ -352,9 +418,17 @@ export const PunchClock = () => {
                 </Button>
               </div>
             ) : location ? (
-              <div className="flex items-center gap-2 text-sm text-success">
-                <CheckCircle2 className="w-4 h-4" />
-                {location.coords.latitude.toFixed(4)}, {location.coords.longitude.toFixed(4)}
+              <div className="flex items-center gap-3 text-sm">
+                <span className="flex items-center gap-2 text-success">
+                  <CheckCircle2 className="w-4 h-4" />
+                  {placeName || `${location.coords.latitude.toFixed(4)}, ${location.coords.longitude.toFixed(4)}`}
+                </span>
+                <span className="text-muted-foreground">
+                  ±{Math.round(location.coords.accuracy)}m
+                </span>
+                <span className="text-muted-foreground">
+                  {new Date(location.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                </span>
               </div>
             ) : null}
           </div>

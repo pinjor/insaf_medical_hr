@@ -13,12 +13,7 @@ const adminActions = [
     description: "Create new employee profile",
     color: "bg-primary/10 text-primary hover:bg-primary/20",
   },
-  {
-    icon: CalendarPlus,
-    label: "Create Shift",
-    description: "Set up new shift template",
-    color: "bg-secondary/10 text-secondary hover:bg-secondary/20",
-  },
+  // Create Shift hidden by request
   {
     icon: Clock,
     label: "Log Attendance",
@@ -36,22 +31,10 @@ const adminActions = [
 // Employee actions
 const employeeActions = [
   {
-    icon: Receipt,
-    label: "New Expense",
-    description: "Submit expense claim",
-    color: "bg-primary/10 text-primary hover:bg-primary/20",
-  },
-  {
     icon: Plane,
     label: "Request Leave",
     description: "Apply for leave",
     color: "bg-info/10 text-info hover:bg-info/20",
-  },
-  {
-    icon: Calendar,
-    label: "View Schedule",
-    description: "Check your shifts",
-    color: "bg-success/10 text-success hover:bg-success/20",
   },
   {
     icon: FileText,
@@ -84,14 +67,9 @@ export const QuickActions = () => {
       case "New Report":
         navigate("/reports");
         break;
-      case "New Expense":
-        navigate("/expenses");
-        break;
+      // New Expense hidden
       case "Request Leave":
         navigate("/leave");
-        break;
-      case "View Schedule":
-        navigate("/shifts");
         break;
       case "My Reports":
         navigate("/reports");

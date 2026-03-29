@@ -1,7 +1,7 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Clock, CheckCircle, XCircle, AlertCircle, Filter, Download, Loader2, Edit, Calendar, User } from "lucide-react";
+import { Clock, CheckCircle, XCircle, AlertCircle, Filter, Loader2, Edit, Calendar, User, Mic, MicOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+/* removed advanced Select filters */
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 // Removed Tabs in favor of sidebar-controlled sections
 import { format, subDays, startOfMonth, endOfMonth } from "date-fns";
@@ -28,13 +29,17 @@ import { useEmployees } from "@/hooks/useEmployees";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { useRole } from "@/hooks/useRole";
 import { useAuth } from "@/contexts/AuthContext";
+import { useSettings } from "@/hooks/useSettings";
 import { EditAttendanceDialog } from "@/components/attendance/EditAttendanceDialog";
 import { CorrectionRequestForm } from "@/components/attendance/CorrectionRequestForm";
 import { CorrectionRequestList } from "@/components/attendance/CorrectionRequestList";
 import { PendingCorrectionsPanel } from "@/components/attendance/PendingCorrectionsPanel";
+import { PunchClock } from "@/components/attendance/PunchClock";
 import { Attendance } from "@/services/attendance";
 import { employeeService } from "@/services/employees";
 import { useQuery } from "@tanstack/react-query";
+import { FileDown } from "lucide-react";
+import { API_BASE_URL } from "@/lib/api-endpoints";
 
 // Removed mock data - using real API data
 // Version: 2.0 - Removed totalHours card
@@ -56,6 +61,12 @@ const Attendance = () => {
   const [activeTab, setActiveTab] = useState("my-attendance");
   const { pathname } = useLocation();
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string | null>(null);
+  const [teamEmployeeQuery, setTeamEmployeeQuery] = useState("");
+  const [teamDepartment, setTeamDepartment] = useState<string>("all");
+  const [teamStartDate, setTeamStartDate] = useState<Date>(new Date());
+  const [teamEndDate, setTeamEndDate] = useState<Date>(new Date());
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
   
   const { user } = useAuth();
   const { isAdmin, isManagerOrAdmin } = useRole();
@@ -64,6 +75,15 @@ const Attendance = () => {
   const dateString = selectedDate.toISOString().split("T")[0];
   const { data: allAttendanceData = [], isLoading: isLoadingAll } = useAttendance(dateString);
   const { data: employees = [] } = useEmployees();
+  const employeeMap = useMemo(() => new Map(employees.map(e => [e.id, e])), [employees]);
+  const uniqueDepartments = useMemo(() => {
+    const set = new Set<string>();
+    employees.forEach((e) => {
+      if (e.department && typeof e.department === "string") set.add(e.department);
+    });
+    return Array.from(set).sort();
+  }, [employees]);
+  const { data: systemSettings } = useSettings();
   
   // Debug: Log attendance data when it changes
   useEffect(() => {
@@ -149,13 +169,56 @@ const Attendance = () => {
       filtered = [];
     }
     
-    // Apply status filter if selected
-    if (selectedStatusFilter) {
-      filtered = filtered.filter(a => a.status === selectedStatusFilter);
+    // Build lateness helpers from Settings
+    const workStartStr =
+      (systemSettings as any)?.work_hours?.workStart ||
+      (systemSettings as any)?.work_hours?.start_time ||
+      "09:00";
+    const graceMinutes =
+      (systemSettings as any)?.work_hours?.lateGracePeriod ??
+      (systemSettings as any)?.attendance_policy?.late_threshold_minutes ??
+      0;
+    const [wh, wm] = String(workStartStr).split(":").map((n: any) => parseInt(n, 10));
+    const startBase = new Date(selectedDate);
+    startBase.setHours(isNaN(wh) ? 9 : wh, isNaN(wm) ? 0 : wm, 0, 0);
+    const startGrace = new Date(startBase.getTime() + Math.max(0, Number(graceMinutes)) * 60 * 1000);
+    const isLateRecord = (r: any) => {
+      if (!r?.clock_in || r.status === "leave") return false;
+      const cin = new Date(r.clock_in);
+      if (Number.isNaN(cin.getTime())) return false;
+      return cin.getTime() > startGrace.getTime();
+    };
+
+    // Apply status filter if selected (special handling for derived "late" and "present")
+    if (selectedStatusFilter === "late") {
+      filtered = filtered.filter((a: any) => isLateRecord(a));
+    } else if (selectedStatusFilter === "present") {
+      filtered = filtered.filter((a: any) => {
+        const hasAttendance = !!a.clock_in || a.status === "present";
+        return hasAttendance && !isLateRecord(a) && a.status !== "leave";
+      });
+    } else if (selectedStatusFilter) {
+      filtered = filtered.filter((a: any) => a.status === selectedStatusFilter);
     }
-    
+    // Apply employee name filter (team view)
+    if (teamEmployeeQuery.trim()) {
+      const q = teamEmployeeQuery.toLowerCase();
+      filtered = filtered.filter(a => {
+        const emp = employeeMap.get(a.employee_id);
+        const name = emp?.full_name?.toLowerCase() || "";
+        const email = emp?.email?.toLowerCase() || "";
+        return name.includes(q) || email.includes(q);
+      });
+    }
+    // Apply department filter (team view)
+    if (teamDepartment && teamDepartment !== "all") {
+      filtered = filtered.filter(a => {
+        const emp = employeeMap.get(a.employee_id);
+        return (emp?.department || "") === teamDepartment;
+      });
+    }
     return filtered;
-  }, [allAttendanceData, subordinates, isAdmin, isManagerOrAdmin, selectedStatusFilter]);
+  }, [allAttendanceData, subordinates, isAdmin, isManagerOrAdmin, selectedStatusFilter, teamEmployeeQuery, teamDepartment, employeeMap, systemSettings, selectedDate]);
   
   // Filter my attendance by status
   const filteredMyAttendance = useMemo(() => {
@@ -163,9 +226,46 @@ const Attendance = () => {
     return myAttendanceData.filter(a => a.status === selectedStatusFilter);
   }, [myAttendanceData, selectedStatusFilter]);
 
-  // Create a map of employee data for quick lookup
-  const employeeMap = new Map(employees.map(emp => [emp.id, emp]));
+  // Defensive text normalizer to avoid long tokens overflowing UI
+  const normalizeText = (value?: string, max = 48) => {
+    const v = (value || "").replace(/\s+/g, " ").trim();
+    if (!v) return "-";
+    return v.length > max ? `${v.slice(0, max - 3)}...` : v;
+  };
 
+  // Aggressive sanitizer to remove token-like/base64 blobs
+  const sanitizeBlob = (value?: string) => {
+    if (!value) return "";
+    // Replace very long base64-ish segments with ellipsis
+    return String(value).replace(/[A-Za-z0-9+/=]{24,}/g, "…");
+  };
+
+  const isReadableName = (value?: string) => {
+    if (!value) return false;
+    const v = String(value).trim();
+    if (v.length === 0 || v.length > 80) return false;
+    // Reject base64-ish long tokens
+    if (/[A-Za-z0-9+/=]{40,}/.test(v)) return false;
+    // Accept if contains letters and spaces/dots/hyphens
+    return /^[A-Za-z\s.\-']{2,}$/.test(v);
+  };
+
+  const sanitizeName = (value?: string) => {
+    if (!value) return "Employee";
+    let v = String(value);
+    // If it contains obvious token/url chars, drop entirely and let caller fallback
+    if (/[+\/=]/.test(v)) return "Employee";
+    // Strip any URL-like or token-like segments just in case
+    v = v.replace(/[A-Za-z0-9+/=]{24,}/g, "");
+    v = v.replace(/https?:\/\/\S+/g, "");
+    // Allow only letters, spaces and a few punctuation marks
+    v = v.replace(/[^A-Za-z\s.\-']/g, " ");
+    v = v.replace(/\s+/g, " ").trim();
+    // Limit to first 5 words
+    v = v.split(" ").slice(0, 5).join(" ");
+    if (v.length === 0) return "Employee";
+    return v;
+  };
   // Stats for team/all attendance tab (calculate from unfiltered data)
   const teamStats = useMemo(() => {
     let dataToUse = [];
@@ -177,28 +277,79 @@ const Attendance = () => {
     } else {
       dataToUse = [];
     }
-    
-    // Debug logging
-    if (process.env.NODE_ENV === "development") {
-      console.log("[Attendance] Team Stats Calculation:", {
-        totalRecords: dataToUse.length,
-        byStatus: {
-          present: dataToUse.filter((a) => a.status === "present").length,
-          absent: dataToUse.filter((a) => a.status === "absent").length,
-          leave: dataToUse.filter((a) => a.status === "leave").length,
-          late: dataToUse.filter((a) => a.status === "late").length,
-        },
-        allStatuses: dataToUse.map(a => ({ id: a.id, employee_id: a.employee_id, status: a.status }))
-      });
-    }
-    
-    return {
-      present: dataToUse.filter((a) => a.status === "present").length,
-      absent: dataToUse.filter((a) => a.status === "absent").length,
-      leave: dataToUse.filter((a) => a.status === "leave").length,
-      late: dataToUse.filter((a) => a.status === "late").length,
+
+    // Derive lateness based on Settings -> Work Hours
+    const workStartStr =
+      (systemSettings as any)?.work_hours?.workStart ||
+      (systemSettings as any)?.work_hours?.start_time ||
+      "09:00";
+    const graceMinutes =
+      (systemSettings as any)?.work_hours?.lateGracePeriod ??
+      (systemSettings as any)?.attendance_policy?.late_threshold_minutes ??
+      0;
+
+    const getStartWithGrace = () => {
+      // Build a Date at selectedDate with workStartStr + grace
+      const [hh, mm] = String(workStartStr).split(":").map((n: any) => parseInt(n, 10));
+      const base = new Date(selectedDate);
+      base.setHours(isNaN(hh) ? 9 : hh, isNaN(mm) ? 0 : mm, 0, 0);
+      const withGrace = new Date(base.getTime() + Math.max(0, Number(graceMinutes)) * 60 * 1000);
+      return withGrace;
     };
-  }, [allAttendanceData, subordinates, isAdmin, isManagerOrAdmin]);
+    const startWithGrace = getStartWithGrace();
+
+    const isLateRecord = (r: any) => {
+      if (!r?.clock_in) return false;
+      const cin = new Date(r.clock_in);
+      if (Number.isNaN(cin.getTime())) return false;
+      return cin.getTime() > startWithGrace.getTime() && r.status !== "leave";
+    };
+
+    // Determine expected employees set (admin -> all active, manager -> subordinates)
+    let expectedIds: Set<string>;
+    if (isAdmin) {
+      expectedIds = new Set(employees.filter((e: any) => e.status === "active").map((e: any) => e.id));
+    } else if (isManagerOrAdmin && subordinates.length > 0) {
+      expectedIds = new Set(subordinates.filter((e: any) => e.status === "active").map((e: any) => e.id));
+    } else {
+      expectedIds = new Set();
+    }
+
+    // Unique per-employee presence and leave
+    const attendedIds = new Set<string>();
+    const onLeaveIds = new Set<string>();
+    let lateCount = 0;
+    let presentCount = 0;
+
+    dataToUse.forEach((r: any) => {
+      if (r.status === "leave") {
+        onLeaveIds.add(r.employee_id);
+        return;
+      }
+      if (isLateRecord(r)) {
+        lateCount += 1;
+        attendedIds.add(r.employee_id);
+      } else if (r.clock_in || r.status === "present") {
+        presentCount += 1;
+        attendedIds.add(r.employee_id);
+      }
+    });
+
+    // Absent = expected - attended - onLeave
+    let absentCount = 0;
+    expectedIds.forEach((id) => {
+      if (!attendedIds.has(id) && !onLeaveIds.has(id)) {
+        absentCount += 1;
+      }
+    });
+
+    return {
+      present: presentCount,
+      absent: absentCount,
+      leave: onLeaveIds.size,
+      late: lateCount,
+    };
+  }, [allAttendanceData, subordinates, isAdmin, isManagerOrAdmin, employees, systemSettings, selectedDate]);
   
   // Stats for my attendance - calculate from the user's own attendance data
   const myStats = useMemo(() => {
@@ -215,93 +366,356 @@ const Attendance = () => {
     setEditDialogOpen(true);
   };
 
-  const handleExport = () => {
-    try {
-      // Prepare CSV data
-      const headers = ["Employee", "Department", "Clock In", "Clock Out", "Hours Worked", "Status"];
-      const rows = attendanceData.map((record) => {
-        const employee = employeeMap.get(record.employee_id);
-        return [
-          employee?.full_name || "Unknown",
-          employee?.department || "-",
-          formatTime(record.clock_in),
-          formatTime(record.clock_out),
-          formatHours(record.hours_worked),
-          record.status.toUpperCase(),
-        ];
-      });
-
-      // Create CSV content
-      const csvContent = [
-        headers.join(","),
-        ...rows.map((row) => row.map((cell) => `"${cell}"`).join(",")),
-      ].join("\n");
-
-      // Create blob and download
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-      const link = document.createElement("a");
-      const url = URL.createObjectURL(blob);
-      link.setAttribute("href", url);
-      link.setAttribute("download", `attendance-${dateString}.csv`);
-      link.style.visibility = "hidden";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      toast.success("Attendance data exported successfully!");
-    } catch (error) {
-      toast.error("Failed to export attendance data");
-      console.error("Export error:", error);
-    }
-  };
+  // CSV export removed
 
   // Helper functions
+  const isValidDate = (v?: any) => {
+    if (!v) return false;
+    const d = new Date(v);
+    return !Number.isNaN(d.getTime());
+  };
+
   const formatTime = (timeStr?: string) => {
-    if (!timeStr) return "-";
+    if (!timeStr || !isValidDate(timeStr)) return "-";
     return new Date(timeStr).toLocaleTimeString("en-US", {
       hour: "2-digit",
       minute: "2-digit",
-      hour12: false,
+      hour12: true,
     });
   };
 
   const formatHours = (hours?: number) => {
-    if (!hours) return "-";
+    if (typeof hours !== "number" || Number.isNaN(hours)) return "-";
     const h = Math.floor(hours);
     const m = Math.floor((hours - h) * 60);
     return `${h}h ${m}m`;
   };
 
-  const handleMyAttendanceExport = () => {
+  // Check if a string looks like a safe image URL or data URL
+  const isLikelyImageUrl = (value?: string) => {
+    if (!value || typeof value !== "string") return false;
+    const v = value.trim();
+    if (v.length > 2048) return false;
+    // Allow http(s) URLs (with or without image extension) and data URLs
+    if (/^https?:\/\/.+/i.test(v)) return true;
+    if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(v)) return true;
+    return false;
+  };
+
+  const getApiOrigin = () => {
     try {
-      const headers = ["Date", "Clock In", "Clock Out", "Hours Worked", "Status"];
-      const rows = myAttendanceData.map((record) => [
-        format(new Date(record.date), "yyyy-MM-dd"),
-        formatTime(record.clock_in),
-        formatTime(record.clock_out),
-        formatHours(record.hours_worked),
-        record.status.toUpperCase(),
+      const u = new URL(API_BASE_URL);
+      return `${u.protocol}//${u.host}`;
+    } catch {
+      return "";
+    }
+  };
+
+  const toAbsoluteImageUrl = (value?: string) => {
+    if (!value) return undefined;
+    const v = String(value).trim();
+    if (/^https?:\/\//i.test(v) || /^data:image\//i.test(v)) return v;
+    const origin = getApiOrigin();
+    if (!origin) return undefined;
+    if (v.startsWith("/")) return `${origin}${v}`;
+    return `${origin}/${v}`;
+  };
+
+  // CSV export removed per request
+
+  // Voice search (Web Speech API) for Team/All Attendance
+  const ensureSpeechRecognition = () => {
+    const anyWin = window as any;
+    const SR = anyWin.SpeechRecognition || anyWin.webkitSpeechRecognition;
+    if (!SR) return null;
+    if (recognitionRef.current) return recognitionRef.current;
+    const rec = new SR();
+    rec.lang = "en-US";
+    rec.continuous = false;
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (e: any) => {
+      try {
+        const transcript = e?.results?.[0]?.[0]?.transcript || "";
+        if (transcript) setTeamEmployeeQuery(transcript);
+      } finally {
+        setIsListening(false);
+      }
+    };
+    rec.onend = () => setIsListening(false);
+    rec.onerror = () => setIsListening(false);
+    recognitionRef.current = rec;
+    return rec;
+  };
+
+  const toggleVoiceSearch = () => {
+    const rec = ensureSpeechRecognition();
+    if (!rec) {
+      toast.error("Voice search not supported in this browser.");
+      return;
+    }
+    if (isListening) {
+      try { rec.stop(); } catch {}
+      setIsListening(false);
+    } else {
+      try {
+        setIsListening(true);
+        rec.start();
+      } catch {
+        setIsListening(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      try { recognitionRef.current?.stop?.(); } catch {}
+    };
+  }, []);
+
+  // Lightweight jsPDF loader (via UMD on CDN)
+  const loadJsPDF = async () => {
+    const anyWin = window as any;
+    if (anyWin.jspdf?.jsPDF) return anyWin.jspdf.jsPDF;
+    await new Promise<void>((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js";
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error("Failed to load jsPDF"));
+      document.head.appendChild(s);
+    });
+    return (window as any).jspdf.jsPDF;
+  };
+
+  const loadAutoTable = async () => {
+    const anyWin = window as any;
+    // If plugin already present on API, skip
+    if (anyWin.jspdf?.jsPDF?.API?.autoTable) return;
+    await new Promise<void>((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js";
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error("Failed to load jsPDF-AutoTable"));
+      document.head.appendChild(s);
+    });
+  };
+
+  const drawAutoTable = (doc: any, head: string[][], body: string[][], widthsPct?: number[], bandLabel?: string) => {
+    const anyWin = window as any;
+    const hasAuto = typeof (doc as any).autoTable === "function" || anyWin.jspdf?.jsPDF?.API?.autoTable;
+    if (!hasAuto) {
+      // Fallback: very simple manual rows if plugin failed to load
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const left = 28;
+      const right = pageWidth - 28;
+      const widths = widthsPct && widthsPct.length === head[0].length
+        ? widthsPct.map((p) => (right - left) * p)
+        : new Array(head[0].length).fill((right - left) / head[0].length);
+      let y = 100;
+      // draw outer border like a table
+      doc.setDrawColor(55, 65, 81);
+      doc.setLineWidth(1);
+      doc.setFontSize(10);
+      doc.setTextColor(100, 116, 139);
+      let x = left;
+      head[0].forEach((h, i) => {
+        doc.text(h, x, y);
+        x += widths[i];
+      });
+      y += 16;
+      // horizontal header underline
+      doc.line(left, y - 12, right, y - 12);
+      doc.setTextColor(15, 23, 42);
+      body.forEach((r) => {
+        x = left;
+        r.forEach((cell, i) => {
+          const text = doc.splitTextToSize(String(cell ?? ""), widths[i] - 6);
+          doc.text(text, x, y);
+          x += widths[i];
+        });
+        // row line
+        doc.line(left, y - 10, right, y - 10);
+        y += 16;
+      });
+      // vertical lines
+      let vx = left;
+      for (let i = 0; i <= head[0].length; i++) {
+        doc.line(vx, 88, vx, y - 10);
+        vx += widths[i] || 0;
+      }
+      return;
+    }
+
+    // Build columnStyles from widthsPct if provided
+    let columnStyles: any = undefined;
+    if (widthsPct && widthsPct.length === head[0].length) {
+      columnStyles = {};
+      widthsPct.forEach((p, idx) => {
+        columnStyles[idx] = { cellWidth: `${Math.round(p * 100)}%` };
+      });
+    }
+
+    // If bandLabel is provided, insert a band row spanning all columns at the top of head
+    const effectiveHead: any[] = [];
+    if (bandLabel) {
+      // Add a single cell in first column; the rest will be spanned in didParseCell
+      const bandRow = new Array(head[0].length).fill("");
+      bandRow[0] = bandLabel.toUpperCase();
+      effectiveHead.push(bandRow);
+    }
+    effectiveHead.push(...head);
+
+    // Use plugin via doc.autoTable
+    const runAuto = (docObj: any, opts: any) => {
+      if (typeof docObj.autoTable === "function") docObj.autoTable(opts);
+      else anyWin.jspdf.jsPDF.API.autoTable.call(docObj, opts);
+    };
+
+    runAuto(doc, {
+      head: effectiveHead,
+      body,
+      theme: "grid",
+      styles: { font: "helvetica", fontSize: 10, cellPadding: 6, overflow: "ellipsize", lineColor: [55, 65, 81], valign: "middle" },
+      headStyles: { fillColor: [241, 245, 249], textColor: [30, 41, 59], lineWidth: 1, lineColor: [55, 65, 81], fontStyle: "bold", halign: "center" },
+      bodyStyles: { lineWidth: 0.8, lineColor: [55, 65, 81] },
+      margin: { top: 90, right: 28, left: 28, bottom: 40 },
+      tableWidth: "auto",
+      columnStyles,
+      didParseCell: (data: any) => {
+        // Style the band row similar to the sample (light band across the table)
+        if (bandLabel && data.section === "head" && data.row.index === 0) {
+          if (data.column.index === 0) {
+            data.cell.colSpan = head[0].length;
+            data.cell.styles.fillColor = [247, 250, 252];
+            data.cell.styles.textColor = [33, 37, 41];
+            data.cell.styles.halign = "left";
+            data.cell.styles.fontStyle = "bold";
+            data.cell.styles.cellPadding = { top: 8, right: 6, bottom: 8, left: 6 };
+          } else {
+            data.cell.colSpan = 0; // hide the rest of the cells in this band row
+          }
+        }
+        // Compact numeric/short columns
+        if (data.section === "body") {
+          if (data.column.index === 0) data.cell.styles.halign = "center"; // SL
+          if (data.column.index >= 3 && data.column.index <= 5) data.cell.styles.halign = "center"; // times/hours
+          if (data.column.index === 6) data.cell.styles.halign = "center"; // status
+        }
+      },
+    });
+  };
+
+  const handleMyAttendanceExportPdf = async () => {
+    try {
+      const jsPDF = await loadJsPDF();
+      await loadAutoTable();
+      const doc = new jsPDF({ unit: "pt", format: "a4" });
+      const appTitle = "Innovasi Hrm";
+      const docTitle = "My Attendance";
+      const period = `${format(myAttendanceStartDate, "MMM d, yyyy")} – ${format(myAttendanceEndDate, "MMM d, yyyy")}`;
+      const generatedAt = new Date().toLocaleString();
+      const rows = (filteredMyAttendance.length ? filteredMyAttendance : myAttendanceData).map((r: any) => [
+        "", // SL will be filled by autoNumber below
+        format(new Date(r.date), "yyyy-MM-dd"),
+        formatTime(r.clock_in),
+        formatTime(r.clock_out),
+        formatHours(r.hours_worked),
+        (r.status || "").toUpperCase(),
       ]);
+      // Auto-number SL column
+      rows.forEach((r, i) => (r[0] = String(i + 1)));
 
-      const csvContent = [
-        headers.join(","),
-        ...rows.map((row) => row.map((cell) => `"${cell}"`).join(",")),
-      ].join("\n");
+      // Header
+      doc.setFontSize(16);
+      doc.setFont("helvetica", "bold");
+      doc.text(appTitle, 300, 40, { align: "center" });
+      doc.setFontSize(11);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(100, 116, 139);
+      doc.text(docTitle, 300, 58, { align: "center" });
+      doc.setTextColor(15, 23, 42);
+      // Employee name on top-left
+      const employeeNameForPdf = sanitizeName(currentEmployee?.full_name) || "Employee";
+      doc.text(`Employee: ${employeeNameForPdf}`, 28, 58, { align: "left" });
+      doc.text(`Reporting Period: ${period}`, 580, 58, { align: "right" });
 
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-      const link = document.createElement("a");
-      const url = URL.createObjectURL(blob);
-      link.setAttribute("href", url);
-      link.setAttribute("download", `my-attendance-${myAttendanceStart}-${myAttendanceEnd}.csv`);
-      link.style.visibility = "hidden";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      // Table (autoTable for proper layout) with widths: SL 8%, others spread
+      drawAutoTable(
+        doc,
+        [["Sl", "Date", "Clock In", "Clock Out", "Hours", "Status"]],
+        rows,
+        [0.08, 0.22, 0.16, 0.16, 0.14, 0.24],
+        "Attendance"
+      );
 
-      toast.success("My attendance data exported successfully!");
-    } catch (error) {
-      toast.error("Failed to export attendance data");
-      console.error("Export error:", error);
+      // Footer
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Generated: ${generatedAt}`, 580, 820, { align: "right" });
+
+      doc.save(`my-attendance-${myAttendanceStart}-${myAttendanceEnd}.pdf`);
+      toast.success("PDF downloaded");
+    } catch (e) {
+      toast.error("Failed to generate PDF");
+      console.error(e);
+    }
+  };
+
+  const handleTeamAttendanceExportPdf = async () => {
+    try {
+      const jsPDF = await loadJsPDF();
+      await loadAutoTable();
+      const doc = new jsPDF({ unit: "pt", format: "a4" });
+      const appTitle = "Innovasi Hrm";
+      const docTitle = "Team Attendance";
+      const period = (teamStartDate && teamEndDate && teamStartDate.toDateString() !== teamEndDate.toDateString())
+        ? `${format(teamStartDate, "PPP")} – ${format(teamEndDate, "PPP")}`
+        : format(selectedDate, "PPP");
+      const generatedAt = new Date().toLocaleString();
+      const rows = attendanceData.map((r: any) => {
+        const emp = employeeMap.get(r.employee_id);
+        return [
+          "", // SL
+          emp?.full_name || r.employee_name || r.employee_id,
+          emp?.department || "-",
+          formatTime(r.clock_in),
+          formatTime(r.clock_out),
+          formatHours(r.hours_worked),
+          (r.status || "").toUpperCase(),
+        ];
+      });
+      rows.forEach((r, i) => (r[0] = String(i + 1)));
+
+      // Header
+      doc.setFontSize(16);
+      doc.setFont("helvetica", "bold");
+      doc.text(appTitle, 300, 40, { align: "center" });
+      doc.setFontSize(11);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(100, 116, 139);
+      doc.text(docTitle, 300, 58, { align: "center" });
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Date: ${period}`, 580, 58, { align: "right" });
+
+      // Table with structured widths and top band to mimic sample
+      drawAutoTable(
+        doc,
+        [["Sl", "Employee", "Department", "Clock In", "Clock Out", "Hours", "Status"]],
+        rows,
+        [0.06, 0.30, 0.18, 0.14, 0.14, 0.10, 0.08],
+        "Team Attendance"
+      );
+
+      // Footer
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Generated: ${generatedAt}`, 580, 820, { align: "right" });
+
+      doc.save(`team-attendance-${format(selectedDate, "yyyy-MM-dd")}.pdf`);
+      toast.success("PDF downloaded");
+    } catch (e) {
+      toast.error("Failed to generate PDF");
+      console.error(e);
     }
   };
 
@@ -364,13 +778,15 @@ const Attendance = () => {
                   />
                 </PopoverContent>
               </Popover>
-              <Button 
-                variant="outline"
-                onClick={handleMyAttendanceExport}
+              <Button
+                variant="default"
+                onClick={handleMyAttendanceExportPdf}
                 disabled={myAttendanceData.length === 0}
+                className="gradient-primary text-primary-foreground"
+                title="Export My Attendance as PDF"
               >
-                <Download className="w-4 h-4 mr-2" />
-                Export CSV
+                <FileDown className="w-4 h-4 mr-2" />
+                Export PDF
               </Button>
             </div>
           </motion.div>
@@ -522,7 +938,7 @@ const Attendance = () => {
                           )}
                         </TableCell>
                         <TableCell className="font-medium">
-                          <span className="font-mono text-primary font-semibold">
+                          <span className="font-mono text-primary font-semibold truncate inline-block max-w-[96px] whitespace-nowrap align-middle">
                             {formatHours(record.hours_worked)}
                           </span>
                         </TableCell>
@@ -564,6 +980,13 @@ const Attendance = () => {
           </div>
         )}
 
+        {/* Punch Clock Tab */}
+        {activeTab === "punch-clock" && (
+          <div className="space-y-6">
+            <PunchClock />
+          </div>
+        )}
+
         {/* Team/All Attendance Tab */}
         {activeTab === "team-attendance" && (<div className="space-y-6">
           {/* Date Picker for Team Attendance */}
@@ -572,33 +995,98 @@ const Attendance = () => {
             animate={{ opacity: 1, y: 0 }}
             className="flex flex-col md:flex-row md:items-center md:justify-between gap-4"
           >
-            <div className="flex gap-3">
+            <div className="flex gap-3 flex-wrap items-center">
+              {/* From Date */}
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="gap-2">
                     <Calendar className="w-4 h-4" />
-                    {format(selectedDate, "PPP")}
+                    From: {format(teamStartDate, "MMM d, yyyy")}
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="end">
+                <PopoverContent className="w-auto p-0" align="start">
                   <CalendarComponent
                     mode="single"
-                    selected={selectedDate}
-                    onSelect={(date) => date && setSelectedDate(date)}
+                    selected={teamStartDate}
+                    onSelect={(date) => date && setTeamStartDate(date)}
                     initialFocus
                   />
                 </PopoverContent>
               </Popover>
-              <Button 
-                variant="outline"
-                onClick={handleExport}
-                disabled={attendanceData.length === 0}
+              {/* To Date */}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="gap-2">
+                    <Calendar className="w-4 h-4" />
+                    To: {format(teamEndDate, "MMM d, yyyy")}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <CalendarComponent
+                    mode="single"
+                    selected={teamEndDate}
+                    onSelect={(date) => date && setTeamEndDate(date)}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+              <div className="relative">
+                <Input
+                  placeholder="Search by employee name/email"
+                  value={teamEmployeeQuery}
+                  onChange={(e) => setTeamEmployeeQuery(e.target.value)}
+                  className="min-w-[240px] pr-10"
+                />
+                <User className="w-4 h-4 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+              {/* Voice search right beside the search box */}
+              <Button
+                type="button"
+                variant={isListening ? "destructive" : "outline"}
+                className="h-10 w-10 p-0"
+                onClick={toggleVoiceSearch}
+                title={isListening ? "Stop voice search" : "Voice search"}
               >
-                <Download className="w-4 h-4 mr-2" />
-                Export CSV
+                {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              </Button>
+              {/* Department filter - more eye catching */}
+              <div className="flex items-center">
+                <select
+                  value={teamDepartment}
+                  onChange={(e) => setTeamDepartment(e.target.value)}
+                  className="h-10 rounded-xl border-2 border-primary/40 bg-primary/5 px-4 text-sm font-medium text-foreground shadow-sm hover:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  title="Filter by department"
+                >
+                  <option value="all">All Departments</option>
+                  {uniqueDepartments.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+              <Button
+                variant="default"
+                onClick={handleTeamAttendanceExportPdf}
+                className="gradient-primary text-primary-foreground"
+                title="Export Team Attendance as PDF"
+              >
+                <FileDown className="w-4 h-4 mr-2" />
+                Export PDF
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setTeamEmployeeQuery("");
+                  setTeamDepartment("all");
+                  setTeamStartDate(new Date());
+                  setTeamEndDate(new Date());
+                }}
+                title="Clear filters"
+              >
+                Clear
               </Button>
             </div>
           </motion.div>
+
 
           {/* Team Stats Cards */}
           <motion.div
@@ -671,9 +1159,7 @@ const Attendance = () => {
           >
             <div className="p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-foreground">
-                  {format(selectedDate, "EEEE, MMMM d, yyyy")}
-                </h3>
+                <h3 className="text-lg font-bold text-foreground">All Attendance</h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   {attendanceData.length} employee{attendanceData.length !== 1 ? "s" : ""} recorded
                   {isManagerOrAdmin && !isAdmin && subordinates.length > 0 && (
@@ -697,27 +1183,19 @@ const Attendance = () => {
                     Clear Filter
                   </Button>
                 )}
-                <Button 
-                  variant="ghost" 
-                  size="sm"
-                  onClick={() => toast.info("Advanced filtering coming soon!")}
-                  className="hover:bg-primary/10"
-                >
-                  <Filter className="w-4 h-4 mr-2" />
-                  More Filters
-                </Button>
+                {/* More Filters removed by request */}
               </div>
             </div>
-            <Table>
+            <Table className="table-fixed">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>Employee</TableHead>
-                  <TableHead>Department</TableHead>
-                  <TableHead>Shift</TableHead>
-                  <TableHead>Clock In</TableHead>
-                  <TableHead>Clock Out</TableHead>
-                  <TableHead>Hours</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead className="w-[22%]">Employee</TableHead>
+                  <TableHead className="w-[16%]">Department</TableHead>
+                  <TableHead className="w-[14%]">Shift</TableHead>
+                  <TableHead className="w-[12%]">Clock In</TableHead>
+                  <TableHead className="w-[12%]">Clock Out</TableHead>
+                  <TableHead className="w-[10%]">Hours</TableHead>
+                  <TableHead className="w-[14%]">Status</TableHead>
                   {(isAdmin || isManagerOrAdmin) && <TableHead>Actions</TableHead>}
                 </TableRow>
               </TableHeader>
@@ -740,13 +1218,52 @@ const Attendance = () => {
                   </TableRow>
                 ) : (
                   attendanceData.map((record, index) => {
-                    // Use employee data from backend if available, otherwise fallback to employeeMap
-                    const employeeName = (record as any).employee_name || employeeMap.get(record.employee_id)?.full_name || "Unknown";
-                    const employeeDepartment = (record as any).department || employeeMap.get(record.employee_id)?.department || "-";
+                    // Use backend fields if present; normalize to avoid overflowing tokens
+                    // Prefer canonical employee master data; ignore possibly corrupted fields from listing payload
+                    const rawName = employeeMap.get(record.employee_id)?.full_name || "Employee";
+                    const rawDept = employeeMap.get(record.employee_id)?.department || "-";
+                    const fallbackEmail = employeeMap.get(record.employee_id)?.email || (record as any).email;
+                    let chosenNameRaw = employeeMap.get(record.employee_id)?.full_name || rawName || fallbackEmail || "Employee";
+                    if (!isReadableName(chosenNameRaw)) {
+                      chosenNameRaw = employeeMap.get(record.employee_id)?.full_name || fallbackEmail || "Employee";
+                    }
+                    const chosenName = sanitizeName(chosenNameRaw);
+                    const safeDept = sanitizeBlob(rawDept);
+                    const employeeName = normalizeText(chosenName, 36);
+                    const employeeDepartment = normalizeText(safeDept, 24);
                     const employee = employeeMap.get(record.employee_id);
                     const status = statusConfig[record.status as keyof typeof statusConfig];
                     const StatusIcon = status.icon;
-                    const avatar = employee?.avatar || employeeName?.split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2) || "U";
+                    // Derive safe avatar text: prefer initials; ignore long/base64 or non-letter avatar strings
+                    const initials = (employeeName || "U")
+                      .split(" ")
+                      .map((n: string) => n[0])
+                      .join("")
+                      .toUpperCase()
+                      .slice(0, 2) || "U";
+                    const avatarRaw = (employee as any)?.avatar as string | undefined;
+                    const isShortLetters = typeof avatarRaw === "string" && /^[A-Za-z]{1,3}$/.test(avatarRaw);
+                    const avatar = isShortLetters ? avatarRaw.toUpperCase() : initials;
+                    const avatarImageUrl = typeof avatarRaw === "string" && (avatarRaw.startsWith("data:image") || avatarRaw.startsWith("http") || avatarRaw.startsWith("/")) ? avatarRaw : undefined;
+
+                    // Derive late status for display if backend didn't set it
+                    const workStartStr =
+                      (systemSettings as any)?.work_hours?.workStart ||
+                      (systemSettings as any)?.work_hours?.start_time ||
+                      "09:00";
+                    const graceMinutes =
+                      (systemSettings as any)?.work_hours?.lateGracePeriod ??
+                      (systemSettings as any)?.attendance_policy?.late_threshold_minutes ??
+                      0;
+                    const [hh, mm] = String(workStartStr).split(":").map((n: any) => parseInt(n, 10));
+                    const startBase = new Date(selectedDate);
+                    startBase.setHours(isNaN(hh) ? 9 : hh, isNaN(mm) ? 0 : mm, 0, 0);
+                    const startGrace = new Date(startBase.getTime() + Math.max(0, Number(graceMinutes)) * 60 * 1000);
+                    const clockInDate = isValidDate(record.clock_in) ? new Date(record.clock_in) : null;
+                    const isLateDisplay = !!clockInDate && clockInDate.getTime() > startGrace.getTime() && record.status !== "leave";
+
+                    const effectiveStatus = isLateDisplay ? statusConfig["late"] : status;
+                    const EffectiveStatusIcon = isLateDisplay ? statusConfig["late"].icon : StatusIcon;
 
                     return (
                       <motion.tr
@@ -756,39 +1273,60 @@ const Attendance = () => {
                         transition={{ delay: 0.3 + index * 0.05 }}
                         className="hover:bg-muted/50 transition-colors cursor-pointer"
                       >
-                        <TableCell>
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium text-primary">
-                              {avatar}
-                            </div>
-                            <span className="font-medium">{employeeName}</span>
+                        <TableCell className="min-w-0 overflow-hidden">
+                      <div className="flex items-center gap-3 min-w-0 overflow-hidden">
+                        <div className="w-8 h-8 rounded-full overflow-hidden bg-primary/10 flex items-center justify-center text-xs font-medium text-primary shrink-0">
+                          {avatarImageUrl ? (
+                            <img
+                              src={avatarImageUrl}
+                              alt={employeeName}
+                              className="w-full h-full object-cover"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                const target = e.target as HTMLImageElement;
+                                target.style.display = "none";
+                                const parent = target.parentElement;
+                                if (parent) {
+                                  parent.textContent = avatar;
+                                }
+                              }}
+                            />
+                          ) : (
+                            <span>{avatar}</span>
+                          )}
+                        </div>
+                        <span className="font-medium truncate block max-w-[220px] whitespace-nowrap min-w-0">
+                              {employeeName}
+                            </span>
                           </div>
                         </TableCell>
-                        <TableCell className="text-muted-foreground">{employeeDepartment}</TableCell>
-                        <TableCell className="text-muted-foreground">-</TableCell>
+                    <TableCell className="text-muted-foreground max-w-[160px] truncate overflow-hidden">
+                      <span className="block truncate whitespace-nowrap">{employeeDepartment}</span>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground truncate">-</TableCell>
                         <TableCell>
-                          {record.clock_in ? (
-                            <span className="font-mono">{formatTime(record.clock_in)}</span>
+                          {isValidDate(record.clock_in) ? (
+                            <span className="font-mono truncate inline-block max-w-[96px] align-middle">{formatTime(record.clock_in)}</span>
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-muted-foreground truncate inline-block max-w-[96px] align-middle">-</span>
                           )}
                         </TableCell>
                         <TableCell>
-                          {record.clock_out ? (
-                            <span className="font-mono">{formatTime(record.clock_out)}</span>
+                          {isValidDate(record.clock_out) ? (
+                            <span className="font-mono truncate inline-block max-w-[96px] align-middle">{formatTime(record.clock_out)}</span>
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-muted-foreground truncate inline-block max-w-[96px] align-middle">-</span>
                           )}
                         </TableCell>
                         <TableCell className="font-medium">
-                          <span className="font-mono text-primary font-semibold">
+                          <span className="font-mono text-primary font-semibold truncate inline-block max-w-[96px] whitespace-nowrap align-middle">
                             {formatHours(record.hours_worked)}
                           </span>
                         </TableCell>
                         <TableCell>
-                          <Badge className={cn("gap-1", status.color)}>
-                            <StatusIcon className="w-3 h-3" />
-                            {status.label}
+                          <Badge className={cn("gap-1", (effectiveStatus?.color || "bg-muted/30 text-muted-foreground"))}>
+                            <EffectiveStatusIcon className="w-3 h-3" />
+                            {(isLateDisplay ? statusConfig["late"].label : (status?.label || "Unknown"))}
                           </Badge>
                         </TableCell>
                         {(isAdmin || isManagerOrAdmin) && (

@@ -2,10 +2,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { notificationService, Notification } from "@/services/notifications";
 import { toast } from "sonner";
 
-export const useNotifications = (read?: boolean, limit?: number) => {
+export const useNotifications = (read?: boolean, limit?: number, types?: string[]) => {
   return useQuery({
-    queryKey: ["notifications", read, limit],
-    queryFn: () => notificationService.getAll(read, limit),
+    queryKey: ["notifications", read, limit, types],
+    queryFn: () => notificationService.getAll(read, limit, types),
     refetchInterval: 30000, // Refetch every 30 seconds
   });
 };
@@ -54,6 +54,21 @@ export const useDeleteNotification = () => {
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to delete notification");
+    },
+  });
+};
+
+export const useDeleteOldNotifications = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (days?: number) => notificationService.deleteOld(days),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      toast.success(result?.message || "Old notifications removed");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to remove old notifications");
     },
   });
 };

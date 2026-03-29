@@ -55,14 +55,14 @@ async function seed() {
         user_id, employee_id, full_name, email, phone, department, designation,
         location, address, emergency_contact, join_date, status, avatar
       ) VALUES
-        ($1, 'EMP-000', 'Abdur Rahman', 'admin@workforce.com', '+880-1712-345678', 'Administration', 'System Administrator', 'Dhaka', 'Dhanmondi, Dhaka-1205', '+880-1712-345679', '2023-01-01', 'active', 'AR'),
-        ($2, 'EMP-001', 'Yasir Arafat', 'yasir.arafat@workforce.com', '+880-1712-345680', 'Technology', 'Senior Developer', 'Dhaka', 'Gulshan, Dhaka-1212', '+880-1712-345681', '2023-01-15', 'active', 'YA'),
-        ($3, 'EMP-002', 'Sujon Khan', 'sujon.khan@workforce.com', '+880-1712-345682', 'Marketing', 'Marketing Manager', 'Chittagong', 'Agrabad, Chittagong-4100', '+880-1712-345683', '2023-02-20', 'active', 'SK'),
-        ($4, 'EMP-003', 'Fatima Akter', 'fatima.akter@workforce.com', '+880-1712-345684', 'Sales', 'Sales Executive', 'Sylhet', 'Zindabazar, Sylhet-3100', '+880-1712-345685', '2023-03-10', 'active', 'FA'),
-        ($5, 'EMP-004', 'Karim Uddin', 'karim.uddin@workforce.com', '+880-1712-345686', 'Human Resources', 'HR Manager', 'Rajshahi', 'Shah Makhdum, Rajshahi-6100', '+880-1712-345687', '2023-04-05', 'active', 'KU'),
-        ($6, 'EMP-005', 'Nusrat Jahan', 'nusrat.jahan@workforce.com', '+880-1712-345688', 'Technology', 'Junior Developer', 'Dhaka', 'Banani, Dhaka-1213', '+880-1712-345689', '2023-05-10', 'active', 'NJ'),
-        ($7, 'EMP-006', 'Shahid Khan', 'shahid.khan@workforce.com', '+880-1712-345690', 'Finance', 'Accountant', 'Khulna', 'Khan Jahan Ali, Khulna-9100', '+880-1712-345691', '2023-06-15', 'active', 'SK'),
-        ($8, 'EMP-007', 'Tasnim Begum', 'tasnim.begum@workforce.com', '+880-1712-345692', 'Technology', 'Software Engineer', 'Dhaka', 'Mirpur, Dhaka-1216', '+880-1712-345693', '2023-07-20', 'active', 'TB')
+        ($1, '1000', 'Abdur Rahman', 'admin@workforce.com', '+880-1712-345678', 'Administration', 'System Administrator', 'Dhaka', 'Dhanmondi, Dhaka-1205', '+880-1712-345679', '2023-01-01', 'active', 'AR'),
+        ($2, '1001', 'Yasir Arafat', 'yasir.arafat@workforce.com', '+880-1712-345680', 'Technology', 'Senior Developer', 'Dhaka', 'Gulshan, Dhaka-1212', '+880-1712-345681', '2023-01-15', 'active', 'YA'),
+        ($3, '1002', 'Sujon Khan', 'sujon.khan@workforce.com', '+880-1712-345682', 'Marketing', 'Marketing Manager', 'Chittagong', 'Agrabad, Chittagong-4100', '+880-1712-345683', '2023-02-20', 'active', 'SK'),
+        ($4, '1003', 'Fatima Akter', 'fatima.akter@workforce.com', '+880-1712-345684', 'Sales', 'Sales Executive', 'Sylhet', 'Zindabazar, Sylhet-3100', '+880-1712-345685', '2023-03-10', 'active', 'FA'),
+        ($5, '1004', 'Karim Uddin', 'karim.uddin@workforce.com', '+880-1712-345686', 'Human Resources', 'HR Manager', 'Rajshahi', 'Shah Makhdum, Rajshahi-6100', '+880-1712-345687', '2023-04-05', 'active', 'KU'),
+        ($6, '1005', 'Nusrat Jahan', 'nusrat.jahan@workforce.com', '+880-1712-345688', 'Technology', 'Junior Developer', 'Dhaka', 'Banani, Dhaka-1213', '+880-1712-345689', '2023-05-10', 'active', 'NJ'),
+        ($7, '1006', 'Shahid Khan', 'shahid.khan@workforce.com', '+880-1712-345690', 'Finance', 'Accountant', 'Khulna', 'Khan Jahan Ali, Khulna-9100', '+880-1712-345691', '2023-06-15', 'active', 'SK'),
+        ($8, '1007', 'Tasnim Begum', 'tasnim.begum@workforce.com', '+880-1712-345692', 'Technology', 'Software Engineer', 'Dhaka', 'Mirpur, Dhaka-1216', '+880-1712-345693', '2023-07-20', 'active', 'TB')
       RETURNING id, employee_id, full_name, department`,
       [users[0].id, users[1].id, users[2].id, users[3].id, users[4].id, users[5].id, users[6].id, users[7].id]
     );
@@ -154,7 +154,7 @@ async function seed() {
       const dateStr = date.toISOString().split('T')[0];
 
       // Skip admin user for attendance (admins typically don't clock in/out)
-      const employeesForAttendance = employees.filter(emp => emp.employee_id !== 'EMP-000');
+      const employeesForAttendance = employees.filter(emp => emp.employee_id !== '1000');
       for (const employee of employeesForAttendance) {
         // Skip weekends randomly
         if (date.getDay() === 0 || date.getDay() === 6) {

@@ -1,6 +1,7 @@
+import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Bell, User, ChevronDown, Trash2 } from "lucide-react";
+import { Bell, User, ChevronDown, Trash2, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,7 +15,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
-import { useNotifications, useUnreadNotificationCount, useMarkNotificationAsRead, useMarkAllNotificationsAsRead, useDeleteNotification } from "@/hooks/useNotifications";
+import { useNotifications, useUnreadNotificationCount, useMarkNotificationAsRead, useMarkAllNotificationsAsRead, useDeleteNotification, useDeleteOldNotifications } from "@/hooks/useNotifications";
 import { formatDistanceToNow } from "date-fns";
 
 export const Header = () => {
@@ -22,11 +23,46 @@ export const Header = () => {
   const { user, signOut } = useAuth();
   const { confirm, Dialog } = useConfirmDialog();
   const { data: currentEmployee } = useCurrentEmployee();
-  const { data: notifications = [], isLoading: notificationsLoading } = useNotifications(undefined, 10);
+  // Only show attendance and leave related notifications
+  const { data: notifications = [], isLoading: notificationsLoading } = useNotifications(
+    undefined,
+    10,
+    [
+      "leave_request_pending",
+      "leave_request_approved",
+      "leave_request_rejected",
+      "attendance_reconciliation_pending",
+      "attendance_reconciliation_approved",
+      "attendance_reconciliation_rejected",
+    ]
+  );
   const { data: unreadCount = 0 } = useUnreadNotificationCount();
   const markAsRead = useMarkNotificationAsRead();
   const markAllAsRead = useMarkAllNotificationsAsRead();
   const deleteNotification = useDeleteNotification();
+  const deleteOldNotifications = useDeleteOldNotifications();
+
+  // Theme toggle (persistent, reactive)
+  const [isDark, setIsDark] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("theme");
+      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const dark = saved ? saved === "dark" : prefersDark;
+      setIsDark(dark);
+      document.documentElement.classList.toggle("dark", dark);
+    } catch {}
+  }, []);
+  const toggleTheme = useCallback(() => {
+    setIsDark((prev) => {
+      const next = !prev;
+      try {
+        document.documentElement.classList.toggle("dark", next);
+        localStorage.setItem("theme", next ? "dark" : "light");
+      } catch {}
+      return next;
+    });
+  }, []);
 
   const handleLogout = async () => {
     confirm(
@@ -87,6 +123,10 @@ export const Header = () => {
       >
       {/* Right Section */}
       <div className="flex items-center gap-4">
+        {/* Theme Toggle */}
+        <Button variant="ghost" size="icon" onClick={toggleTheme} title={isDark ? "Switch to light mode" : "Switch to dark mode"}>
+          {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+        </Button>
         {/* Notifications */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -100,16 +140,27 @@ export const Header = () => {
           <DropdownMenuContent align="end" className="w-80 max-h-[500px] overflow-y-auto">
             <div className="flex items-center justify-between px-2 py-1.5">
               <DropdownMenuLabel>Notifications</DropdownMenuLabel>
-              {unreadCount > 0 && (
+              <div className="flex items-center gap-1">
+                {unreadCount > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={handleMarkAllAsRead}
+                  >
+                    Mark all as read
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
                   className="h-7 text-xs"
-                  onClick={handleMarkAllAsRead}
+                  onClick={() => deleteOldNotifications.mutate(30)}
+                  title="Remove notifications older than 30 days"
                 >
-                  Mark all as read
+                  Clear 30d
                 </Button>
-              )}
+              </div>
             </div>
             <DropdownMenuSeparator />
             {notificationsLoading ? (
@@ -184,7 +235,6 @@ export const Header = () => {
             <DropdownMenuLabel>My Account</DropdownMenuLabel>
             <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => navigate("/employees/me")}>Profile</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => navigate("/settings")}>Settings</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem 
               className="text-destructive"

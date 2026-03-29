@@ -75,6 +75,7 @@ export const API = {
     payslips: "/payroll/payslips",
     payslipDownload: (id: string) => `/payroll/payslips/${id}/download`,
     payslipPdf: (id: string) => `/payroll/payslips/${id}/pdf`,
+    runItemGeneratePayslip: (id: string) => `/payroll/run-items/${id}/payslip`,
     salaryProcessByEmployee: (employeeId: string) => `/payroll/salary-process/employee/${employeeId}`,
     salaryProcess: "/payroll/salary-process",
     salaryProcessApprove: (id: string) => `/payroll/salary-process/${id}/approve`,

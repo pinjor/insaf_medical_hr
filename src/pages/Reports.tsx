@@ -70,27 +70,26 @@ const Reports = () => {
   );
   const { data: departmentData = [], isLoading: departmentLoading } = useDepartmentDistribution();
 
-  // Transform attendance report data for charts
+  // Transform attendance report data for charts (server returns period + *Days fields)
   const attendanceData = useMemo(() => {
     return attendanceReportData
-      .filter((row) => row.month) // Filter out rows with no month
-      .map((row) => {
-        const date = new Date(row.month);
-        // Check if date is valid
+      .filter((row: any) => row.period)
+      .map((row: any) => {
+        const date = new Date(row.period);
         if (isNaN(date.getTime())) {
-          console.warn("Invalid date for month:", row.month);
+          console.warn("Invalid period for attendance row:", row.period);
           return null;
         }
         return {
           month: format(date, "MMM"),
-          present: row.present,
-          absent: row.absent,
-          late: row.late,
-          leave: row.leave,
-          total: row.total,
+          present: Number(row.presentDays ?? row.present ?? 0),
+          absent: Number(row.absentDays ?? row.absent ?? 0),
+          late: Number(row.lateDays ?? row.late ?? 0),
+          leave: Number(row.leaveDays ?? row.leave ?? 0),
+          total: Number(row.totalDays ?? row.total ?? 0),
         };
       })
-      .filter((item) => item !== null) as Array<{
+      .filter(Boolean) as Array<{
         month: string;
         present: number;
         absent: number;
@@ -131,6 +130,28 @@ const Reports = () => {
       color: COLORS[index % COLORS.length],
     }));
   }, [departmentData]);
+
+  // Transform leave report data for charts
+  const leaveTrendData = useMemo(() => {
+    return leaveReportData
+      .filter((row: any) => row.month)
+      .map((row: any) => {
+        const date = new Date(row.month);
+        if (isNaN(date.getTime())) return null;
+        return {
+          month: format(date, "MMM"),
+          approved: Number(row.approvedDays ?? 0),
+          pending: Number(row.pendingDays ?? 0),
+          total: Number(row.totalDays ?? 0),
+        };
+      })
+      .filter(Boolean) as Array<{
+        month: string;
+        approved: number;
+        pending: number;
+        total: number;
+      }>;
+  }, [leaveReportData]);
 
   // Key metrics from overview report
   const keyMetrics = useMemo(() => {
@@ -173,6 +194,13 @@ const Reports = () => {
             ...attendanceData.map((d) => [d.month, d.present, d.absent, d.total].join(",")),
           ].join("\n");
           filename = `attendance-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
+          break;
+        case "leave":
+          csvContent = [
+            ["Month", "Approved Days", "Pending Days", "Total Days"].join(","),
+            ...leaveTrendData.map((d) => [d.month, d.approved, d.pending, d.total].join(",")),
+          ].join("\n");
+          filename = `leave-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
           break;
         case "expenses":
           csvContent = [
@@ -234,29 +262,34 @@ const Reports = () => {
             <PopoverTrigger asChild>
               <Button variant="outline">
                 <Calendar className="w-4 h-4 mr-2" />
-                Date Range
+                From: {format(dateRange.from, "MMM d, yyyy")}
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="end">
               <CalendarComponent
-                mode="range"
-                selected={{ from: dateRange.from, to: dateRange.to }}
-                onSelect={(range) => {
-                  if (range?.from && range?.to) {
-                    setDateRange({ from: range.from, to: range.to });
-                  }
-                }}
-                numberOfMonths={2}
+                mode="single"
+                selected={dateRange.from}
+                onSelect={(d) => d && setDateRange((prev) => ({ from: d, to: prev.to }))}
+                initialFocus
               />
             </PopoverContent>
           </Popover>
-          <Button 
-            className="gradient-primary text-primary-foreground shadow-glow"
-            onClick={() => handleExport("all")}
-          >
-            <Download className="w-4 h-4 mr-2" />
-            Export All
-          </Button>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline">
+                <Calendar className="w-4 h-4 mr-2" />
+                To: {format(dateRange.to, "MMM d, yyyy")}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end">
+              <CalendarComponent
+                mode="single"
+                selected={dateRange.to}
+                onSelect={(d) => d && setDateRange((prev) => ({ from: prev.from, to: d }))}
+                initialFocus
+              />
+            </PopoverContent>
+          </Popover>
         </div>
       </motion.div>
 
@@ -298,22 +331,7 @@ const Reports = () => {
               </p>
             </motion.div>
 
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.2 }}
-              className="bg-gradient-to-br from-info/20 via-info/10 to-info/5 rounded-xl p-4 shadow-lg border-2 border-info/30"
-            >
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                Total Expenses
-              </p>
-              <p className="text-3xl font-bold text-info">
-                ৳{keyMetrics.totalExpenses.toLocaleString()}
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                ৳{keyMetrics.pendingExpenses.toLocaleString()} pending
-              </p>
-            </motion.div>
+            {/* Total Expenses card hidden by request */}
 
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
@@ -379,14 +397,14 @@ const Reports = () => {
               </CardContent>
             </Card>
 
-            {/* Expense Trend */}
+            {/* Leave Trends */}
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="text-lg">Expense Trends</CardTitle>
+                <CardTitle className="text-lg">Leave Trends</CardTitle>
                 <Button 
                   variant="ghost" 
                   size="sm"
-                  onClick={() => handleExport("expenses")}
+                  onClick={() => handleExport("leave")}
                 >
                   <Download className="w-4 h-4" />
                 </Button>
@@ -394,7 +412,7 @@ const Reports = () => {
               <CardContent>
                 <div className="h-[280px]">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={expenseData}>
+                    <LineChart data={leaveTrendData}>
                       <CartesianGrid strokeDasharray="3 3" stroke="hsl(214 32% 91%)" />
                       <XAxis
                         dataKey="month"
@@ -406,7 +424,6 @@ const Reports = () => {
                         axisLine={false}
                         tickLine={false}
                         tick={{ fill: "hsl(215 16% 47%)", fontSize: 12 }}
-                        tickFormatter={(value) => `৳${(value / 1000).toFixed(0)}k`}
                       />
                       <Tooltip
                         contentStyle={{
@@ -414,14 +431,23 @@ const Reports = () => {
                           border: "1px solid hsl(214 32% 91%)",
                           borderRadius: "8px",
                         }}
-                        formatter={(value: number) => [`৳${value.toLocaleString()}`, "Amount"]}
+                      />
+                      <Legend />
+                      <Line
+                        type="monotone"
+                        dataKey="approved"
+                        stroke="#10b981"
+                        strokeWidth={3}
+                        dot={{ fill: "#10b981", strokeWidth: 2 }}
+                        name="Approved Days"
                       />
                       <Line
                         type="monotone"
-                        dataKey="amount"
-                        stroke="#3b82f6"
+                        dataKey="pending"
+                        stroke="#f59e0b"
                         strokeWidth={3}
-                        dot={{ fill: "#3b82f6", strokeWidth: 2 }}
+                        dot={{ fill: "#f59e0b", strokeWidth: 2 }}
+                        name="Pending Days"
                       />
                     </LineChart>
                   </ResponsiveContainer>
@@ -478,8 +504,8 @@ const Reports = () => {
           </Card>
         </div>)}
 
-        {/* Expenses */}
-        {activeTab === "expenses" && (<div className="space-y-6">
+        {/* Expenses - hidden by request */}
+        {false && activeTab === "expenses" && (<div className="space-y-6">
           <Card className="shadow-lg border-2 border-border/50">
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle className="text-lg">Monthly Expense Analysis</CardTitle>

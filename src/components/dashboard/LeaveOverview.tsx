@@ -7,10 +7,12 @@ import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { useLeaveBalance } from "@/hooks/useLeave";
 import { Loader2 } from "lucide-react";
 import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 
 export const LeaveOverview = () => {
   const { isAdmin, isManagerOrAdmin } = useRole();
   const { data: currentEmployee } = useCurrentEmployee();
+  const navigate = useNavigate();
   
   // For employees: get their own leave requests and balance
   // For admins/managers: get pending requests to approve
@@ -94,11 +96,28 @@ export const LeaveOverview = () => {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay: 0.6 }}
-      className="bg-card rounded-xl p-6 shadow-card border border-border/50"
+      className="rounded-xl p-6 shadow-card bg-gradient-to-br from-info/10 via-card to-transparent border border-info/20"
     >
-      <h3 className="text-lg font-semibold text-foreground mb-6">
-        {isAdmin || isManagerOrAdmin ? "Leave Overview" : "My Leave Balance"}
-      </h3>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-lg font-semibold text-foreground">
+          {isAdmin || isManagerOrAdmin ? "Leave Overview" : "My Leave Balance"}
+        </h3>
+        {isAdmin || isManagerOrAdmin ? (
+          <button
+            className="text-xs px-3 py-1 rounded-md bg-info text-white hover:opacity-90 transition-colors"
+            onClick={() => navigate("/leave/requests")}
+          >
+            Review Requests
+          </button>
+        ) : (
+          <button
+            className="text-xs px-3 py-1 rounded-md bg-primary text-primary-foreground hover:opacity-90 transition-colors"
+            onClick={() => navigate("/leave/overview")}
+          >
+            Request Leave
+          </button>
+        )}
+      </div>
       
       <div className="grid grid-cols-2 gap-6">
         {/* Pie Chart */}
@@ -147,7 +166,7 @@ export const LeaveOverview = () => {
       </div>
 
       {/* Pending Requests / My Requests */}
-      <div className="mt-6 pt-6 border-t border-border">
+      <div className="mt-6 pt-6 border-t border-info/20">
         <h4 className="text-sm font-medium text-muted-foreground mb-4">
           {isAdmin || isManagerOrAdmin 
             ? `Pending Approvals (${pendingRequests.length})`
@@ -170,10 +189,10 @@ export const LeaveOverview = () => {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.8 + index * 0.1 }}
-              className="flex items-center justify-between p-2 rounded-lg hover:bg-muted/50 transition-colors"
+              className="flex items-center justify-between p-3 rounded-lg hover:bg-info/10 transition-colors bg-card/60 border border-info/10"
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
-                <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium text-primary shrink-0 overflow-hidden">
+                <div className="w-8 h-8 rounded-full bg-info/15 flex items-center justify-center text-xs font-medium text-info shrink-0 overflow-hidden">
                   {request.avatar}
                 </div>
                 <div className="min-w-0">
@@ -185,10 +204,10 @@ export const LeaveOverview = () => {
               </div>
               {isAdmin || isManagerOrAdmin ? (
                 <div className="flex gap-2">
-                  <button className="px-3 py-1 text-xs font-medium bg-success/10 text-success rounded-md hover:bg-success/20 transition-colors">
+                  <button className="px-3 py-1 text-xs font-medium bg-success text-success-foreground rounded-md hover:opacity-90 transition-colors">
                     Approve
                   </button>
-                  <button className="px-3 py-1 text-xs font-medium bg-destructive/10 text-destructive rounded-md hover:bg-destructive/20 transition-colors">
+                  <button className="px-3 py-1 text-xs font-medium bg-destructive text-destructive-foreground rounded-md hover:opacity-90 transition-colors">
                     Deny
                   </button>
                 </div>

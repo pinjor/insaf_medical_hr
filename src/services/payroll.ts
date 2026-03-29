@@ -44,6 +44,7 @@ export interface PayrollRun {
 export interface Payslip {
   id: string;
   payslip_number: string;
+  payroll_run_id?: string;
   employee_id: string;
   full_name?: string;
   pay_period_start: string;
@@ -54,6 +55,7 @@ export interface Payslip {
   net_pay: number;
   status: "generated" | "downloaded";
   generated_at: string;
+  payroll_title?: string;
 }
 
 export const payrollService = {
@@ -116,6 +118,8 @@ export const payrollService = {
     const base = (import.meta.env.VITE_API_URL || "http://localhost:3001/api").replace(/\/+$/, "");
     return `${base}${API.payroll.payslipPdf(id)}`;
   },
+  generatePayslipFromRunItem: (runItemId: string) =>
+    apiClient.post<any>(API.payroll.runItemGeneratePayslip(runItemId), {}),
   getSalaryProcess: (employeeId: string, month: number, year: number, payrollType = "provisional") =>
     apiClient.get<any>(
       `${API.payroll.salaryProcess}?employee_id=${encodeURIComponent(employeeId)}&month=${month}&year=${year}&payroll_type=${encodeURIComponent(payrollType)}`

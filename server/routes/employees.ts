@@ -235,8 +235,14 @@ router.post("/", authenticate, requireManagerOrAdmin, async (req: AuthRequest, r
       return res.status(400).json({ error: "User ID or email is required" });
     }
 
-    // Check for duplicate employee_id and generate unique one
-    let generatedEmployeeId = employee_id || `EMP-${String(Date.now()).slice(-6)}`;
+    // Validate provided employee_id if present (must be numeric-only)
+    if (employee_id && !/^[0-9]+$/.test(String(employee_id))) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "employee_id must be numeric only" });
+    }
+
+    // Check for duplicate employee_id and generate unique numeric one
+    let generatedEmployeeId = employee_id || String(Date.now()).slice(-9);
     let attempts = 0;
     while (attempts < 5) {
       const duplicateCheck = await client.query(
@@ -248,8 +254,8 @@ router.post("/", authenticate, requireManagerOrAdmin, async (req: AuthRequest, r
         break; // Unique ID found
       }
 
-      // Generate new ID
-      generatedEmployeeId = `EMP-${String(Date.now() + attempts + Math.random()).slice(-6)}`;
+      // Generate new numeric ID
+      generatedEmployeeId = String(Date.now() + Math.floor(Math.random() * 1000)).slice(-9);
       attempts++;
     }
 

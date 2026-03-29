@@ -73,7 +73,7 @@ export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEm
   const onSubmit = async (data: EmployeeFormData) => {
     try {
       // Generate employee ID
-      const employeeId = `EMP-${String(Date.now()).slice(-6)}`;
+      const employeeId = String(Date.now()).slice(-9); // numeric-only
       
       const savedEmployee = await createEmployee.mutateAsync({
         full_name: data.full_name,

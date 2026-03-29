@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Eye,
@@ -18,8 +18,11 @@ import {
   FileText,
   ListChecks,
   FileCheck2,
+  ChevronRight,
 } from "lucide-react";
+import { Mic, MicOff, X } from "lucide-react";
 import { useEmployees } from "@/hooks/useEmployees";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import {
   useCreatePayrollComponent,
   useCreatePayrollRun,
@@ -38,14 +41,15 @@ import {
 import { payrollService } from "@/services/payroll";
 
 const Payroll = () => {
-  const [tab, setTab] = useState("components");
   const location = useLocation();
+  // Derive current section from URL to avoid redirect loops/jitter
+  const tab = useMemo(() => location.pathname.split("/")[2] || "components", [location.pathname]);
   const navigate = useNavigate();
   const [componentFilters, setComponentFilters] = useState({
     search: "",
     type: "all",
     calculationType: "all",
-    status: "all",
+    status: "active",
   });
   const [runFilters, setRunFilters] = useState({
     search: "",
@@ -81,6 +85,8 @@ const Payroll = () => {
   const [viewSalaryOpen, setViewSalaryOpen] = useState(false);
   const [editSalaryOpen, setEditSalaryOpen] = useState(false);
   const [addComponentOpen, setAddComponentOpen] = useState(false);
+  const [createComponentOpen, setCreateComponentOpen] = useState(false);
+  const { confirm, Dialog: ConfirmDialog } = useConfirmDialog();
   const [selectedSalary, setSelectedSalary] = useState<any | null>(null);
   const [editSalaryForm, setEditSalaryForm] = useState({
     id: "",
@@ -89,6 +95,35 @@ const Payroll = () => {
     status: "active",
     notes: "",
   });
+  // Track editable components for the Edit dialog: { [componentId]: { checked, value } }
+  const [editComponentStates, setEditComponentStates] = useState<Record<string, { checked: boolean; value: string }>>({});
+  // Component search + voice for Add dialog
+  const [addComponentSearch, setAddComponentSearch] = useState("");
+  const [isListeningAdd, setIsListeningAdd] = useState(false);
+  // Component search + voice for Edit dialog
+  const [editComponentSearch, setEditComponentSearch] = useState("");
+  const [isListeningEdit, setIsListeningEdit] = useState(false);
+
+  const startVoiceSearch = (which: "add" | "edit") => {
+    const SR: any = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) return;
+    const rec = new SR();
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    if (which === "add") setIsListeningAdd(true);
+    if (which === "edit") setIsListeningEdit(true);
+    rec.onresult = (e: any) => {
+      const text = String(e.results[0][0].transcript || "").trim();
+      if (which === "add") setAddComponentSearch(text);
+      if (which === "edit") setEditComponentSearch(text);
+    };
+    rec.onend = () => {
+      if (which === "add") setIsListeningAdd(false);
+      if (which === "edit") setIsListeningEdit(false);
+    };
+    rec.start();
+  };
   const [addComponentForm, setAddComponentForm] = useState({
     employee_salary_id: "",
     component_id: "",
@@ -102,6 +137,7 @@ const Payroll = () => {
     pay_date: "",
     notes: "",
   });
+  const [addRunOpen, setAddRunOpen] = useState(false);
 
   const { data: employees = [] } = useEmployees();
   const { data: components = [] } = usePayrollComponents(componentFilters);
@@ -135,7 +171,7 @@ const Payroll = () => {
     const items = components
       .filter((c) => addSalaryComponentIds.includes(c.id))
       .map((c) => {
-        const valueText = c.calculation_type === "percentage" ? `${Number(c.value).toFixed(2)}%` : `$${Number(c.value).toFixed(2)}`;
+    const valueText = c.calculation_type === "percentage" ? `${Number(c.value).toFixed(2)}%` : `৳${Number(c.value).toFixed(2)}`;
         const typeText = c.type === "earning" ? "earning" : "deduction";
         return `${c.name} (${typeText}) - ${valueText}`;
       });
@@ -155,18 +191,12 @@ const Payroll = () => {
     );
   }, [employeeSalaries, salarySearch]);
 
-  // Sync tab with route segment
+  // Ensure base /payroll redirects to default section
   useEffect(() => {
-    const seg = location.pathname.split("/")[2] || "components";
-    if (seg !== tab) setTab(seg);
-  }, [location.pathname]);
-
-  useEffect(() => {
-    const desired = `/payroll/${tab}`;
-    if (!location.pathname.startsWith(desired)) {
-      navigate(desired, { replace: true });
+    if (location.pathname === "/payroll") {
+      navigate("/payroll/components", { replace: true });
     }
-  }, [tab]);
+  }, [location.pathname, navigate]);
 
   return (
     <div className="space-y-6">
@@ -214,69 +244,112 @@ const Payroll = () => {
               </Select>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Add Salary Component</CardTitle>
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-5 gap-3">
-              <Input
-                placeholder="Component name"
-                value={componentForm.name}
-                onChange={(e) => setComponentForm((p) => ({ ...p, name: e.target.value }))}
-              />
-              <Select
-                value={componentForm.type}
-                onValueChange={(v) => setComponentForm((p) => ({ ...p, type: v }))}
-              >
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="earning">Earning</SelectItem>
-                  <SelectItem value="deduction">Deduction</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select
-                value={componentForm.calculation_type}
-                onValueChange={(v) => setComponentForm((p) => ({ ...p, calculation_type: v }))}
-              >
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="fixed">Fixed Amount</SelectItem>
-                  <SelectItem value="percentage">Percentage</SelectItem>
-                </SelectContent>
-              </Select>
-              <Input
-                placeholder="Value"
-                type="number"
-                value={componentForm.value}
-                onChange={(e) => setComponentForm((p) => ({ ...p, value: e.target.value }))}
-              />
-              <Button
-                onClick={async () => {
-                  const payload = {
-                    ...componentForm,
-                    value: Number(componentForm.value || 0),
-                  };
-                  if (editingComponentId) {
-                    await updateComponent.mutateAsync({ id: editingComponentId, payload });
-                  } else {
-                    await createComponent.mutateAsync(payload);
+          <div className="flex justify-end">
+            <Button className="gradient-primary text-primary-foreground shadow-glow" onClick={() => {
+              setEditingComponentId(null);
+              resetComponentForm();
+              setCreateComponentOpen(true);
+            }}>
+              <Plus className="w-4 h-4 mr-1" /> Add Salary Component
+            </Button>
+          </div>
+
+          <Dialog open={createComponentOpen} onOpenChange={(open) => {
+            setCreateComponentOpen(open);
+            if (!open) setEditingComponentId(null);
+          }}>
+            <DialogContent className="max-w-2xl border-2 border-border/50 bg-gradient-to-br from-primary/5 via-card to-card/80 shadow-2xl">
+              <DialogHeader>
+                <DialogTitle className="text-xl font-bold">
+                  {editingComponentId ? "Edit Salary Component" : "Add Salary Component"}
+                </DialogTitle>
+              </DialogHeader>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="md:col-span-2">
+                  <Label>Component name</Label>
+                  <Input
+                    placeholder="Component name"
+                    value={componentForm.name}
+                    onChange={(e) => setComponentForm((p) => ({ ...p, name: e.target.value }))}
+                    className="rounded-xl"
+                  />
+                </div>
+                <div>
+                  <Label>Type</Label>
+                  <Select
+                    value={componentForm.type}
+                    onValueChange={(v) => setComponentForm((p) => ({ ...p, type: v }))}
+                  >
+                    <SelectTrigger className="rounded-xl"><SelectValue placeholder="Select type" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="earning">Earning</SelectItem>
+                      <SelectItem value="deduction">Deduction</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Calculation</Label>
+                  <Select
+                    value={componentForm.calculation_type}
+                    onValueChange={(v) => setComponentForm((p) => ({ ...p, calculation_type: v }))}
+                  >
+                    <SelectTrigger className="rounded-xl"><SelectValue placeholder="Select calculation" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="fixed">Fixed Amount</SelectItem>
+                      <SelectItem value="percentage">Percentage</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="md:col-span-2">
+                  <Label>Value</Label>
+                  <Input
+                    placeholder="Value"
+                    type="number"
+                    value={componentForm.value}
+                    onChange={(e) => setComponentForm((p) => ({ ...p, value: e.target.value }))}
+                    className="rounded-xl"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <Label>Description (optional)</Label>
+                  <Textarea
+                    placeholder="Description (optional)"
+                    value={componentForm.description}
+                    onChange={(e) => setComponentForm((p) => ({ ...p, description: e.target.value }))}
+                    className="rounded-xl"
+                  />
+                </div>
+              </div>
+              <DialogFooter className="gap-2">
+                <Button variant="outline" onClick={resetComponentForm}>Reset</Button>
+                <Button
+                  className="gradient-primary text-primary-foreground shadow-glow"
+                  disabled={
+                    !componentForm.name.trim() ||
+                    !componentForm.value ||
+                    (componentForm.calculation_type === "percentage" &&
+                      (Number(componentForm.value) < 0 || Number(componentForm.value) > 100)) ||
+                    (componentForm.calculation_type === "fixed" && Number(componentForm.value) < 0)
                   }
-                  resetComponentForm();
-                }}
-              >
-                {editingComponentId ? "Update" : "Save"}
-              </Button>
-              <Button variant="outline" onClick={resetComponentForm}>
-                Reset
-              </Button>
-              <Input
-                className="md:col-span-5"
-                placeholder="Description (optional)"
-                value={componentForm.description}
-                onChange={(e) => setComponentForm((p) => ({ ...p, description: e.target.value }))}
-              />
-            </CardContent>
-          </Card>
+                  onClick={async () => {
+                    const payload = {
+                      ...componentForm,
+                      value: Number(componentForm.value || 0),
+                    };
+                    if (editingComponentId) {
+                      await updateComponent.mutateAsync({ id: editingComponentId, payload });
+                    } else {
+                      await createComponent.mutateAsync(payload);
+                    }
+                    resetComponentForm();
+                    setCreateComponentOpen(false);
+                  }}
+                >
+                  {editingComponentId ? "Update" : "Save"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
           <Card>
             <CardHeader><CardTitle>Salary Components</CardTitle></CardHeader>
@@ -288,13 +361,23 @@ const Payroll = () => {
                     <p className="text-sm text-muted-foreground">{c.description || "-"}</p>
                   </div>
                   <div className="flex gap-2 items-center">
-                    <Badge variant={c.type === "earning" ? "default" : "destructive"}>{c.type}</Badge>
-                    <Badge variant="outline">{c.calculation_type}</Badge>
-                    <span className="font-semibold">{Number(c.value).toFixed(2)}</span>
+                    <Badge className={c.type === "earning" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>
+                      {c.type}
+                    </Badge>
+                    <Badge className={c.calculation_type === "percentage" ? "bg-info/10 text-info" : "bg-muted/40 text-foreground/70"}>
+                      {c.calculation_type}
+                    </Badge>
+                    <span className="font-semibold">
+                      {c.calculation_type === "percentage"
+                        ? `${Number(c.value).toFixed(2)}%`
+                        : `৳${Number(c.value).toFixed(2)}`}
+                    </span>
                     <Button
-                      size="sm"
-                      variant="outline"
+                      type="button"
+                      size="icon"
+                      variant="ghost"
                       onClick={() => {
+                        // Always sync latest data into form before opening
                         setEditingComponentId(c.id);
                         setComponentForm({
                           name: c.name || "",
@@ -303,21 +386,34 @@ const Payroll = () => {
                           calculation_type: c.calculation_type || "fixed",
                           value: String(Number(c.value || 0)),
                         });
+                        setCreateComponentOpen(true);
                       }}
                     >
-                      Edit
+                      <Pencil className="w-4 h-4" />
                     </Button>
                     <Button
-                      size="sm"
-                      variant="destructive"
-                      onClick={async () => {
-                        await deleteComponent.mutateAsync(c.id);
-                        if (editingComponentId === c.id) {
-                          resetComponentForm();
-                        }
-                      }}
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="text-destructive hover:bg-destructive/10"
+                      onClick={() =>
+                        confirm(
+                          `Delete component "${c.name}"? This cannot be undone.`,
+                          async () => {
+                            try {
+                              await deleteComponent.mutateAsync(c.id);
+                              if (editingComponentId === c.id) {
+                                resetComponentForm();
+                              }
+                            } catch (e) {
+                              // errors surfaced by hook/toast if any
+                            }
+                          },
+                          { title: "Confirm Delete", confirmText: "Delete", type: "danger" }
+                        )
+                      }
                     >
-                      Delete
+                      <Trash2 className="w-4 h-4" />
                     </Button>
                   </div>
                 </div>
@@ -338,13 +434,9 @@ const Payroll = () => {
                   value={salarySearch}
                   onChange={(e) => setSalarySearch(e.target.value)}
                 />
-                <Button onClick={() => setAddSalaryOpen(true)}>
+                <Button className="gradient-primary text-primary-foreground shadow-glow" onClick={() => setAddSalaryOpen(true)}>
                   <Plus className="w-4 h-4 mr-1" />
                   Add Salary
-                </Button>
-                <Button onClick={() => setAddComponentOpen(true)}>
-                  <Plus className="w-4 h-4 mr-1" />
-                  Add Salary Component
                 </Button>
               </div>
               <div className="overflow-auto border rounded-md">
@@ -369,14 +461,19 @@ const Payroll = () => {
                         <td className="p-3">
                           <div className="flex flex-wrap gap-1">
                             {(s.components || []).slice(0, 6).map((sc: any) => (
-                              <Badge key={sc.id} variant={sc.type === "earning" ? "default" : "destructive"}>
+                              <Badge
+                                key={sc.id}
+                                className={sc.type === "earning" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}
+                              >
                                 {componentMap.get(sc.component_id)?.name || sc.component_name}
                               </Badge>
                             ))}
                           </div>
                         </td>
                         <td className="p-3">
-                          <Badge variant={s.status === "active" ? "default" : "outline"}>{s.status}</Badge>
+                          <Badge className={s.status === "active" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>
+                            {s.status === "active" ? "Active" : "Inactive"}
+                          </Badge>
                         </td>
                         <td className="p-3">{String(s.created_at || "").slice(0, 10)}</td>
                         <td className="p-3">
@@ -396,13 +493,25 @@ const Payroll = () => {
                                   status: s.status || "active",
                                   notes: s.notes || "Salary setup for employee",
                                 });
+                                // Initialize component edit state using current active components and existing assigned ones
+                                const activeComponents = components.filter((c) => c.is_active);
+                                const existingAssigned = (s.components || []) as any[];
+                                const initial: Record<string, { checked: boolean; value: string }> = {};
+                                for (const c of activeComponents) {
+                                  const found = existingAssigned.find((x: any) => x.component_id === c.id);
+                                  initial[c.id] = {
+                                    checked: !!found,
+                                    value:
+                                      found && found.value != null && found.value !== ""
+                                        ? String(Number(found.value))
+                                        : "",
+                                  };
+                                }
+                                setEditComponentStates(initial);
                                 setEditSalaryOpen(true);
                               }}
                             >
                               <Pencil className="w-4 h-4" />
-                            </Button>
-                            <Button size="icon" variant="ghost" onClick={() => setAddComponentForm((p) => ({ ...p, employee_salary_id: s.id })) || setAddComponentOpen(true)}>
-                              <Plus className="w-4 h-4" />
                             </Button>
                             <Button size="icon" variant="ghost" onClick={() => deleteEmployeeSalary.mutate(s.id)}>
                               <Trash2 className="w-4 h-4 text-destructive" />
@@ -446,8 +555,56 @@ const Payroll = () => {
                 </div>
                 <div className="space-y-2">
                   <Label className="font-medium">Salary Components</Label>
-                  <div className="border rounded-md p-2 max-h-40 overflow-auto space-y-2">
-                    {components.filter((c) => c.is_active).map((c) => (
+                {/* Selected tags */}
+                <div className="flex flex-wrap gap-2">
+                  {components
+                    .filter((c) => addSalaryComponentIds.includes(c.id))
+                    .map((c) => (
+                      <Badge
+                        key={c.id}
+                        className={c.type === "earning" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}
+                      >
+                        {c.name}
+                        <button
+                          type="button"
+                          className="ml-1 hover:opacity-80"
+                          onClick={() =>
+                            setAddSalaryComponentIds((prev) => prev.filter((id) => id !== c.id))
+                          }
+                          aria-label={`Remove ${c.name}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </Badge>
+                    ))}
+                  </div>
+                {/* Search + voice */}
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Search components... (voice supported)"
+                    value={addComponentSearch}
+                    onChange={(e) => setAddComponentSearch(e.target.value)}
+                    className="h-9"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 px-2"
+                    onClick={() => startVoiceSearch("add")}
+                    title="Voice search"
+                  >
+                    {isListeningAdd ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  </Button>
+                </div>
+                {/* Multi-select list with checkboxes */}
+                <div className="border rounded-md p-2 max-h-48 overflow-auto space-y-2">
+                  {components
+                    .filter((c) => c.is_active)
+                    .filter((c) => {
+                      const q = addComponentSearch.trim().toLowerCase();
+                      return !q || c.name.toLowerCase().includes(q);
+                    })
+                    .map((c) => (
                       <label key={c.id} className="flex items-center gap-2 text-sm">
                         <input
                           type="checkbox"
@@ -459,19 +616,15 @@ const Payroll = () => {
                             );
                           }}
                         />
-                        {c.name} ({c.type}) - {c.calculation_type === "percentage" ? `${c.value}%` : `$${c.value}`}
+                        <span className="flex-1">
+                          {c.name}{" "}
+                          <span className="text-muted-foreground">
+                            ({c.type}) · {c.calculation_type === "percentage" ? `${c.value}%` : `৳${c.value}`}
+                          </span>
+                        </span>
                       </label>
                     ))}
-                  </div>
-                  <textarea
-                    readOnly
-                    className="w-full border rounded-md p-3 h-40 text-sm resize-none"
-                    value={
-                      selectedComponentsSummary ||
-                      ""
-                    }
-                    placeholder="Selected components summary will appear here"
-                  />
+                </div>
                 </div>
                 <div className="space-y-1.5">
                   <Label className="font-medium">Is Active</Label>
@@ -531,12 +684,16 @@ const Payroll = () => {
                   </div>
                   <div>
                     <Label>Salary Components</Label>
-                    <Textarea
-                      value={(selectedSalary.components || [])
-                        .map((c: any) => `${c.component_name || "Component"} (${c.type}) - ${c.calculation_type === "percentage" ? `${c.value}%` : `$${c.value}`}`)
-                        .join(", ")}
-                      readOnly
-                    />
+                        <div className="flex flex-wrap gap-2">
+                          {(selectedSalary.components || []).map((c: any) => (
+                            <Badge
+                              key={c.id || c.component_id}
+                              className={c.type === "earning" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}
+                            >
+                              {c.component_name || "Component"}
+                            </Badge>
+                          ))}
+                        </div>
                   </div>
                   <div>
                     <Label>Is Active</Label>
@@ -560,16 +717,106 @@ const Payroll = () => {
               <div className="space-y-3">
                 <div>
                   <Label>Employee</Label>
-                  <Select value={editSalaryForm.employee_id} onValueChange={(v) => setEditSalaryForm((p) => ({ ...p, employee_id: v }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {employees.map((e) => <SelectItem key={e.id} value={e.id}>{e.full_name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  {/* Show the specific employee being edited; lock the field to avoid changing target */}
+                  <Input value={selectedSalary?.full_name || (employees.find(e => e.id === editSalaryForm.employee_id)?.full_name || "")} readOnly />
                 </div>
                 <div>
                   <Label>Basic Salary</Label>
                   <Input value={editSalaryForm.basic_salary} onChange={(e) => setEditSalaryForm((p) => ({ ...p, basic_salary: e.target.value }))} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Salary Components</Label>
+                  {/* Selected tags for edit */}
+                  <div className="flex flex-wrap gap-2 mb-2">
+                    {components
+                      .filter((c) => c.is_active)
+                      .filter((c) => editComponentStates[c.id]?.checked)
+                      .map((c) => (
+                        <Badge
+                          key={c.id}
+                          className={c.type === "earning" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}
+                        >
+                          {c.name}
+                          <button
+                            type="button"
+                            className="ml-1 hover:opacity-80"
+                            onClick={() =>
+                              setEditComponentStates((prev) => ({
+                                ...prev,
+                                [c.id]: { checked: false, value: "" },
+                              }))
+                            }
+                            aria-label={`Remove ${c.name}`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </Badge>
+                      ))}
+                  </div>
+                  {/* Search + voice */}
+                  <div className="flex gap-2 mb-2">
+                    <Input
+                      placeholder="Search components... (voice supported)"
+                      value={editComponentSearch}
+                      onChange={(e) => setEditComponentSearch(e.target.value)}
+                      className="h-9"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 px-2"
+                      onClick={() => startVoiceSearch("edit")}
+                      title="Voice search"
+                    >
+                      {isListeningEdit ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                    </Button>
+                  </div>
+                  <div className="border rounded-md p-2 max-h-56 overflow-auto space-y-2">
+                    {components
+                      .filter((c) => c.is_active)
+                      .filter((c) => {
+                        const q = editComponentSearch.trim().toLowerCase();
+                        return !q || c.name.toLowerCase().includes(q);
+                      })
+                      .map((c) => {
+                        const st = editComponentStates[c.id] || { checked: false, value: "" };
+                        return (
+                          <div key={c.id} className="flex items-center gap-3 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={!!st.checked}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setEditComponentStates((prev) => ({
+                                  ...prev,
+                                  [c.id]: { checked, value: prev[c.id]?.value ?? "" },
+                                }));
+                              }}
+                            />
+                            <div className="flex-1">
+                              <span className="font-medium">{c.name}</span>{" "}
+                              <span className="text-muted-foreground">
+                                ({c.type}) · {c.calculation_type === "percentage" ? `${Number(c.value).toFixed(2)}%` : `৳${Number(c.value).toFixed(2)}`}
+                              </span>
+                            </div>
+                            <Input
+                              placeholder={c.calculation_type === "percentage" ? "Override %" : "Override ৳"}
+                              type="number"
+                              value={st.value}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setEditComponentStates((prev) => ({
+                                  ...prev,
+                                  [c.id]: { checked: prev[c.id]?.checked ?? false, value: v },
+                                }));
+                              }}
+                              className="h-8 w-36"
+                              disabled={!st.checked}
+                            />
+                          </div>
+                        );
+                      })}
+                  </div>
                 </div>
                 <div>
                   <Label>Status</Label>
@@ -590,7 +837,13 @@ const Payroll = () => {
                 <Button variant="outline" onClick={() => setEditSalaryOpen(false)}>Cancel</Button>
                 <Button
                   onClick={async () => {
-                    const existing = employeeSalaries.find((x: any) => x.id === editSalaryForm.id);
+                    // Build components payload from current edit selections
+                    const componentsPayload = Object.entries(editComponentStates)
+                      .filter(([, v]) => v.checked)
+                      .map(([component_id, v]) => ({
+                        component_id,
+                        value: v.value !== "" ? Number(v.value) : null,
+                      }));
                     await updateEmployeeSalary.mutateAsync({
                       id: editSalaryForm.id,
                       payload: {
@@ -598,7 +851,7 @@ const Payroll = () => {
                         basic_salary: Number(editSalaryForm.basic_salary || 0),
                         status: editSalaryForm.status,
                         notes: editSalaryForm.notes,
-                        components: (existing?.components || []).map((c: any) => ({ component_id: c.component_id, value: c.value })),
+                        components: componentsPayload,
                       },
                     });
                     setEditSalaryOpen(false);
@@ -675,95 +928,155 @@ const Payroll = () => {
       )}
 
         {tab === "runs" && (
-        <div className="space-y-4">
-          <Card>
-            <CardContent className="pt-6 flex flex-col md:flex-row gap-3">
-              <Input placeholder="Search runs..." value={runFilters.search} onChange={(e) => setRunFilters((p) => ({ ...p, search: e.target.value }))} />
-              <Select value={runFilters.frequency} onValueChange={(v) => setRunFilters((p) => ({ ...p, frequency: v }))}>
-                <SelectTrigger className="md:w-[180px]"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Frequency</SelectItem>
-                  <SelectItem value="weekly">Weekly</SelectItem>
-                  <SelectItem value="biweekly">Biweekly</SelectItem>
-                  <SelectItem value="monthly">Monthly</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  const url = payrollService.exportRunsCsvUrl(runFilters);
-                  window.open(url, "_blank");
-                }}
-              >
-                Export
-              </Button>
-              <Input
-                type="file"
-                accept=".csv"
-                className="md:w-[260px]"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  const text = await file.text();
-                  const lines = text.split(/\r?\n/).filter(Boolean);
-                  if (lines.length < 2) return;
-                  const headers = lines[0].split(",").map((h) => h.trim());
-                  const rows = lines.slice(1).map((line) => {
-                    const vals = line.split(",");
-                    const obj: any = {};
-                    headers.forEach((h, i) => {
-                      obj[h] = vals[i]?.replace(/^"|"$/g, "") ?? "";
-                    });
-                    return obj;
-                  });
-                  importRuns.mutate(rows);
-                }}
-              />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader><CardTitle>Add New Payroll Run</CardTitle></CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <Input placeholder="Title" value={runForm.title} onChange={(e) => setRunForm((p) => ({ ...p, title: e.target.value }))} />
-              <Select value={runForm.frequency} onValueChange={(v) => setRunForm((p) => ({ ...p, frequency: v }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="weekly">Weekly</SelectItem>
-                  <SelectItem value="biweekly">Biweekly</SelectItem>
-                  <SelectItem value="monthly">Monthly</SelectItem>
-                </SelectContent>
-              </Select>
-              <Input placeholder="Notes" value={runForm.notes} onChange={(e) => setRunForm((p) => ({ ...p, notes: e.target.value }))} />
-              <Input type="date" value={runForm.pay_period_start} onChange={(e) => setRunForm((p) => ({ ...p, pay_period_start: e.target.value }))} />
-              <Input type="date" value={runForm.pay_period_end} onChange={(e) => setRunForm((p) => ({ ...p, pay_period_end: e.target.value }))} />
-              <Input type="date" value={runForm.pay_date} onChange={(e) => setRunForm((p) => ({ ...p, pay_date: e.target.value }))} />
-              <div className="md:col-span-3">
-                <Button className="w-full" onClick={() => createRun.mutate(runForm)}>
-                  Generate Payroll
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+        <div className="space-y-6">
+          <div className="pt-2 flex flex-col md:flex-row gap-3">
+            <Input placeholder="Search runs..." value={runFilters.search} onChange={(e) => setRunFilters((p) => ({ ...p, search: e.target.value }))} />
+            <Select value={runFilters.frequency} onValueChange={(v) => setRunFilters((p) => ({ ...p, frequency: v }))}>
+              <SelectTrigger className="md:w-[180px]"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Frequency</SelectItem>
+                <SelectItem value="weekly">Weekly</SelectItem>
+                <SelectItem value="biweekly">Biweekly</SelectItem>
+                <SelectItem value="monthly">Monthly</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="flex-1" />
+            <Button className="gradient-primary text-primary-foreground shadow-glow" onClick={() => setAddRunOpen(true)}>
+              <Plus className="w-4 h-4 mr-1" /> Add Payroll Run
+            </Button>
+          </div>
 
-          <Card>
-            <CardHeader><CardTitle>Payroll Runs</CardTitle></CardHeader>
-            <CardContent className="space-y-2">
-              {runs.map((r) => (
-                <div key={r.id} className="flex items-center justify-between border rounded-md p-3">
+          <Dialog open={addRunOpen} onOpenChange={setAddRunOpen}>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Add New Payroll Run</DialogTitle>
+                <DialogDescription>
+                  Set the period and pay date. The system will pull active employee salaries and generate run items and payslips.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid grid-cols-1 gap-4">
+                <div>
+                  <Label>Title <span className="text-destructive">*</span></Label>
+                  <Input placeholder="Title" value={runForm.title} onChange={(e) => setRunForm((p) => ({ ...p, title: e.target.value }))} />
+                </div>
+                <div>
+                  <Label>Payroll Frequency <span className="text-destructive">*</span></Label>
+                  <Select value={runForm.frequency} onValueChange={(v) => setRunForm((p) => ({ ...p, frequency: v }))}>
+                    <SelectTrigger><SelectValue placeholder="Select Payroll Frequency" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="weekly">Weekly</SelectItem>
+                      <SelectItem value="biweekly">Biweekly</SelectItem>
+                      <SelectItem value="monthly">Monthly</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <p className="font-medium">{r.title}</p>
-                    <p className="text-sm text-muted-foreground">{r.pay_period_start} to {r.pay_period_end}</p>
+                    <Label>Pay Period Start <span className="text-destructive">*</span></Label>
+                    <Input type="date" value={runForm.pay_period_start} onChange={(e) => setRunForm((p) => ({ ...p, pay_period_start: e.target.value }))} />
                   </div>
-                  <div className="flex items-center gap-3">
-                    <Badge>{r.status}</Badge>
-                    <span>Employees: {r.total_employees}</span>
-                    <span>Gross: {Number(r.gross_pay).toFixed(2)}</span>
-                    <span>Net: {Number(r.net_pay).toFixed(2)}</span>
+                  <div>
+                    <Label>Pay Period End <span className="text-destructive">*</span></Label>
+                    <Input type="date" value={runForm.pay_period_end} onChange={(e) => setRunForm((p) => ({ ...p, pay_period_end: e.target.value }))} />
                   </div>
                 </div>
-              ))}
-            </CardContent>
-          </Card>
+                <div>
+                  <Label>Pay Date <span className="text-destructive">*</span></Label>
+                  <Input type="date" value={runForm.pay_date} onChange={(e) => setRunForm((p) => ({ ...p, pay_date: e.target.value }))} />
+                </div>
+                <div>
+                  <Label>Notes</Label>
+                  <Textarea placeholder="Notes" value={runForm.notes} onChange={(e) => setRunForm((p) => ({ ...p, notes: e.target.value }))} />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setAddRunOpen(false)}>Cancel</Button>
+                <Button
+                  className="gradient-primary text-primary-foreground shadow-glow"
+                  onClick={async () => {
+                    if (!runForm.title || !runForm.pay_period_start || !runForm.pay_period_end || !runForm.pay_date) return;
+                    try {
+                      await createRun.mutateAsync(runForm);
+                      setRunForm({
+                        title: "",
+                        frequency: "monthly",
+                        pay_period_start: "",
+                        pay_period_end: "",
+                        pay_date: "",
+                        notes: "",
+                      });
+                      setAddRunOpen(false);
+                    } catch {
+                      // error toast handled in hook
+                    }
+                  }}
+                >
+                  Save
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          <div className="space-y-3">
+            <h2 className="text-lg font-semibold">Payroll Runs</h2>
+            <div className="overflow-auto border rounded-md">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/40">
+                  <tr>
+                    <th className="text-left p-3">#</th>
+                    <th className="text-left p-3">Title</th>
+                    <th className="text-left p-3">Frequency</th>
+                    <th className="text-left p-3">Pay Period</th>
+                    <th className="text-left p-3">Pay Date</th>
+                    <th className="text-left p-3">Employees</th>
+                    <th className="text-left p-3">Gross Pay</th>
+                    <th className="text-left p-3">Net Pay</th>
+                    <th className="text-left p-3">Status</th>
+                    <th className="text-right p-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {runs.map((r, idx) => (
+                    <tr key={r.id} className="border-t">
+                      <td className="p-3">{idx + 1}</td>
+                      <td className="p-3">{r.title}</td>
+                      <td className="p-3">
+                        <Badge className="bg-info/10 text-info">{
+                          r.frequency?.charAt(0).toUpperCase() + r.frequency?.slice(1)
+                        }</Badge>
+                      </td>
+                      <td className="p-3 text-muted-foreground">
+                        <div>{String(r.pay_period_start).slice(0, 10)}</div>
+                        <div>to {String(r.pay_period_end).slice(0, 10)}</div>
+                      </td>
+                      <td className="p-3 font-semibold">{String(r.pay_date).slice(0, 10)}</td>
+                      <td className="p-3">{r.total_employees}</td>
+                      <td className="p-3 text-success font-semibold">{Number(r.gross_pay).toFixed(2)}</td>
+                      <td className="p-3 text-primary font-semibold">{Number(r.net_pay).toFixed(2)}</td>
+                      <td className="p-3">
+                        <Badge className={r.status === "completed" ? "bg-success/10 text-success" : "bg-info/10 text-info"}>
+                          {r.status === "completed" ? "Completed" : r.status}
+                        </Badge>
+                      </td>
+                      <td className="p-3">
+                        <div className="flex justify-end gap-2">
+                          <Button size="icon" variant="ghost" onClick={() => navigate(`/payroll/run/${r.id}`)}>
+                            <Eye className="w-4 h-4" />
+                          </Button>
+                          <Button size="icon" variant="ghost" onClick={() => navigate(`/payroll/payslips?runId=${r.id}`)} title="View & Generate Payslips">
+                            <FileText className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {runs.length === 0 && (
+                <div className="p-6 text-center text-muted-foreground">No payroll runs yet. Click “Add Payroll Run” to create one.</div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -788,46 +1101,133 @@ const Payroll = () => {
               <Input type="date" value={payslipFilters.to} onChange={(e) => setPayslipFilters((p) => ({ ...p, to: e.target.value }))} />
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader><CardTitle>Payslips</CardTitle></CardHeader>
-            <CardContent className="space-y-2">
-              {payslips.map((p) => (
-                <div key={p.id} className="flex items-center justify-between border rounded-md p-3">
-                  <div>
-                    <p className="font-medium">{p.payslip_number}</p>
-                    <p className="text-sm text-muted-foreground">{p.full_name || p.employee_id}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Badge variant={p.status === "downloaded" ? "default" : "outline"}>{p.status}</Badge>
-                    <span>Net: {Number(p.net_pay).toFixed(2)}</span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={async () => {
-                        const pdfUrl = payrollService.payslipPdfUrl(p.id);
-                        const resp = await fetch(pdfUrl, { credentials: "include" });
-                        if (!resp.ok) return;
-                        const blob = await resp.blob();
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = `${p.payslip_number}.pdf`;
-                        document.body.appendChild(a);
-                        a.click();
-                        a.remove();
-                        URL.revokeObjectURL(url);
-                        markDownloaded.mutate(p.id);
-                      }}
-                    >
-                      Download PDF
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+
+          {(() => {
+            // Group payslips by payroll_run_id
+            const runIdToGroup = new Map<string, { runId: string; title: string; payPeriod: string; payDate: string; items: any[]; totals: { net: number } }>();
+            const runTitleMap = new Map((runs as any[]).map((r: any) => [String(r.id), String(r.title || "")]));
+            for (const p of payslips as any[]) {
+              const runId = String(p.payroll_run_id || "");
+              if (!runIdToGroup.has(runId)) {
+                const rawTitle = runTitleMap.get(runId) || String(p.payroll_title || "");
+                const derivedTitle = rawTitle ? rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1) : "";
+                runIdToGroup.set(runId, {
+                  runId,
+                  title: derivedTitle || "Untitled",
+                  payPeriod: `${String(p.pay_period_start).slice(0, 10)} - ${String(p.pay_period_end).slice(0, 10)}`,
+                  payDate: String(p.pay_date).slice(0, 10),
+                  items: [],
+                  totals: { net: 0 },
+                });
+              }
+              const g = runIdToGroup.get(runId)!;
+              g.items.push(p);
+              g.totals.net += Number(p.net_pay || 0);
+            }
+            const groups = Array.from(runIdToGroup.values());
+
+            // Determine which group should be initially open from ?runId=
+            const qs = new URLSearchParams(location.search);
+            const openFromQuery = qs.get("runId") || "";
+
+            const currency = (n: any) => Number(n || 0).toFixed(2);
+
+            return (
+              <div className="space-y-4">
+                {groups.map((g) => (
+                  <details key={g.runId} open={openFromQuery && g.runId === openFromQuery} className="group rounded-md border bg-card">
+                    <summary className="cursor-pointer select-none list-none">
+                      <div className="flex items-center justify-between p-4">
+                        <div className="flex items-center gap-3">
+                          <ChevronRight className="w-4 h-4 transition-transform group-open:rotate-90 text-foreground/70" />
+                          <div>
+                            <div className="font-semibold text-lg text-primary">{g.title}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {g.payPeriod} · Pay Date: {g.payDate}
+                            </div>
+                          </div>
+                          <Badge className="bg-accent text-accent-foreground">{g.items.length} payslip(s)</Badge>
+                        </div>
+                        <div className="text-sm">
+                          <span className="text-muted-foreground mr-2">Total Net</span>
+                          <span className="font-semibold text-primary">{currency(g.totals.net)}</span>
+                        </div>
+                      </div>
+                    </summary>
+                    <div className="mt-0 border-t p-0">
+                      <div className="overflow-auto">
+                        <table className="w-full text-sm">
+                          <thead className="bg-accent/20">
+                            <tr>
+                              <th className="text-left p-3">Payslip No</th>
+                              <th className="text-left p-3">Employee</th>
+                              <th className="text-left p-3">Pay Period</th>
+                              <th className="text-left p-3">Pay Date</th>
+                              <th className="text-right p-3">Gross</th>
+                              <th className="text-right p-3">Deductions</th>
+                              <th className="text-right p-3">Net</th>
+                              <th className="text-right p-3">Status</th>
+                              <th className="text-right p-3">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {g.items.map((p: any) => (
+                              <tr key={p.id} className="border-t hover:bg-accent/10">
+                                <td className="p-3 font-medium">{p.payslip_number}</td>
+                                <td className="p-3">{p.full_name || p.employee_id}</td>
+                                <td className="p-3 text-muted-foreground">{String(p.pay_period_start).slice(0,10)} - {String(p.pay_period_end).slice(0,10)}</td>
+                                <td className="p-3">{String(p.pay_date).slice(0,10)}</td>
+                                <td className="p-3 text-right">{currency(p.gross_pay)}</td>
+                                <td className="p-3 text-right text-destructive">{currency(p.deductions_total)}</td>
+                                <td className="p-3 text-right text-primary font-semibold">{currency(p.net_pay)}</td>
+                                <td className="p-3 text-right">
+                                  <Badge className={p.status === "downloaded" ? "bg-success/10 text-success" : "bg-primary/10 text-primary"}>
+                                    {p.status}
+                                  </Badge>
+                                </td>
+                                <td className="p-3 text-right">
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={async () => {
+                                      const pdfUrl = payrollService.payslipPdfUrl(p.id);
+                                      const resp = await fetch(pdfUrl, { credentials: "include" });
+                                      if (!resp.ok) return;
+                                      const blob = await resp.blob();
+                                      const url = URL.createObjectURL(blob);
+                                      const a = document.createElement("a");
+                                      a.href = url;
+                                      a.download = `${p.payslip_number}.pdf`;
+                                      document.body.appendChild(a);
+                                      a.click();
+                                      a.remove();
+                                      URL.revokeObjectURL(url);
+                                      markDownloaded.mutate(p.id);
+                                    }}
+                                  >
+                                    Download PDF
+                                  </Button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </details>
+                ))}
+                {groups.length === 0 && (
+                  <Card>
+                    <CardContent className="p-6 text-center text-muted-foreground">No payslips found.</CardContent>
+                  </Card>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
+      {/* Global confirm dialog for this page */}
+      <ConfirmDialog />
     </div>
     </div>
   );

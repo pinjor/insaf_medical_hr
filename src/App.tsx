@@ -1,6 +1,5 @@
 import React from "react";
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
+// Toasters hidden by request
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
@@ -20,6 +19,7 @@ import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import BiometricIntegration from "./pages/BiometricIntegration";
 import Payroll from "./pages/Payroll";
+import PayrollRunDetail from "./pages/PayrollRunDetail";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient({
@@ -35,8 +35,7 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
       <TooltipProvider>
-        <Toaster />
-        <Sonner />
+        {/* Toaster hidden */}
         <BrowserRouter>
           <Routes>
             {/* Public routes */}
@@ -45,12 +44,12 @@ const App = () => (
             
             {/* Protected routes - All users */}
             <Route path="/" element={<ProtectedRoute><Index /></ProtectedRoute>} />
-            <Route path="/shifts" element={<ProtectedRoute><Shifts /></ProtectedRoute>} />
+            {/* Shifts hidden */}
             <Route path="/attendance" element={<Navigate to="/attendance/my-attendance" replace />} />
             <Route path="/attendance/:section" element={<ProtectedRoute><Attendance /></ProtectedRoute>} />
             <Route path="/leave" element={<Navigate to="/leave/overview" replace />} />
             <Route path="/leave/:section" element={<ProtectedRoute><Leave /></ProtectedRoute>} />
-            <Route path="/expenses" element={<ProtectedRoute><Expenses /></ProtectedRoute>} />
+            {/* Expenses hidden */}
             <Route path="/employees/:id" element={<ProtectedRoute><EmployeeProfile /></ProtectedRoute>} />
             
             {/* Role-protected routes - Admin and Manager only */}
@@ -89,6 +88,14 @@ const App = () => (
               }
             />
             <Route 
+              path="/payroll/run/:id"
+              element={
+                <RoleProtectedRoute requiredRole={["admin", "manager"]}>
+                  <PayrollRunDetail />
+                </RoleProtectedRoute>
+              }
+            />
+            <Route 
               path="/machine-integration"
               element={
                 <RoleProtectedRoute requiredRole={["admin"]}>
@@ -96,7 +103,7 @@ const App = () => (
                 </RoleProtectedRoute>
               }
             />
-            <Route path="/settings" element={<Navigate to="/settings/security" replace />} />
+            <Route path="/settings" element={<Navigate to="/settings/organization" replace />} />
             <Route path="/settings/:section" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
             
             {/* 404 */}

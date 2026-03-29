@@ -11,6 +11,21 @@ const toNum = (value: any) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+const looksLikeUuid = (v: string) =>
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/.test(
+    String(v || "")
+  );
+
+async function resolveEmployeeUuid(client: any, identifier: string): Promise<string> {
+  const idStr = String(identifier || "");
+  if (looksLikeUuid(idStr)) return idStr;
+  const emp = await client.query("SELECT id FROM employees WHERE employee_id = $1 LIMIT 1", [idStr]);
+  if (emp.rows.length === 0) {
+    throw new Error(`Employee not found for identifier: ${idStr}`);
+  }
+  return String(emp.rows[0].id);
+}
+
 // Salary Components
 router.get("/components", authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
@@ -35,7 +50,8 @@ router.get("/components", authenticate, requireManagerOrAdmin, async (req, res) 
       query += ` AND is_active = $${params.length}`;
     }
 
-    query += " ORDER BY created_at DESC";
+    // Show newest/most recently edited at the top
+    query += " ORDER BY updated_at DESC NULLS LAST, created_at DESC";
     const result = await pool.query(query, params);
     res.json(result.rows);
   } catch (error: any) {
@@ -71,7 +87,8 @@ router.put("/components/:id", authenticate, requireManagerOrAdmin, async (req, r
            calculation_type = COALESCE($4, calculation_type),
            value = COALESCE($5, value),
            is_active = COALESCE($6, is_active),
-           is_statutory = COALESCE($7, is_statutory)
+           is_statutory = COALESCE($7, is_statutory),
+           updated_at = NOW()
        WHERE id = $8
        RETURNING *`,
       [name || null, description || null, type || null, calculation_type || null, value ?? null, is_active ?? null, is_statutory ?? null, req.params.id]
@@ -100,7 +117,7 @@ router.delete("/components/:id", authenticate, requireManagerOrAdmin, async (req
 router.get("/employee-salaries", authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
     const query = `
-      SELECT es.*, e.full_name, e.employee_id, e.department, e.designation,
+      SELECT es.*, e.full_name, e.employee_id AS employee_id_code, e.department, e.designation,
         COALESCE(
           json_agg(
             json_build_object(
@@ -137,10 +154,13 @@ router.post("/employee-salaries", authenticate, requireManagerOrAdmin, async (re
       return res.status(400).json({ error: "employee_id is required" });
     }
 
-    const employeeCheck = await client.query("SELECT id FROM employees WHERE id = $1", [employee_id]);
-    if (employeeCheck.rows.length === 0) {
+    // Accept either employees.id (UUID) or employees.employee_id (code like EMP-123456)
+    let resolvedEmployeeId: string;
+    try {
+      resolvedEmployeeId = await resolveEmployeeUuid(client, String(employee_id));
+    } catch (e: any) {
       await client.query("ROLLBACK");
-      return res.status(404).json({ error: "Employee not found" });
+      return res.status(404).json({ error: e?.message || "Employee not found" });
     }
 
     const salaryResult = await client.query(
@@ -152,7 +172,7 @@ router.post("/employee-salaries", authenticate, requireManagerOrAdmin, async (re
              effective_from = EXCLUDED.effective_from,
              notes = EXCLUDED.notes
        RETURNING *`,
-      [employee_id, toNum(basic_salary), status || "active", effective_from || new Date().toISOString().slice(0, 10), notes || null]
+      [resolvedEmployeeId, toNum(basic_salary), status || "active", effective_from || new Date().toISOString().slice(0, 10), notes || null]
     );
     const salary = salaryResult.rows[0];
 
@@ -172,7 +192,10 @@ router.post("/employee-salaries", authenticate, requireManagerOrAdmin, async (re
     res.status(201).json(salary);
   } catch (error: any) {
     await client.query("ROLLBACK");
-    res.status(500).json({ error: error.message });
+    // Surface more context during development
+    // eslint-disable-next-line no-console
+    console.error("Error creating payroll run:", error);
+    res.status(500).json({ error: error.message, code: error.code, detail: error.detail });
   } finally {
     client.release();
   }
@@ -382,7 +405,19 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
   try {
     await client.query("BEGIN");
     const { title, frequency, pay_period_start, pay_period_end, pay_date, notes } = req.body;
-    if (!title || !frequency || !pay_period_start || !pay_period_end || !pay_date) {
+
+    const normalizeDate = (v: any) => {
+      if (!v) return v;
+      // Accept "YYYY-MM-DD", "MM/DD/YYYY", Date, etc.
+      const d = new Date(v);
+      if (Number.isNaN(d.getTime())) return v; // fallback, let PG handle/report
+      return d.toISOString().slice(0, 10);
+    };
+
+    const periodStart = normalizeDate(pay_period_start);
+    const periodEnd = normalizeDate(pay_period_end);
+    const payDate = normalizeDate(pay_date);
+    if (!title || !frequency || !periodStart || !periodEnd || !payDate) {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "title, frequency, pay_period_start, pay_period_end and pay_date are required" });
     }
@@ -390,27 +425,51 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
     const runInsert = await client.query(
       `INSERT INTO payroll_runs (title, frequency, pay_period_start, pay_period_end, pay_date, notes, status, created_by)
        VALUES ($1,$2,$3,$4,$5,$6,'processing',$7) RETURNING *`,
-      [title, frequency, pay_period_start, pay_period_end, pay_date, notes || null, req.userId || null]
+      [title, frequency, periodStart, periodEnd, payDate, notes || null, req.userId || null]
     );
     const payrollRun = runInsert.rows[0];
 
+    // Fetch salaries only; resolve employee linkage per-row to avoid UUID cast issues when employee_id stores codes
     const salariesResult = await client.query(
-      `SELECT es.*, e.full_name, e.employee_id
+      `SELECT 
+         es.id         AS employee_salary_id,
+         es.employee_id AS employee_identifier,
+         es.basic_salary AS basic_salary,
+         es.status       AS salary_status
        FROM employee_salaries es
-       JOIN employees e ON e.id = es.employee_id
-       WHERE es.status = 'active' AND e.status = 'active'`
+       WHERE es.status = 'active'`
     );
 
     let totalGross = 0;
     let totalNet = 0;
+    const itemErrors: Array<{ employee_id: string; message: string; code?: any; detail?: any }> = [];
 
-    for (const salary of salariesResult.rows) {
+    for (let i = 0; i < salariesResult.rows.length; i++) {
+      const salary = salariesResult.rows[i];
+      try {
+      // Resolve employee UUID robustly from either UUID or employee code
+      // Resolve employee either from UUID or from human-readable employee code
+      let employeeUuid: string = "";
+      const identifier = String(salary.employee_identifier || "");
+      const looksLikeUuid = /^[0-9a-fA-F-]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/.test(identifier);
+      if (looksLikeUuid) {
+        employeeUuid = identifier;
+      } else {
+        const empIdLookup = await client.query(
+          "SELECT id FROM employees WHERE employee_id = $1 LIMIT 1",
+          [identifier]
+        );
+        if (empIdLookup.rows.length === 0) {
+          throw new Error(`Employee not found (code: ${identifier || "-"})`);
+        }
+        employeeUuid = String(empIdLookup.rows[0].id);
+      }
       const compResult = await client.query(
         `SELECT esc.value as assigned_value, pc.*
          FROM employee_salary_components esc
          JOIN payroll_components pc ON pc.id = esc.component_id
          WHERE esc.employee_salary_id = $1 AND pc.is_active = true`,
-        [salary.id]
+        [salary.employee_salary_id]
       );
 
       let earnings = 0;
@@ -444,24 +503,18 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
          (payroll_run_id, employee_id, employee_salary_id, basic_salary, earnings_total, deductions_total, gross_pay, net_pay, components)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
          RETURNING *`,
-        [payrollRun.id, salary.employee_id, salary.id, salary.basic_salary, earnings, deductions, gross, net, JSON.stringify(detail)]
+        [payrollRun.id, employeeUuid, salary.employee_salary_id, salary.basic_salary, earnings, deductions, gross, net, JSON.stringify(detail)]
       );
       const runItem = runItemInsert.rows[0];
 
-      const ym = String(pay_date).slice(0, 7).replace("-", "");
-      const countRes = await client.query(
-        "SELECT COUNT(*)::int AS n FROM payslips WHERE to_char(created_at, 'YYYYMM') = $1",
-        [ym]
-      );
-      const nextNo = Number(countRes.rows[0]?.n || 0) + 1;
-      const payslipNumber = `PS-${ym}-${String(nextNo).padStart(4, "0")}`;
-
-      await client.query(
-        `INSERT INTO payslips
-         (payslip_number, payroll_run_id, payroll_run_item_id, employee_id, pay_period_start, pay_period_end, pay_date, gross_pay, deductions_total, net_pay)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [payslipNumber, payrollRun.id, runItem.id, salary.employee_id, pay_period_start, pay_period_end, pay_date, gross, deductions, net]
-      );
+      // Note: Payslips are now generated explicitly on user action (POST /payroll/run-items/:id/payslip)
+      } catch (err: any) {
+        // Log and continue with other employees
+        // eslint-disable-next-line no-console
+        console.error("Error creating payroll run item/payslip for employee:", salary?.employee_id, err);
+        itemErrors.push({ employee_id: String(salary?.employee_id || ""), message: err?.message, code: err?.code, detail: err?.detail });
+        continue;
+      }
     }
 
     const finalRunResult = await client.query(
@@ -471,14 +524,15 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
            gross_pay = $2,
            net_pay = $3
        WHERE id = $4 RETURNING *`,
-      [salariesResult.rows.length, totalGross, totalNet, payrollRun.id]
+      [Array.isArray(salariesResult.rows) ? salariesResult.rows.length : 0, totalGross, totalNet, payrollRun.id]
     );
 
     await client.query("COMMIT");
-    res.status(201).json(finalRunResult.rows[0]);
+    res.status(201).json({ ...finalRunResult.rows[0], item_errors: itemErrors });
   } catch (error: any) {
-    await client.query("ROLLBACK");
-    res.status(500).json({ error: error.message });
+    try { await client.query("ROLLBACK"); } catch {}
+    console.error("[POST /payroll/runs] Error:", error?.message, error?.code, error?.detail);
+    res.status(500).json({ error: error?.message || "Failed to create payroll run", code: error?.code, detail: error?.detail });
   } finally {
     client.release();
   }
@@ -488,14 +542,22 @@ router.get("/payslips", authenticate, requireManagerOrAdmin, async (req, res) =>
   try {
     const { employee_id, status, search, from, to } = req.query;
     let query = `
-      SELECT p.*, e.full_name, e.employee_id as employee_code
+      SELECT p.*, e.full_name, e.employee_id as employee_code, pr.title as payroll_title
       FROM payslips p
       JOIN employees e ON e.id = p.employee_id
+      JOIN payroll_runs pr ON pr.id = p.payroll_run_id
       WHERE 1=1`;
     const params: any[] = [];
     if (employee_id) {
-      params.push(employee_id);
-      query += ` AND p.employee_id = $${params.length}`;
+      // Resolve identifier first to avoid uuid cast errors
+      const client = await pool.connect();
+      try {
+        const resolved = await resolveEmployeeUuid(client, String(employee_id));
+        params.push(resolved);
+        query += ` AND p.employee_id = $${params.length}`;
+      } finally {
+        client.release();
+      }
     }
     if (status && status !== "all") {
       params.push(status);
@@ -503,7 +565,7 @@ router.get("/payslips", authenticate, requireManagerOrAdmin, async (req, res) =>
     }
     if (search) {
       params.push(`%${String(search)}%`);
-      query += ` AND (p.payslip_number ILIKE $${params.length} OR e.full_name ILIKE $${params.length})`;
+      query += ` AND (p.payslip_number ILIKE $${params.length} OR e.full_name ILIKE $${params.length} OR pr.title ILIKE $${params.length})`;
     }
     if (from) {
       params.push(from);
@@ -540,35 +602,175 @@ router.get("/payslips/:id/pdf", authenticate, requireManagerOrAdmin, async (req,
     const doc = new PDFDocument({ margin: 40 });
     doc.pipe(res);
 
-    doc.fontSize(18).text("Innovasi Hrm - Payslip", { align: "center" });
-    doc.moveDown();
-    doc.fontSize(12).text(`Payslip No: ${p.payslip_number}`);
-    doc.text(`Employee: ${p.full_name} (${p.employee_code})`);
-    doc.text(`Pay Period: ${p.pay_period_start} to ${p.pay_period_end}`);
-    doc.text(`Pay Date: ${p.pay_date}`);
-    doc.moveDown();
+    // Helpers
+    const startX = doc.page.margins.left;
+    const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+    const fmtDate = (v: any) => (v ? String(v).slice(0, 10) : "");
+    const money = (n: any) =>
+      new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n || 0));
 
-    doc.fontSize(13).text("Salary Summary");
-    doc.moveDown(0.5);
-    doc.fontSize(11).text(`Gross Pay: ${Number(p.gross_pay).toFixed(2)}`);
-    doc.text(`Deductions: ${Number(p.deductions_total).toFixed(2)}`);
-    doc.text(`Net Pay: ${Number(p.net_pay).toFixed(2)}`);
-    doc.moveDown();
+    // Header (Brand + Title)
+    doc.fontSize(18).text("HRM", { align: "center" });
+    doc.moveDown(0.2);
+    doc.fontSize(11).fillColor("#555").text("Salary Slip", { align: "center" });
+    doc.moveDown(0.3);
+    doc.fillColor("#000");
+
+    // Section: Employee Information (table-like)
+    let y = doc.y + 6;
+    const sectionTitle = (t: string) => {
+      doc.fontSize(10).fillColor("#000").text(t, startX, y);
+      y = doc.y + 4;
+      doc.strokeColor("#bbb").moveTo(startX, y).lineTo(startX + pageWidth, y).stroke();
+      y += 8;
+    };
+    const row = (leftLabel: string, leftVal: string, rightLabel: string, rightVal: string) => {
+      const col = pageWidth / 2;
+      const lh = 16;
+      doc.fontSize(9).fillColor("#666").text(leftLabel, startX, y);
+      doc.fontSize(10).fillColor("#000").text(leftVal || "-", startX, y + 10);
+      doc.fontSize(9).fillColor("#666").text(rightLabel, startX + col, y);
+      doc.fontSize(10).fillColor("#000").text(rightVal || "-", startX + col, y + 10);
+      y += lh + 12;
+      doc.strokeColor("#eee").moveTo(startX, y).lineTo(startX + pageWidth, y).stroke();
+      y += 6;
+    };
+
+    sectionTitle("Employee Information");
+    row("Employee Name", String(p.full_name || "-"), "Employee ID", String(p.employee_code || "-"));
+    row("Pay Period", `${fmtDate(p.pay_period_start)} - ${fmtDate(p.pay_period_end)}`, "Pay Date", fmtDate(p.pay_date));
+
+    // Section: Salary Details (two-column grid with totals)
+    y += 6;
+    doc.fontSize(10).fillColor("#000").text("Salary Details", startX, y);
+    y = doc.y + 8;
 
     const items = Array.isArray(p.components) ? p.components : [];
-    if (items.length > 0) {
-      doc.fontSize(13).text("Components");
-      doc.moveDown(0.5);
-      items.forEach((it: any) => {
-        doc.fontSize(10).text(`${it.component_name || "Component"} (${it.type || "-"}) : ${Number(it.amount || 0).toFixed(2)}`);
-      });
+    const earnings = items.filter((it: any) => it?.type === "earning");
+    const deductions = items.filter((it: any) => it?.type === "deduction");
+
+    const half = pageWidth / 2;
+    const nameW = half * 0.6;
+    const amtW = half * 0.4;
+
+    // Table headers
+    doc.fontSize(10).fillColor("#000").text("Earnings", startX, y);
+    doc.text("Deductions", startX + half, y);
+    y += 16;
+    doc.strokeColor("#ddd").moveTo(startX, y).lineTo(startX + pageWidth, y).stroke();
+    y += 6;
+
+    const rows = Math.max(earnings.length, deductions.length, 1);
+    let totalE = 0;
+    let totalD = 0;
+    for (let i = 0; i < rows; i++) {
+      const e = earnings[i];
+      const d = deductions[i];
+      if (e) {
+        const v = Number(e.amount || 0);
+        totalE += v;
+        doc.fontSize(10).fillColor("#222").text(String(e.component_name || "—"), startX, y, { width: nameW });
+        doc.text(money(v), startX + nameW, y, { width: amtW, align: "right" });
+      }
+      if (d) {
+        const v = Number(d.amount || 0);
+        totalD += v;
+        doc.fontSize(10).fillColor("#222").text(String(d.component_name || "—"), startX + half, y, { width: nameW });
+        doc.text(money(v), startX + half + nameW, y, { width: amtW, align: "right" });
+      }
+      y += 16;
+      doc.strokeColor("#f0f0f0").moveTo(startX, y).lineTo(startX + pageWidth, y).stroke();
+      y += 4;
     }
+
+    // Totals row
+    y += 2;
+    doc.fontSize(10).fillColor("#000").text("Total Earnings", startX, y, { width: nameW });
+    doc.text(money(totalE), startX + nameW, y, { width: amtW, align: "right" });
+    doc.text("Total Deductions", startX + half, y, { width: nameW });
+    doc.text(money(totalD), startX + half + nameW, y, { width: amtW, align: "right" });
+
+    // Net Salary bar
+    y += 26;
+    const net = Number(p.net_pay != null ? p.net_pay : (totalE - totalD));
+    doc.strokeColor("#ddd").moveTo(startX, y).lineTo(startX + pageWidth, y).stroke();
+    y += 10;
+    doc.fontSize(11).fillColor("#000").text("Net Salary (Take Home)", startX, y, { width: pageWidth * 0.6 });
+    doc.fontSize(13).fillColor("#111").text(money(net), startX + pageWidth * 0.6, y - 2, { width: pageWidth * 0.4, align: "right" });
+    y += 24;
+
+    // Footer note
+    doc.fontSize(8).fillColor("#666").text(
+      "This is a computer-generated payslip and does not require a signature.",
+      startX,
+      y,
+      { width: pageWidth, align: "center" }
+    );
+
     doc.end();
   } catch (error: any) {
     if (!res.headersSent) res.status(500).json({ error: error.message });
   }
 });
 
+// Generate payslip for a single payroll run item (idempotent)
+router.post("/run-items/:id/payslip", authenticate, requireManagerOrAdmin, async (req: AuthRequest, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const itemResult = await client.query(
+      `SELECT pri.*, pr.pay_period_start, pr.pay_period_end, pr.pay_date
+       FROM payroll_run_items pri
+       JOIN payroll_runs pr ON pr.id = pri.payroll_run_id
+       WHERE pri.id = $1`,
+      [req.params.id]
+    );
+    if (itemResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Payroll run item not found" });
+    }
+    const it = itemResult.rows[0];
+
+    // If payslip already exists for this run item, return it
+    const existing = await client.query(
+      "SELECT * FROM payslips WHERE payroll_run_item_id = $1 LIMIT 1",
+      [it.id]
+    );
+    if (existing.rows.length > 0) {
+      await client.query("COMMIT");
+      return res.json(existing.rows[0]);
+    }
+
+    const ym = String(it.pay_date).slice(0, 7).replace("-", "");
+    const payslipNumber = `PS-${ym}-${String(it.payroll_run_id).slice(0, 8)}-${String(it.id).slice(-4).padStart(4, "0")}`;
+
+    const insert = await client.query(
+      `INSERT INTO payslips
+       (payslip_number, payroll_run_id, payroll_run_item_id, employee_id, pay_period_start, pay_period_end, pay_date, gross_pay, deductions_total, net_pay)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       RETURNING *`,
+      [
+        payslipNumber,
+        it.payroll_run_id,
+        it.id,
+        it.employee_id,
+        it.pay_period_start,
+        it.pay_period_end,
+        it.pay_date,
+        it.gross_pay,
+        it.deductions_total,
+        it.net_pay,
+      ]
+    );
+    await client.query("COMMIT");
+    res.status(201).json(insert.rows[0]);
+  } catch (error: any) {
+    try { await client.query("ROLLBACK"); } catch {}
+    res.status(500).json({ error: error.message });
+  } finally {
+    client.release();
+  }
+});
 router.put("/payslips/:id/download", authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
     const result = await pool.query(
@@ -584,12 +786,21 @@ router.put("/payslips/:id/download", authenticate, requireManagerOrAdmin, async 
 
 router.get("/salary-process/employee/:employeeId", authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
+    // Support either UUID or EMP code in :employeeId
+    const client = await pool.connect();
+    let resolvedId: string;
+    try {
+      resolvedId = await resolveEmployeeUuid(client, String(req.params.employeeId));
+    } finally {
+      client.release();
+    }
+
     const salaryResult = await pool.query(
       `SELECT es.*, e.full_name, e.department, e.designation
        FROM employee_salaries es
        JOIN employees e ON e.id = es.employee_id
        WHERE es.employee_id = $1`,
-      [req.params.employeeId]
+      [resolvedId]
     );
     if (salaryResult.rows.length === 0) return res.status(404).json({ error: "Salary profile not found" });
     const salary = salaryResult.rows[0];
@@ -641,11 +852,19 @@ router.get("/salary-process", authenticate, requireManagerOrAdmin, async (req, r
     if (!employee_id || !month || !year) {
       return res.status(400).json({ error: "employee_id, month and year are required" });
     }
+    // Resolve identifier to UUID
+    const client = await pool.connect();
+    let resolvedEmployeeId: string;
+    try {
+      resolvedEmployeeId = await resolveEmployeeUuid(client, String(employee_id));
+    } finally {
+      client.release();
+    }
     const result = await pool.query(
       `SELECT * FROM payroll_salary_processes
        WHERE employee_id = $1 AND month = $2 AND year = $3 AND payroll_type = $4
        LIMIT 1`,
-      [employee_id, Number(month), Number(year), String(payroll_type || "provisional")]
+      [resolvedEmployeeId, Number(month), Number(year), String(payroll_type || "provisional")]
     );
     if (result.rows.length === 0) return res.json(null);
     res.json(result.rows[0]);
@@ -673,6 +892,15 @@ router.post("/salary-process", authenticate, requireManagerOrAdmin, async (req: 
     } = req.body;
     if (!employee_id || !month || !year) {
       return res.status(400).json({ error: "employee_id, month and year are required" });
+    }
+
+    // Resolve identifier to UUID
+    const client = await pool.connect();
+    let resolvedEmployeeId: string;
+    try {
+      resolvedEmployeeId = await resolveEmployeeUuid(client, String(employee_id));
+    } finally {
+      client.release();
     }
 
     const b = toNum(basic);
@@ -706,7 +934,7 @@ router.post("/salary-process", authenticate, requireManagerOrAdmin, async (req: 
          status = 'saved'
        RETURNING *`,
       [
-        employee_id,
+        resolvedEmployeeId,
         Number(month),
         Number(year),
         String(payroll_type || "provisional"),

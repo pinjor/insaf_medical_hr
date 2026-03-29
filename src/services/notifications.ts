@@ -15,10 +15,11 @@ export interface Notification {
 
 export const notificationService = {
   // Get user's notifications
-  async getAll(read?: boolean, limit?: number): Promise<Notification[]> {
+  async getAll(read?: boolean, limit?: number, types?: string[]): Promise<Notification[]> {
     const params = new URLSearchParams();
     if (read !== undefined) params.append("read", String(read));
     if (limit) params.append("limit", String(limit));
+    if (types && types.length > 0) params.append("types", types.join(","));
     const query = params.toString();
     return apiClient.get<Notification[]>(`/notifications${query ? `?${query}` : ""}`);
   },
@@ -42,5 +43,12 @@ export const notificationService = {
   // Delete notification
   async delete(id: string): Promise<void> {
     await apiClient.delete(`/notifications/${id}`);
+  },
+
+  // Delete old notifications older than N days (default 30)
+  async deleteOld(days?: number): Promise<{ message: string; deleted: number }> {
+    const params = new URLSearchParams();
+    if (days) params.append("days", String(days));
+    return apiClient.delete(`/notifications/old${params.size ? `?${params.toString()}` : ""}`);
   },
 };

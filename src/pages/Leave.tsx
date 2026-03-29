@@ -1,10 +1,11 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Plus, Calendar, CheckCircle, XCircle, Clock, Filter, Loader2, TrendingUp, TrendingDown, CalendarDays, BarChart3, FileText } from "lucide-react";
+import { Plus, Calendar, CheckCircle, XCircle, Clock, Filter, Loader2, TrendingUp, TrendingDown, CalendarDays, BarChart3, FileText, Mic, MicOff, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Input } from "@/components/ui/input";
 // Removed Tabs UI, using div sections controlled by sidebar submenu
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -31,6 +32,10 @@ const statusConfig = {
 const Leave = () => {
   const [leaveRequestDialogOpen, setLeaveRequestDialogOpen] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [historyEmployeeId, setHistoryEmployeeId] = useState<string>("all");
+  const [historyEmployeeQuery, setHistoryEmployeeQuery] = useState<string>("");
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
   const [showCalendar, setShowCalendar] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
   const { pathname } = useLocation();
@@ -52,7 +57,10 @@ const Leave = () => {
     return leaveBalanceData;
   }, [leaveBalanceData]);
   
-  const { data: leaveRequests = [], isLoading } = useLeaveRequests(undefined, filterStatus === "all" ? undefined : filterStatus);
+  const { data: leaveRequests = [], isLoading } = useLeaveRequests(
+    (isAdmin || isManagerOrAdmin) && historyEmployeeId !== "all" ? historyEmployeeId : undefined,
+    filterStatus === "all" ? undefined : filterStatus
+  );
   const updateRequestStatus = useUpdateLeaveRequestStatus();
   const { confirm, Dialog } = useConfirmDialog();
 
@@ -90,6 +98,174 @@ const Leave = () => {
       approvedRequestsCount: approvedRequests.length,
     };
   }, [leaveBalance, leaveRequests]);
+
+  // Filtered approved history (includes admin/manager name/email query filter)
+  const filteredHistoryRequests = useMemo(() => {
+    let reqs = leaveRequests.filter((r: any) => r.status === "approved");
+    if ((isAdmin || isManagerOrAdmin) && historyEmployeeQuery.trim()) {
+      const q = historyEmployeeQuery.trim().toLowerCase();
+      reqs = reqs.filter((r: any) => {
+        const emp = employeeMap.get(r.employee_id);
+        const name = (emp?.full_name || "").toLowerCase();
+        const email = (emp?.email || "").toLowerCase();
+        return name.includes(q) || email.includes(q);
+      });
+    }
+    return reqs;
+  }, [leaveRequests, historyEmployeeQuery, isAdmin, isManagerOrAdmin, employeeMap]);
+
+  // Filter employees by query for the dropdown
+  const filteredEmployeesForHistory = useMemo(() => {
+    const q = historyEmployeeQuery.trim().toLowerCase();
+    if (!q) return employees;
+    return employees.filter((e: any) => {
+      const name = (e.full_name || "").toLowerCase();
+      const email = (e.email || "").toLowerCase();
+      return name.includes(q) || email.includes(q);
+    });
+  }, [employees, historyEmployeeQuery]);
+
+  // Voice search (Web Speech API) for employee filter
+  const ensureSpeechRecognition = () => {
+    const anyWin = window as any;
+    const SR = anyWin.SpeechRecognition || anyWin.webkitSpeechRecognition;
+    if (!SR) return null;
+    if (recognitionRef.current) return recognitionRef.current;
+    const rec = new SR();
+    rec.lang = "en-US";
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.onstart = () => {
+      setIsListening(true);
+    };
+    rec.onresult = (e: any) => {
+      try {
+        // Prefer the last result (final if available)
+        const lastIndex = e.results.length - 1;
+        const result = e.results[lastIndex];
+        const transcript = (result?.[0]?.transcript || "").trim();
+        if (transcript) setHistoryEmployeeQuery(transcript);
+      } finally {
+        setIsListening(false);
+      }
+    };
+    rec.onend = () => setIsListening(false);
+    rec.onerror = (err: any) => {
+      setIsListening(false);
+      // Show useful guidance on permission errors
+      const name = (err?.error || "").toString();
+      if (name === "not-allowed" || name === "permission-denied") {
+        toast.error("Microphone permission denied. Please allow mic access and try again.");
+      } else if (name === "no-speech") {
+        toast.error("No speech detected. Please try again.");
+      }
+    };
+    recognitionRef.current = rec;
+    return rec;
+  };
+  const toggleVoiceSearch = () => {
+    const rec = ensureSpeechRecognition();
+    if (!rec) {
+      toast.error("Voice search not supported in this browser.");
+      return;
+    }
+    if (isListening) {
+      try { rec.stop(); } catch {}
+      setIsListening(false);
+    } else {
+      try {
+        // If the recognizer is already in a bad state, reset before starting
+        try { rec.abort(); } catch {}
+        // Small delay to ensure abort completes
+        setTimeout(() => {
+          try {
+            rec.start();
+          } catch (e: any) {
+            setIsListening(false);
+            toast.error("Could not start voice search. Please try again.");
+          }
+        }, 150);
+      } catch (e: any) {
+        setIsListening(false);
+        toast.error("Could not start voice search. Please try again.");
+      }
+    }
+  };
+
+  // Stop recognition on unmount
+  useEffect(() => {
+    return () => {
+      try { recognitionRef.current?.abort?.(); } catch {}
+      try { recognitionRef.current?.stop?.(); } catch {}
+    };
+  }, []);
+
+  // PDF export helpers for History
+  const loadJsPDF = async () => {
+    const anyWin = window as any;
+    if (anyWin.jspdf?.jsPDF) return anyWin.jspdf.jsPDF;
+    await new Promise<void>((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js";
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error("Failed to load jsPDF"));
+      document.head.appendChild(s);
+    });
+    return (window as any).jspdf.jsPDF;
+  };
+  const loadAutoTable = async () => {
+    const anyWin = window as any;
+    if (anyWin.jspdf?.jsPDF?.API?.autoTable) return;
+    await new Promise<void>((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js";
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error("Failed to load jsPDF-AutoTable"));
+      document.head.appendChild(s);
+    });
+  };
+  const handleExportHistoryPdf = async () => {
+    try {
+      const jsPDF = await loadJsPDF();
+      await loadAutoTable();
+      const doc = new jsPDF({ unit: "pt", format: "a4" });
+      const title = "Leave History";
+      const subtitle = format(new Date(), "PPP");
+      const rows = filteredHistoryRequests
+        .map((r: any, i: number) => {
+          const empName = employeeMap.get(r.employee_id)?.full_name || (r as any).employee_name || "-";
+          const type = leaveTypes.find((lt: any) => lt.id === r.leave_type_id)?.name || (r as any).leave_type_name || "-";
+          const start = r.start_date ? format(new Date(r.start_date), "yyyy-MM-dd") : "-";
+          const end = r.end_date ? format(new Date(r.end_date), "yyyy-MM-dd") : "-";
+          const days = r.days || r.total_days || "-";
+          return [String(i + 1), empName, type, start, end, String(days)];
+        });
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(16);
+      doc.text(title, 300, 40, { align: "center" });
+      doc.setFontSize(11);
+      doc.setFont("helvetica", "normal");
+      doc.text(subtitle, 300, 58, { align: "center" });
+      const anyWin = window as any;
+      const runAuto = (docObj: any, opts: any) => {
+        if (typeof docObj.autoTable === "function") docObj.autoTable(opts);
+        else anyWin.jspdf.jsPDF.API.autoTable.call(docObj, opts);
+      };
+      runAuto(doc, {
+        head: [["Sl", "Employee", "Type", "Start", "End", "Days"]],
+        body: rows,
+        styles: { font: "helvetica", fontSize: 10, cellPadding: 6 },
+        headStyles: { fillColor: [241, 245, 249], textColor: [30, 41, 59] },
+        margin: { top: 90, right: 28, left: 28, bottom: 40 },
+      });
+      doc.save("leave-history.pdf");
+      toast.success("Leave history PDF downloaded");
+    } catch (e) {
+      console.error(e);
+      toast.error("Failed to export PDF");
+    }
+  };
 
   const handleApprove = async (requestId: string, approverId: string) => {
     console.log("[Leave] handleApprove called", { requestId, approverId });
@@ -512,7 +688,15 @@ const Leave = () => {
                   
                   // Use employee_name from request (from backend join) or fallback to employee map
                   const employeeName = request.employee_name || employee?.full_name || "Unknown";
-                  const avatar = employee?.avatar || employeeName.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) || "U";
+                  const avatarUrl = (employee?.avatar && typeof employee?.avatar === "string" && employee.avatar.trim())
+                    ? employee.avatar
+                    : null;
+                  const avatarInitials = employeeName
+                    .split(" ")
+                    .map(n => n[0])
+                    .join("")
+                    .toUpperCase()
+                    .slice(0, 2) || "U";
 
                   return (
                     <motion.div
@@ -524,9 +708,22 @@ const Leave = () => {
                     >
                       <div className="flex items-start justify-between gap-4 w-full">
                         <div className="flex items-start gap-3 flex-1 min-w-0">
-                          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-sm font-semibold text-primary flex-shrink-0" style={{ minWidth: '48px', minHeight: '48px' }}>
-                            {typeof avatar === 'string' && avatar.length <= 2 ? avatar : 'U'}
-                          </div>
+                          {avatarUrl ? (
+                            <img
+                              src={avatarUrl}
+                              alt={employeeName}
+                              className="w-12 h-12 rounded-full object-cover flex-shrink-0"
+                              style={{ minWidth: '48px', minHeight: '48px' }}
+                              onError={(e) => {
+                                const target = e.currentTarget as HTMLImageElement;
+                                target.style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-sm font-semibold text-primary flex-shrink-0" style={{ minWidth: '48px', minHeight: '48px' }}>
+                              {avatarInitials}
+                            </div>
+                          )}
                           <div className="flex-1 min-w-0" style={{ flex: '1 1 auto', overflow: 'visible' }}>
                             <div className="flex items-start gap-2 mb-2 flex-wrap">
                               <h4 className="font-semibold text-base" style={{ fontSize: '16px', fontWeight: '600', color: '#1a1a1a', lineHeight: '1.5', marginBottom: '4px' }}>
@@ -642,7 +839,45 @@ const Leave = () => {
 
         {/* History Tab */}
         {activeTab === "history" && (<div className="space-y-4">
-          {leaveRequests.filter(r => r.status === "approved").length === 0 ? (
+          <div className="flex items-center gap-3 flex-wrap">
+            {(isAdmin || isManagerOrAdmin) && (
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Input
+                    placeholder="Search employee name/email"
+                    value={historyEmployeeQuery}
+                    onChange={(e) => setHistoryEmployeeQuery(e.target.value)}
+                    className="min-w-[220px] pr-8 rounded-xl border-2"
+                  />
+                  <User className="w-4 h-4 text-muted-foreground absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+                <Button
+                  type="button"
+                  variant={isListening ? "destructive" : "outline"}
+                  className="h-9 w-9 p-0"
+                  onClick={toggleVoiceSearch}
+                  title={isListening ? "Stop voice search" : "Voice search"}
+                >
+                  {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                </Button>
+                <select
+                  className="h-9 rounded-xl border-2 border-primary/40 bg-primary/5 px-3 text-sm font-medium"
+                  value={historyEmployeeId}
+                  onChange={(e) => setHistoryEmployeeId(e.target.value)}
+                  title="Filter by employee"
+                >
+                  <option value="all">All</option>
+                  {filteredEmployeesForHistory.map((e: any) => (
+                    <option key={e.id} value={e.id}>{e.full_name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <Button variant="default" className="gradient-primary text-primary-foreground" onClick={handleExportHistoryPdf} title="Export Leave History as PDF">
+              <FileText className="w-4 h-4 mr-2" /> Export PDF
+            </Button>
+          </div>
+          {filteredHistoryRequests.length === 0 ? (
             <div className="bg-muted/30 rounded-xl p-8 text-center border-2 border-dashed border-border">
               <CheckCircle className="w-10 h-10 mx-auto text-muted-foreground mb-3" />
               <p className="text-muted-foreground">No approved leave requests found</p>
@@ -659,8 +894,7 @@ const Leave = () => {
                 </p>
               </div>
               <div className="divide-y divide-border/50">
-                {leaveRequests
-                  .filter(r => r.status === "approved")
+                {filteredHistoryRequests
                   .map((request, index) => {
                     const employee = employeeMap.get(request.employee_id);
                     const leaveType = leaveTypes.find(lt => lt.id === request.leave_type_id);
@@ -680,7 +914,10 @@ const Leave = () => {
                             </div>
                             <div className="flex-1">
                               <div className="flex items-center gap-2 mb-1">
-                                <h4 className="font-semibold text-foreground text-sm">{leaveType?.name || "Leave"}</h4>
+                                <h4 className="font-semibold text-foreground text-sm">
+                                  {(isAdmin || isManagerOrAdmin) && (employee?.full_name ? `${employee.full_name} • ` : "")}
+                                  {leaveType?.name || "Leave"}
+                                </h4>
                                 <Badge className="bg-success/10 text-success hover:bg-success/20 text-xs">
                                   {request.days} day{request.days !== 1 ? "s" : ""}
                                 </Badge>

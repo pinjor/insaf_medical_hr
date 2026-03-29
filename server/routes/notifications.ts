@@ -8,7 +8,7 @@ const router = express.Router();
 // Get user's notifications
 router.get("/", authenticate, async (req: AuthRequest, res) => {
   try {
-    const { read, limit = 50 } = req.query;
+    const { read, limit = 50, types } = req.query;
 
     let query = `
       SELECT n.*
@@ -20,6 +20,25 @@ router.get("/", authenticate, async (req: AuthRequest, res) => {
     if (read !== undefined) {
       params.push(read === "true");
       query += ` AND n.read = $${params.length}`;
+    }
+
+    // By default, exclude expense and shift/roster notifications from the feed
+    // unless an explicit list of types is provided
+    if (types === undefined) {
+      query += ` AND n.type NOT LIKE 'expense%' AND n.type NOT LIKE 'shift%' AND n.type NOT LIKE 'roster%'`;
+    }
+
+    // Optional filter by notification types (exact matches)
+    // Usage: /notifications?types=leave_request_pending,leave_request_approved
+    if (typeof types === "string" && types.trim().length > 0) {
+      const typeList = types
+        .split(",")
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0);
+      if (typeList.length > 0) {
+        params.push(typeList);
+        query += ` AND n.type = ANY($${params.length})`;
+      }
     }
 
     query += ` ORDER BY n.created_at DESC LIMIT $${params.length + 1}`;
@@ -101,6 +120,23 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res) => {
     res.json({ message: "Notification deleted" });
   } catch (error: any) {
     console.error("Delete notification error:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Delete old notifications for the current user (older than N days)
+router.delete("/old", authenticate, async (req: AuthRequest, res) => {
+  try {
+    const days = Math.max(1, parseInt((req.query.days as string) || "30", 10));
+    const result = await pool.query(
+      `DELETE FROM notifications 
+       WHERE user_id = $1 
+       AND created_at < NOW() - ($2 || ' days')::interval`,
+      [req.userId, String(days)]
+    );
+    res.json({ message: `Deleted ${result.rowCount || 0} old notifications`, deleted: result.rowCount || 0 });
+  } catch (error: any) {
+    console.error("Delete old notifications error:", error);
     res.status(500).json({ error: error.message });
   }
 });

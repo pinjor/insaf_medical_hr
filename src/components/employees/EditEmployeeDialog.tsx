@@ -25,6 +25,8 @@ import { useUpdateEmployee, useEmployees } from "@/hooks/useEmployees";
 import { Employee } from "@/services/employees";
 import { Loader2 } from "lucide-react";
 import { ImageUpload } from "@/components/employee/ImageUpload";
+import { useRole } from "@/hooks/useRole";
+import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 
 const employeeSchema = z.object({
   full_name: z.string().min(1, "Name is required"),
@@ -52,6 +54,13 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
   const updateEmployee = useUpdateEmployee();
   const { data: employees = [], isLoading: employeesLoading } = useEmployees();
   const [avatar, setAvatar] = useState<string | null>(employee.avatar || null);
+  const { isAdmin } = useRole();
+  const { data: currentEmployee } = useCurrentEmployee();
+  const isSelf = currentEmployee?.id === employee.id;
+  const lockAdminOnly = !isAdmin && isSelf;
+  const managerName =
+    employees.find((e) => e.id === (employee.manager_id || ""))?.full_name ||
+    (employee.manager_id ? "Unknown" : "No Manager");
   
   // Filter active employees for manager selection (exclude current employee)
   const activeEmployees = employees.filter(emp => emp.status === "active" && emp.id !== employee.id);
@@ -100,21 +109,29 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
 
   const onSubmit = async (data: EmployeeFormData) => {
     try {
+      // Protect admin-only fields on self-edit (frontend safeguard; backend should also enforce)
+      const safeUpdates = { ...data } as any;
+      if (lockAdminOnly) {
+        delete safeUpdates.department;
+        delete safeUpdates.designation;
+        delete safeUpdates.join_date;
+        delete safeUpdates.manager_id;
+      }
       await updateEmployee.mutateAsync({
         id: employee.id,
         updates: {
-          full_name: data.full_name,
-          email: data.email,
-          phone: data.phone,
-          department: data.department,
-          designation: data.designation,
-          location: data.location,
-          address: data.address,
-          emergency_contact: data.emergency_contact,
-          join_date: data.join_date,
-          status: data.status,
+          full_name: safeUpdates.full_name,
+          email: safeUpdates.email,
+          phone: safeUpdates.phone,
+          department: safeUpdates.department,
+          designation: safeUpdates.designation,
+          location: safeUpdates.location,
+          address: safeUpdates.address,
+          emergency_contact: safeUpdates.emergency_contact,
+          join_date: safeUpdates.join_date,
+          status: safeUpdates.status,
           avatar: avatar,
-          manager_id: data.manager_id || undefined,
+          manager_id: safeUpdates.manager_id || undefined,
         },
       });
       
@@ -186,22 +203,34 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
             </div>
             <div className="space-y-2">
               <Label htmlFor="department">Department</Label>
-              <Input
-                id="department"
-                {...register("department")}
-                placeholder="Department name"
-              />
+              {lockAdminOnly ? (
+                <div className="h-10 px-3 py-2 rounded-md border border-border bg-muted/40 text-sm text-foreground flex items-center">
+                  {employee.department || "-"}
+                </div>
+              ) : (
+                <Input
+                  id="department"
+                  {...register("department")}
+                  placeholder="Department name"
+                />
+              )}
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="designation">Designation</Label>
-              <Input
-                id="designation"
-                {...register("designation")}
-                placeholder="Job title"
-              />
+              {lockAdminOnly ? (
+                <div className="h-10 px-3 py-2 rounded-md border border-border bg-muted/40 text-sm text-foreground flex items-center">
+                  {employee.designation || "-"}
+                </div>
+              ) : (
+                <Input
+                  id="designation"
+                  {...register("designation")}
+                  placeholder="Job title"
+                />
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="location">Location</Label>
@@ -233,11 +262,17 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
             </div>
             <div className="space-y-2">
               <Label htmlFor="join_date">Join Date</Label>
-              <Input
-                id="join_date"
-                type="date"
-                {...register("join_date")}
-              />
+              {lockAdminOnly ? (
+                <div className="h-10 px-3 py-2 rounded-md border border-border bg-muted/40 text-sm text-foreground flex items-center">
+                  {employee.join_date || "-"}
+                </div>
+              ) : (
+                <Input
+                  id="join_date"
+                  type="date"
+                  {...register("join_date")}
+                />
+              )}
             </div>
           </div>
 
@@ -260,26 +295,37 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
             </div>
             <div className="space-y-2">
               <Label htmlFor="manager_id">Reporting Manager</Label>
-              <Select
-                value={watch("manager_id") || "none"}
-                onValueChange={(value) => setValue("manager_id", value === "none" ? undefined : value)}
-                disabled={employeesLoading}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={employeesLoading ? "Loading..." : "Select manager (optional)"} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No Manager</SelectItem>
-                  {activeEmployees.map((emp) => (
-                    <SelectItem key={emp.id} value={emp.id}>
-                      {emp.full_name} {emp.department ? `(${emp.department})` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {lockAdminOnly ? (
+                <div className="h-10 px-3 py-2 rounded-md border border-border bg-muted/40 text-sm text-foreground flex items-center">
+                  {managerName}
+                </div>
+              ) : (
+                <Select
+                  value={watch("manager_id") || "none"}
+                  onValueChange={(value) => setValue("manager_id", value === "none" ? undefined : value)}
+                  disabled={employeesLoading}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder={employeesLoading ? "Loading..." : "Select manager (optional)"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No Manager</SelectItem>
+                    {activeEmployees.map((emp) => (
+                      <SelectItem key={emp.id} value={emp.id}>
+                        {emp.full_name} {emp.department ? `(${emp.department})` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
               <p className="text-xs text-muted-foreground">
                 Leave requests and expense claims will be routed to this manager for approval
               </p>
+              {lockAdminOnly && (
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Only admins can change department, designation, join date, or manager.
+                </p>
+              )}
             </div>
           </div>
 

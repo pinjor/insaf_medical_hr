@@ -92,6 +92,9 @@ export const usePayrollRuns = (filters?: { search?: string; frequency?: string; 
   useQuery({
     queryKey: ["payroll", "runs", filters],
     queryFn: () => payrollService.getRuns(filters),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    staleTime: 0,
   });
 
 export const useCreatePayrollRun = () => {
@@ -99,7 +102,10 @@ export const useCreatePayrollRun = () => {
   return useMutation({
     mutationFn: payrollService.createRun,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["payroll", "runs"] });
+      // Invalidate all runs queries regardless of filters
+      qc.invalidateQueries({
+        predicate: (q) => Array.isArray(q.queryKey) && q.queryKey[0] === "payroll" && q.queryKey[1] === "runs",
+      });
       qc.invalidateQueries({ queryKey: ["payroll", "payslips"] });
       toast.success("Payroll run created");
     },
@@ -111,6 +117,13 @@ export const usePayrollPayslips = (filters?: { employee_id?: string; status?: st
   useQuery({
     queryKey: ["payroll", "payslips", filters],
     queryFn: () => payrollService.getPayslips(filters),
+  });
+
+export const usePayrollRunItems = (runId?: string) =>
+  useQuery({
+    queryKey: ["payroll", "runs", runId, "items"],
+    queryFn: () => payrollService.getRunItems(runId as string),
+    enabled: !!runId,
   });
 
 export const useMarkPayslipDownloaded = () => {
@@ -162,6 +175,19 @@ export const useGeneratePayslipFromProcess = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: payrollService.generatePayslipFromProcess,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["payroll", "payslips"] });
+      qc.invalidateQueries({ queryKey: ["payroll", "runs"] });
+      toast.success("Payslip generated");
+    },
+    onError: (error: any) => toast.error(error.message || "Failed to generate payslip"),
+  });
+};
+
+export const useGeneratePayslipFromRunItem = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: payrollService.generatePayslipFromRunItem,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["payroll", "payslips"] });
       qc.invalidateQueries({ queryKey: ["payroll", "runs"] });
