@@ -259,6 +259,10 @@ const Leave = () => {
         headStyles: { fillColor: [241, 245, 249], textColor: [30, 41, 59] },
         margin: { top: 90, right: 28, left: 28, bottom: 40 },
       });
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.text("Powered by Inovasi Tech Pvt. Ltd.", 28, 820, { align: "left" });
+      doc.text(`Generated: ${new Date().toLocaleString()}`, 580, 820, { align: "right" });
       doc.save("leave-history.pdf");
       toast.success("Leave history PDF downloaded");
     } catch (e) {

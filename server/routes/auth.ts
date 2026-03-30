@@ -22,6 +22,9 @@ const setAuthCookie = (res: any, token: string, rememberMe = false) => {
 
 // Register
 router.post("/register", registerRateLimit, async (req, res) => {
+  // Public signup disabled by policy. Accounts are provisioned by admin/manager flows.
+  return res.status(403).json({ error: "Public registration is disabled" });
+
   try {
     const { email, password, fullName } = req.body;
 
@@ -225,7 +228,7 @@ router.post("/login", loginRateLimit, async (req, res) => {
 
     // Find user
     const result = await pool.query(
-      "SELECT id, email, password_hash, full_name, role, account_locked_until, failed_login_attempts, email_verified FROM users WHERE email = $1",
+      "SELECT id, email, password_hash, full_name, role, account_locked_until, failed_login_attempts, email_verified, must_change_password FROM users WHERE email = $1",
       [email]
     );
 
@@ -292,7 +295,12 @@ router.post("/login", loginRateLimit, async (req, res) => {
     // If rememberMe is true, token expires in 30 days, otherwise 2 hours
     const expiresIn = rememberMe ? "30d" : "2h";
     const token = jwt.sign(
-      { userId: user.id, email: user.email, emailVerified: user.email_verified },
+      {
+        userId: user.id,
+        email: user.email,
+        emailVerified: user.email_verified,
+        mustChangePassword: !!user.must_change_password,
+      },
       secret,
       { expiresIn }
     );
@@ -316,6 +324,7 @@ router.post("/login", loginRateLimit, async (req, res) => {
         full_name: user.full_name,
         role: user.role,
         email_verified: user.email_verified,
+        must_change_password: !!user.must_change_password,
       },
       token,
       ...(user.email_verified === false && { 
@@ -497,8 +506,11 @@ router.post("/change-password", authenticate, async (req: AuthRequest, res) => {
     // Hash new password
     const passwordHash = await bcrypt.hash(newPassword, 10);
 
-    // Update password
-    await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, req.userId]);
+    // Update password and clear first-login force flag
+    await pool.query("UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2", [
+      passwordHash,
+      req.userId,
+    ]);
 
     // Audit log
     const metadata = getRequestMetadata(req);
@@ -550,9 +562,9 @@ router.post("/admin/reset-password", authenticate, async (req: AuthRequest, res)
     // Hash new password
     const passwordHash = await bcrypt.hash(newPassword, 10);
 
-    // Update password and reset failed login attempts
+    // Update password, reset failed login attempts, and force change on next login
     await pool.query(
-      "UPDATE users SET password_hash = $1, failed_login_attempts = 0, account_locked_until = NULL WHERE email = $2",
+      "UPDATE users SET password_hash = $1, failed_login_attempts = 0, account_locked_until = NULL, must_change_password = true WHERE email = $2",
       [passwordHash, email]
     );
 
@@ -582,7 +594,7 @@ router.get("/me", authenticate, async (req: AuthRequest, res) => {
     }
 
     const result = await pool.query(
-      "SELECT id, email, full_name, role, email_verified FROM users WHERE id = $1",
+      "SELECT id, email, full_name, role, email_verified, must_change_password FROM users WHERE id = $1",
       [req.userId]
     );
 

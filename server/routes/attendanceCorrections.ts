@@ -287,15 +287,24 @@ router.put("/:id/approve", authenticate, requireManagerOrAdmin, async (req: Auth
     // Check if user has permission to approve this request
     const userRole = (req.user?.role || "employee") as string;
     if (userRole !== "admin") {
-      // Manager can only approve requests from their subordinates
-      const subordinateCheck = await pool.query(
-        "SELECT id FROM employees WHERE id = $1 AND manager_id = $2",
+      // Manager can approve if:
+      // 1) Direct manager of the employee, OR
+      // 2) Listed as an approver in employee_approvers
+      const directManager = await pool.query(
+        "SELECT 1 FROM employees WHERE id = $1 AND manager_id = $2",
         [request.employee_id, reviewerId]
       );
+      let approver = { rows: [] as any[] };
+      try {
+        approver = await pool.query(
+          "SELECT 1 FROM employee_approvers WHERE employee_id = $1 AND approver_id = $2",
+          [request.employee_id, reviewerId]
+        );
+      } catch {}
 
-      if (subordinateCheck.rows.length === 0) {
+      if (directManager.rows.length === 0 && approver.rows.length === 0) {
         return res.status(403).json({
-          error: "You can only approve correction requests from your subordinates",
+          error: "You can only approve correction requests for employees you manage or approve",
         });
       }
     }
@@ -368,15 +377,21 @@ router.put("/:id/reject", authenticate, requireManagerOrAdmin, async (req: AuthR
     // Check if user has permission to reject this request
     const userRole = (req.user?.role || "employee") as string;
     if (userRole !== "admin") {
-      // Manager can only reject requests from their subordinates
-      const subordinateCheck = await pool.query(
-        "SELECT id FROM employees WHERE id = $1 AND manager_id = $2",
+      const directManager = await pool.query(
+        "SELECT 1 FROM employees WHERE id = $1 AND manager_id = $2",
         [request.employee_id, reviewerId]
       );
+      let approver = { rows: [] as any[] };
+      try {
+        approver = await pool.query(
+          "SELECT 1 FROM employee_approvers WHERE employee_id = $1 AND approver_id = $2",
+          [request.employee_id, reviewerId]
+        );
+      } catch {}
 
-      if (subordinateCheck.rows.length === 0) {
+      if (directManager.rows.length === 0 && approver.rows.length === 0) {
         return res.status(403).json({
-          error: "You can only reject correction requests from your subordinates",
+          error: "You can only reject correction requests for employees you manage or approve",
         });
       }
     }

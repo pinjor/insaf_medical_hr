@@ -1,4 +1,4 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { MainLayout } from "@/components/layout/MainLayout";
 
@@ -8,6 +8,7 @@ interface ProtectedRouteProps {
 
 export const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
   const { user, loading, token } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -25,6 +26,11 @@ export const ProtectedRoute = ({ children }: ProtectedRouteProps) => {
   // If we have a token but no user (auth check failed), redirect to login
   if (token && !user) {
     return <Navigate to="/login" replace />;
+  }
+
+  // Enforce first-login password change
+  if (user?.must_change_password && !location.pathname.startsWith("/settings/security")) {
+    return <Navigate to="/settings/security" replace />;
   }
 
   return <MainLayout>{children}</MainLayout>;

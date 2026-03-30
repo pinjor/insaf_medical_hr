@@ -18,12 +18,14 @@ import {
   ChevronRight,
   ChevronDown,
   Building2,
+  Bell,
   Fingerprint,
   Wallet,
   FlaskConical,
   ClipboardList,
   ListChecks,
-  FileText
+  FileText,
+  Banknote
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -47,6 +49,7 @@ const iconMap: Record<string, any> = {
   ClipboardList,
   ListChecks,
   FileText,
+  Banknote,
   User,
   AlertCircle,
   CalendarDays,
@@ -59,6 +62,22 @@ export const Sidebar = () => {
   const { user } = useAuth();
   const userRole = (user?.role || "employee") as UserRole;
   const accessibleMenus = getAccessibleMenus(userRole);
+
+  const getIconByName = (name?: string) => {
+    if (!name) return null;
+    const key = String(name).trim();
+    return iconMap[key] || null;
+  };
+
+  const getChildIcon = (child: { path: string; icon?: string }) => {
+    const byName = getIconByName(child.icon);
+    if (byName) return byName;
+    // Hard fallbacks for known submenu routes
+    if (child.path === "/settings/organization") return Building2;
+    if (child.path === "/settings/notifications") return Bell;
+    if (child.path.startsWith("/payroll/")) return Banknote;
+    return null;
+  };
 
   // Open the submenu for the active parent by default
   useEffect(() => {
@@ -108,7 +127,7 @@ export const Sidebar = () => {
         <ul className="space-y-1">
           {accessibleMenus.map((item, index) => {
             const isActive = location.pathname === item.path;
-            const IconComponent = iconMap[item.icon];
+            const IconComponent = getIconByName(item.icon);
             return (
               <motion.li
                 key={item.path}
@@ -176,7 +195,7 @@ export const Sidebar = () => {
                 {item.children && openGroups[item.path] && (
                   <ul className="mt-1 ml-6 space-y-1">
                     {item.children.map((child) => {
-                      const ChildIcon = child.icon ? iconMap[child.icon] : null;
+                      const ChildIcon = getChildIcon({ path: child.path, icon: child.icon as string | undefined });
                       const childActive = location.pathname.startsWith(child.path);
                       return (
                         <li key={child.path}>
@@ -224,6 +243,19 @@ export const Sidebar = () => {
             </>
           )}
         </button>
+        {!collapsed && (
+          <div className="mt-3 pt-3 border-t border-sidebar-border/70 text-xs text-sidebar-foreground/60">
+            <span>Powered by </span>
+            <a
+              href="https://inovasitech.net/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sidebar-primary hover:underline"
+            >
+              Innovasi Tech Pvt. Ltd.
+            </a>
+          </div>
+        )}
       </div>
     </motion.aside>
   );

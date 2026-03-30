@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useAttendance, useEmployeeAttendance } from "@/hooks/useAttendance";
+import { useEmployeeAttendance } from "@/hooks/useAttendance";
 import { format, subDays } from "date-fns";
 import { useMemo } from "react";
 
@@ -70,10 +70,17 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
           });
         };
         const formatHours = (hours?: number) => {
-          if (!hours) return "-";
-          const h = Math.floor(hours);
-          const m = Math.floor((hours - h) * 60);
+          const val = Number(hours);
+          if (!Number.isFinite(val) || val <= 0) return "-";
+          const h = Math.floor(val);
+          const m = Math.floor((val - h) * 60);
           return `${h}h ${m}m`;
+        };
+        const formatLocation = (lat: any, lng: any) => {
+          const latNum = Number(lat);
+          const lngNum = Number(lng);
+          if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return "-";
+          return `${latNum.toFixed(4)}, ${lngNum.toFixed(4)}`;
         };
         
         return {
@@ -83,9 +90,7 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
           punchIn: formatTime(record.clock_in),
           punchOut: formatTime(record.clock_out),
           hoursWorked: formatHours(record.hours_worked),
-          location: record.location_latitude && record.location_longitude 
-            ? `${record.location_latitude.toFixed(4)}, ${record.location_longitude.toFixed(4)}`
-            : "-",
+          location: formatLocation(record.location_latitude, record.location_longitude),
         };
       });
   }, [attendanceRecords]);

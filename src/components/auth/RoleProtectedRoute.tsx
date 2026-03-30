@@ -1,4 +1,4 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { UserRole, hasPermission } from "@/lib/rbac";
@@ -16,6 +16,7 @@ export const RoleProtectedRoute = ({
   requiredPermission 
 }: RoleProtectedRouteProps) => {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -27,6 +28,11 @@ export const RoleProtectedRoute = ({
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  // Enforce first-login password change before accessing role-protected pages
+  if (user.must_change_password && !location.pathname.startsWith("/settings/security")) {
+    return <Navigate to="/settings/security" replace />;
   }
 
   const userRole = (user.role || "employee") as UserRole;

@@ -14,6 +14,7 @@ export const ChangePassword = () => {
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
   
   const changePassword = useChangePassword();
 
@@ -22,21 +23,25 @@ export const ChangePassword = () => {
 
     // Validation
     if (!currentPassword || !newPassword || !confirmPassword) {
+      setSuccessMessage("");
       toast.error("All fields are required");
       return;
     }
 
     if (newPassword !== confirmPassword) {
+      setSuccessMessage("");
       toast.error("New passwords do not match");
       return;
     }
 
     if (newPassword.length < 8) {
+      setSuccessMessage("");
       toast.error("New password must be at least 8 characters long");
       return;
     }
 
     if (currentPassword === newPassword) {
+      setSuccessMessage("");
       toast.error("New password must be different from current password");
       return;
     }
@@ -50,8 +55,10 @@ export const ChangePassword = () => {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      setSuccessMessage("Password changed successfully.");
     } catch (error) {
       // Error is handled by the mutation
+      setSuccessMessage("");
     }
   };
 
@@ -72,6 +79,11 @@ export const ChangePassword = () => {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {successMessage ? (
+          <div className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+            {successMessage}
+          </div>
+        ) : null}
         {/* Current Password */}
         <div className="space-y-2">
           <Label htmlFor="currentPassword">Current Password</Label>

@@ -102,6 +102,22 @@ export const payrollService = {
     return `${base}${API.payroll.runsExportCsv}${suffix}`;
   },
   getRunItems: (id: string) => apiClient.get<any[]>(API.payroll.runItems(id)),
+  updateRunAttendance: (id: string, includeAttendance: boolean) =>
+    apiClient.put<any>(`${API.payroll.runs}/${id}/attendance`, { includeAttendance }),
+  // Robust delete: try POST fallback first, then DELETE
+  deleteRun: async (id: string) => {
+    try {
+      return await apiClient.post<{ deleted: boolean }>(`${API.payroll.runs}/${id}/delete`, {});
+    } catch (e) {
+      // Fallback to DELETE if POST route is unavailable
+      return await apiClient.delete<{ deleted: boolean }>(`${API.payroll.runs}/${id}`);
+    }
+  },
+  generatePayslipsForRun: (id: string, force = true) =>
+    apiClient.post<{ generated: number; payslip_ids: string[] }>(
+      `${API.payroll.runs}/${id}/generate-payslips${force ? "?force=true" : ""}`,
+      { force }
+    ),
 
   getPayslips: (params?: { employee_id?: string; status?: string; search?: string; from?: string; to?: string }) => {
     const q = new URLSearchParams();
@@ -116,7 +132,15 @@ export const payrollService = {
   markPayslipDownloaded: (id: string) => apiClient.put<Payslip>(API.payroll.payslipDownload(id), {}),
   payslipPdfUrl: (id: string) => {
     const base = (import.meta.env.VITE_API_URL || "http://localhost:3001/api").replace(/\/+$/, "");
-    return `${base}${API.payroll.payslipPdf(id)}`;
+    // cache-bust to always fetch latest server-side PDF template
+    return `${base}${API.payroll.payslipPdf(id)}?v=tabular-${Date.now()}`;
+  },
+  runReportPdfUrl: (id: string, includeAttendance?: boolean) => {
+    const base = (import.meta.env.VITE_API_URL || "http://localhost:3001/api").replace(/\/+$/, "");
+    const q = new URLSearchParams();
+    q.set("v", String(Date.now()));
+    if (includeAttendance !== undefined) q.set("includeAttendance", includeAttendance ? "true" : "false");
+    return `${base}${API.payroll.runs}/${id}/pdf?${q.toString()}`;
   },
   generatePayslipFromRunItem: (runItemId: string) =>
     apiClient.post<any>(API.payroll.runItemGeneratePayslip(runItemId), {}),

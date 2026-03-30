@@ -9,6 +9,7 @@ interface User {
   email: string;
   full_name?: string;
   role?: string;
+  must_change_password?: boolean;
 }
 
 interface AuthContextType {

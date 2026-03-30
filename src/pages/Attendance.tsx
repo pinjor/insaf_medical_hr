@@ -651,6 +651,7 @@ const Attendance = () => {
       // Footer
       doc.setFontSize(9);
       doc.setTextColor(100, 116, 139);
+      doc.text("Powered by Inovasi Tech Pvt. Ltd.", 28, 820, { align: "left" });
       doc.text(`Generated: ${generatedAt}`, 580, 820, { align: "right" });
 
       doc.save(`my-attendance-${myAttendanceStart}-${myAttendanceEnd}.pdf`);
@@ -709,6 +710,7 @@ const Attendance = () => {
       // Footer
       doc.setFontSize(9);
       doc.setTextColor(100, 116, 139);
+      doc.text("Powered by Inovasi Tech Pvt. Ltd.", 28, 820, { align: "left" });
       doc.text(`Generated: ${generatedAt}`, 580, 820, { align: "right" });
 
       doc.save(`team-attendance-${format(selectedDate, "yyyy-MM-dd")}.pdf`);

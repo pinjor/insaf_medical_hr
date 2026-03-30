@@ -25,8 +25,11 @@ export const notificationService = {
   },
 
   // Get unread notification count
-  async getUnreadCount(): Promise<number> {
-    const result = await apiClient.get<{ count: number }>("/notifications/unread-count");
+  async getUnreadCount(types?: string[]): Promise<number> {
+    const params = new URLSearchParams();
+    if (types && types.length > 0) params.append("types", types.join(","));
+    const query = params.toString();
+    const result = await apiClient.get<{ count: number }>(`/notifications/unread-count${query ? `?${query}` : ""}`);
     return result.count;
   },
 

@@ -33,32 +33,62 @@ class ApiClient {
       console.log(`[ApiClient] ${options.method || "GET"} ${url}`);
     }
 
-    let response: Response;
-    try {
+    const executeFetch = async (): Promise<Response> => {
       const fetchPromise = fetch(url, {
         ...options,
         headers,
         credentials: "include",
       });
-      
-      // Add a timeout wrapper
       const timeoutPromise = new Promise<Response>((_, reject) => {
         setTimeout(() => reject(new Error("Request timeout after 60 seconds")), 60000);
       });
-      
-      response = await Promise.race([fetchPromise, timeoutPromise]);
+      return Promise.race([fetchPromise, timeoutPromise]);
+    };
+
+    const isTransientNetworkError = (msg: string) =>
+      msg.includes("Failed to fetch") ||
+      msg.includes("NetworkError") ||
+      msg.includes("ERR_EMPTY_RESPONSE") ||
+      msg.includes("Load failed") ||
+      msg.includes("timeout");
+
+    let response: Response;
+    try {
+      response = await executeFetch();
       if (IS_DEV && !meta.suppressDevLogs) {
         console.log(`[ApiClient] Response ${response.status} ${response.statusText}`);
       }
     } catch (networkError: any) {
-      // Handle network errors (connection refused, timeout, etc.)
-      if (IS_DEV && !meta.suppressDevLogs) {
-        console.error("[ApiClient] Network error:", networkError?.message || networkError);
+      const firstMsg = String(networkError?.message || "Network error");
+      // One automatic retry for transient errors during backend/container restarts
+      if (isTransientNetworkError(firstMsg)) {
+        try {
+          await new Promise((r) => setTimeout(r, 700));
+          response = await executeFetch();
+          if (IS_DEV && !meta.suppressDevLogs) {
+            console.warn("[ApiClient] Recovered after one network retry:", firstMsg);
+          }
+        } catch (retryErr: any) {
+          const msg = String(retryErr?.message || firstMsg);
+          if (IS_DEV && !meta.suppressDevLogs) {
+            console.error("[ApiClient] Network error after retry:", msg);
+          }
+          const networkErr = new Error(
+            "Connection issue with server. Please wait a moment and try again."
+          ) as any;
+          networkErr.status = 0;
+          networkErr.isNetworkError = true;
+          throw networkErr;
+        }
+      } else {
+        if (IS_DEV && !meta.suppressDevLogs) {
+          console.error("[ApiClient] Network error:", firstMsg);
+        }
+        const networkErr = new Error(firstMsg || "Network error: Failed to connect to server") as any;
+        networkErr.status = 0;
+        networkErr.isNetworkError = true;
+        throw networkErr;
       }
-      const networkErr = new Error(networkError?.message || "Network error: Failed to connect to server") as any;
-      networkErr.status = 0;
-      networkErr.isNetworkError = true;
-      throw networkErr;
     }
 
     if (!response.ok) {

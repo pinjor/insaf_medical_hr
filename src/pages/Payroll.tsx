@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Eye,
@@ -37,6 +38,7 @@ import {
   useUpdateEmployeeSalary,
   useUpdatePayrollComponent,
   useUpsertEmployeeSalary,
+  useGeneratePayslipsForRun,
 } from "@/hooks/usePayroll";
 import { payrollService } from "@/services/payroll";
 
@@ -136,6 +138,7 @@ const Payroll = () => {
     pay_period_end: "",
     pay_date: "",
     notes: "",
+    includeAttendance: false,
   });
   const [addRunOpen, setAddRunOpen] = useState(false);
 
@@ -154,6 +157,7 @@ const Payroll = () => {
   const createRun = useCreatePayrollRun();
   const markDownloaded = useMarkPayslipDownloaded();
   const importRuns = useImportPayrollRuns();
+  const generateRunPayslips = useGeneratePayslipsForRun();
 
   const resetComponentForm = () => {
     setComponentForm({
@@ -443,7 +447,7 @@ const Payroll = () => {
                 <table className="w-full text-sm">
                   <thead className="bg-muted/40">
                     <tr>
-                      <th className="text-left p-3">#</th>
+                      <th className="text-left p-3">Sl</th>
                       <th className="text-left p-3">Employee</th>
                       <th className="text-left p-3">Basic Salary</th>
                       <th className="text-left p-3">Components</th>
@@ -980,6 +984,18 @@ const Payroll = () => {
                     <Input type="date" value={runForm.pay_period_end} onChange={(e) => setRunForm((p) => ({ ...p, pay_period_end: e.target.value }))} />
                   </div>
                 </div>
+              <div className="flex items-center justify-between rounded-md border p-3">
+                <div>
+                  <Label className="block">Include attendance in calculation</Label>
+                  <div className="text-xs text-muted-foreground mt-1">
+                    Aggregates working/present days, overtime and unpaid leave for this period.
+                  </div>
+                </div>
+                <Switch
+                  checked={!!runForm.includeAttendance}
+                  onCheckedChange={(v) => setRunForm((p) => ({ ...p, includeAttendance: !!v }))}
+                />
+              </div>
                 <div>
                   <Label>Pay Date <span className="text-destructive">*</span></Label>
                   <Input type="date" value={runForm.pay_date} onChange={(e) => setRunForm((p) => ({ ...p, pay_date: e.target.value }))} />
@@ -996,14 +1012,18 @@ const Payroll = () => {
                   onClick={async () => {
                     if (!runForm.title || !runForm.pay_period_start || !runForm.pay_period_end || !runForm.pay_date) return;
                     try {
-                      await createRun.mutateAsync(runForm);
+                    await createRun.mutateAsync({
+                      ...runForm,
+                      includeAttendance: !!runForm.includeAttendance,
+                    });
                       setRunForm({
                         title: "",
                         frequency: "monthly",
                         pay_period_start: "",
                         pay_period_end: "",
                         pay_date: "",
-                        notes: "",
+                      notes: "",
+                      includeAttendance: false,
                       });
                       setAddRunOpen(false);
                     } catch {
@@ -1023,7 +1043,7 @@ const Payroll = () => {
               <table className="w-full text-sm">
                 <thead className="bg-muted/40">
                   <tr>
-                    <th className="text-left p-3">#</th>
+                    <th className="text-left p-3">Sl</th>
                     <th className="text-left p-3">Title</th>
                     <th className="text-left p-3">Frequency</th>
                     <th className="text-left p-3">Pay Period</th>
@@ -1039,7 +1059,14 @@ const Payroll = () => {
                   {runs.map((r, idx) => (
                     <tr key={r.id} className="border-t">
                       <td className="p-3">{idx + 1}</td>
-                      <td className="p-3">{r.title}</td>
+                      <td className="p-3">
+                        <div className="flex items-center gap-2">
+                          <span>{r.title}</span>
+                          {r.include_attendance === true && (
+                            <Badge className="bg-primary/10 text-primary">Attendance</Badge>
+                          )}
+                        </div>
+                      </td>
                       <td className="p-3">
                         <Badge className="bg-info/10 text-info">{
                           r.frequency?.charAt(0).toUpperCase() + r.frequency?.slice(1)
@@ -1063,7 +1090,17 @@ const Payroll = () => {
                           <Button size="icon" variant="ghost" onClick={() => navigate(`/payroll/run/${r.id}`)}>
                             <Eye className="w-4 h-4" />
                           </Button>
-                          <Button size="icon" variant="ghost" onClick={() => navigate(`/payroll/payslips?runId=${r.id}`)} title="View & Generate Payslips">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={async () => {
+                              try {
+                                await generateRunPayslips.mutateAsync(r.id as string);
+                                navigate(`/payroll/payslips?runId=${r.id}`);
+                              } catch {}
+                            }}
+                            title="Generate Payslips"
+                          >
                             <FileText className="w-4 h-4" />
                           </Button>
                         </div>

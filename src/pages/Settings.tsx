@@ -772,36 +772,6 @@ const Settings = () => {
               </CardHeader>
               <CardContent className="space-y-4">
                 <form onSubmit={notificationForm.handleSubmit(() => handleSave("Notifications"))} className="space-y-3">
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <div>
-                      <p className="text-sm font-medium">Email Notifications</p>
-                      <p className="text-xs text-muted-foreground">Receive notifications via email</p>
-                    </div>
-                    <Switch
-                      checked={notificationForm.watch("email_enabled")}
-                      onCheckedChange={(v) => notificationForm.setValue("email_enabled", !!v, { shouldDirty: true })}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <div>
-                      <p className="text-sm font-medium">Push Notifications</p>
-                      <p className="text-xs text-muted-foreground">Receive push notifications</p>
-                    </div>
-                    <Switch
-                      checked={notificationForm.watch("push_enabled")}
-                      onCheckedChange={(v) => notificationForm.setValue("push_enabled", !!v, { shouldDirty: true })}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <div>
-                      <p className="text-sm font-medium">SMS Notifications</p>
-                      <p className="text-xs text-muted-foreground">Receive SMS notifications</p>
-                    </div>
-                    <Switch
-                      checked={notificationForm.watch("sms_enabled")}
-                      onCheckedChange={(v) => notificationForm.setValue("sms_enabled", !!v, { shouldDirty: true })}
-                    />
-                  </div>
                   <Separator />
                   <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                     <div>
@@ -811,16 +781,6 @@ const Settings = () => {
                     <Switch
                       checked={notificationForm.watch("leave_alerts")}
                       onCheckedChange={(v) => notificationForm.setValue("leave_alerts", !!v, { shouldDirty: true })}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <div>
-                      <p className="text-sm font-medium">Expense Approval Alerts</p>
-                      <p className="text-xs text-muted-foreground">Notify when expenses need approval</p>
-                    </div>
-                    <Switch
-                      checked={notificationForm.watch("expense_approval_alerts")}
-                      onCheckedChange={(v) => notificationForm.setValue("expense_approval_alerts", !!v, { shouldDirty: true })}
                     />
                   </div>
                   <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
@@ -848,8 +808,8 @@ const Settings = () => {
             </Card>
           )}
 
-          {/* Security - hidden */}
-          {false && activeSection === "security" && (
+          {/* Security */}
+          {activeSection === "security" && (
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">

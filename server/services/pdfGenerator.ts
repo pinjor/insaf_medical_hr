@@ -98,17 +98,29 @@ export async function generatePDFReport(data: ReportData): Promise<Buffer> {
       const totalPages = doc.bufferedPageRange().count;
       for (let i = 0; i < totalPages; i++) {
         doc.switchToPage(i);
+        const footerTop = doc.page.height - 40;
         doc.fontSize(8).text(
           `Page ${i + 1} of ${totalPages}`,
           doc.page.width - 100,
-          doc.page.height - 30,
+          footerTop,
           { align: "right" }
         );
         doc.text(
           `Generated: ${new Date().toLocaleString()}`,
           50,
-          doc.page.height - 30,
+          footerTop,
           { align: "left" }
+        );
+        doc.fontSize(8).fillColor("#6b7280").text(
+          "Powered by Inovasi Tech Pvt. Ltd.",
+          50,
+          footerTop + 12,
+          {
+            width: doc.page.width - 100,
+            align: "right",
+            link: "https://inovasitech.net/",
+            underline: false,
+          }
         );
       }
 

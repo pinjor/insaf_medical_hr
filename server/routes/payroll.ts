@@ -339,6 +339,27 @@ router.get("/runs/export.csv", authenticate, requireManagerOrAdmin, async (req, 
   }
 });
 
+// Toggle attendance inclusion for a payroll run (display/flag only; does not recompute amounts)
+router.put("/runs/:id/attendance", authenticate, requireManagerOrAdmin, async (req: AuthRequest, res) => {
+  try {
+    const includeAttendance: boolean = Boolean(
+      (req.body?.includeAttendance ?? req.body?.include_attendance) === true ||
+      String(req.body?.includeAttendance ?? req.body?.include_attendance ?? "").toLowerCase() === "true"
+    );
+    const result = await pool.query(
+      `UPDATE payroll_runs
+       SET include_attendance = $1, updated_at = NOW()
+       WHERE id = $2
+       RETURNING *`,
+      [includeAttendance, req.params.id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: "Payroll run not found" });
+    res.json(result.rows[0]);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.post("/runs/import", authenticate, requireManagerOrAdmin, async (req: AuthRequest, res) => {
   const client = await pool.connect();
   try {
@@ -387,6 +408,84 @@ router.post("/runs/import", authenticate, requireManagerOrAdmin, async (req: Aut
 router.get("/runs/:id/items", authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
     const result = await pool.query(
+      `SELECT 
+         pri.*,
+         pr.pay_period_start,
+         pr.pay_period_end,
+         e.full_name,
+         e.employee_id,
+         (COUNT(p.id) > 0) AS has_payslip
+       FROM payroll_run_items pri
+       JOIN payroll_runs pr ON pr.id = pri.payroll_run_id
+       JOIN employees e ON e.id = pri.employee_id
+       LEFT JOIN payslips p ON p.payroll_run_item_id = pri.id
+       WHERE pri.payroll_run_id = $1
+       GROUP BY pri.id, pr.pay_period_start, pr.pay_period_end, e.full_name, e.employee_id
+       ORDER BY e.full_name ASC`,
+      [req.params.id]
+    );
+    const businessDaysBetween = (startDate: any, endDate: any): number => {
+      try {
+        const s = new Date(String(startDate).slice(0, 10));
+        const e = new Date(String(endDate).slice(0, 10));
+        if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
+        let days = 0;
+        for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) {
+          const dow = d.getDay(); // 0 Sun .. 6 Sat
+          if (dow !== 0 && dow !== 6) days += 1; // Mon-Fri
+        }
+        return days;
+      } catch {
+        return 0;
+      }
+    };
+
+    const rows = await Promise.all(
+      result.rows.map(async (r: any) => {
+        let workingDays = r.working_days;
+        let presentDays = r.present_days;
+
+        // Fallback for legacy/null data: working days from pay period excluding weekend
+        if (workingDays == null) {
+          workingDays = businessDaysBetween(r.pay_period_start, r.pay_period_end);
+        }
+
+        // Fallback for legacy/null data: present days from attendance within pay period
+        if (presentDays == null) {
+          const presentRes = await pool.query(
+            `SELECT COUNT(*)::int AS present_days
+             FROM attendance
+             WHERE employee_id = $1
+               AND date BETWEEN $2 AND $3
+               AND status IN ('present','late','half-day')`,
+            [r.employee_id, r.pay_period_start, r.pay_period_end]
+          );
+          presentDays = Number(presentRes.rows[0]?.present_days || 0);
+        }
+
+        return {
+          ...r,
+          working_days: workingDays,
+          present_days: presentDays,
+        };
+      })
+    );
+    res.json(rows);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Export full payroll run details as a single PDF (all employees in one file)
+router.get("/runs/:id/pdf", authenticate, requireManagerOrAdmin, async (req, res) => {
+  try {
+    const includeAttendance =
+      String(req.query.includeAttendance || "").toLowerCase() === "true";
+    const runRes = await pool.query("SELECT * FROM payroll_runs WHERE id = $1 LIMIT 1", [req.params.id]);
+    if (runRes.rows.length === 0) return res.status(404).json({ error: "Payroll run not found" });
+    const run = runRes.rows[0];
+
+    const itemsRes = await pool.query(
       `SELECT pri.*, e.full_name, e.employee_id
        FROM payroll_run_items pri
        JOIN employees e ON e.id = pri.employee_id
@@ -394,9 +493,162 @@ router.get("/runs/:id/items", authenticate, requireManagerOrAdmin, async (req, r
        ORDER BY e.full_name ASC`,
       [req.params.id]
     );
-    res.json(result.rows);
+    const items = itemsRes.rows || [];
+
+    const fmtDate = (v: any) => (v ? String(v).slice(0, 10) : "-");
+    const money = (n: any) =>
+      new Intl.NumberFormat("en-BD", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(n || 0));
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Cache-Control", "no-store, max-age=0");
+    res.setHeader("Content-Disposition", `attachment; filename="payroll-run-${String(run.id).slice(0, 8)}.pdf"`);
+
+    const doc = new PDFDocument({ margin: 30, size: "A4" });
+    doc.pipe(res);
+
+    const startX = doc.page.margins.left;
+    const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+
+    // Header (styled)
+    const headerY = doc.y;
+    doc.save().fillColor("#0b5ed7").roundedRect(startX, headerY, pageWidth, 34, 6).fill().restore();
+    doc.fontSize(17).fillColor("#fff").text("Payroll Run Report", startX, headerY + 10, {
+      width: pageWidth,
+      align: "center",
+    });
+    const subY = headerY + 40;
+    doc.fontSize(11).fillColor("#1f2937").text(String(run.title || "-"), startX, subY, {
+      width: pageWidth,
+      align: "center",
+    });
+    const metaY = subY + 16;
+    doc.save().fillColor("#f3f7ff").roundedRect(startX, metaY, pageWidth, 24, 4).fill().restore();
+    doc.strokeColor("#c7d7ff").lineWidth(1).roundedRect(startX, metaY, pageWidth, 24, 4).stroke();
+    doc.fontSize(9).fillColor("#334155").text(
+      `Pay Period: ${fmtDate(run.pay_period_start)} - ${fmtDate(run.pay_period_end)}   |   Pay Date: ${fmtDate(run.pay_date)}   |   Status: ${String(run.status || "-")}`,
+      startX + 8,
+      metaY + 8,
+      { width: pageWidth - 16, align: "center" }
+    );
+
+    // Table setup
+    let cols = includeAttendance
+      ? [
+          { key: "idx", label: "Sl", w: 24 },
+          { key: "emp", label: "Employee", w: 98 },
+          { key: "basic", label: "Basic", w: 58 },
+          { key: "earn", label: "Earnings", w: 58 },
+          { key: "ded", label: "Ded.", w: 58 },
+          { key: "wd", label: "W.Days", w: 56 },
+          { key: "pd", label: "Present", w: 52 },
+          { key: "leave", label: "Leave Ded.", w: 62 },
+          { key: "gross", label: "Gross", w: 56 },
+          { key: "net", label: "Net", w: 56 },
+        ]
+      : [
+          { key: "idx", label: "Sl", w: 28 },
+          { key: "emp", label: "Employee", w: 132 },
+          { key: "basic", label: "Basic", w: 72 },
+          { key: "earn", label: "Earnings", w: 72 },
+          { key: "ded", label: "Deductions", w: 78 },
+          { key: "gross", label: "Gross", w: 72 },
+          { key: "net", label: "Net", w: 72 },
+        ];
+    // Fit columns to available page width (prevents right-side cut on attendance view)
+    const totalW = cols.reduce((s, c) => s + c.w, 0);
+    if (totalW > pageWidth) {
+      const scale = pageWidth / totalW;
+      cols = cols.map((c) => ({ ...c, w: Math.max(20, Math.floor(c.w * scale)) }));
+      // Fix rounding drift by adjusting the last column to exactly match page width
+      const drift = pageWidth - cols.reduce((s, c) => s + c.w, 0);
+      cols[cols.length - 1].w += drift;
+    }
+    const rowH = 20;
+
+    const drawHeader = (y: number) => {
+      let x = startX;
+      doc.fontSize(includeAttendance ? 8 : 9).fillColor("#000");
+      for (const c of cols) {
+        doc.save().fillColor("#f1f1f1").rect(x, y, c.w, rowH).fill().restore();
+        doc.strokeColor("#000").lineWidth(1).rect(x, y, c.w, rowH).stroke();
+        doc.text(c.label, x + 4, y + 6, {
+          width: c.w - 8,
+          align: c.key === "emp" ? "left" : "right",
+          lineBreak: false,
+        });
+        x += c.w;
+      }
+    };
+
+    const drawRow = (y: number, i: number, it: any) => {
+      const values: Record<string, string> = {
+        idx: String(i + 1),
+        emp: String(it.full_name || it.employee_id || "-"),
+        basic: money(it.basic_salary),
+        earn: money(it.earnings_total),
+        ded: money(it.deductions_total),
+        wd: String(it.working_days ?? "-"),
+        pd: String(it.present_days ?? "-"),
+        leave: money(it.leave_deductions || 0),
+        gross: money(it.gross_pay),
+        net: money(it.net_pay),
+      };
+      let x = startX;
+      doc.fontSize(9).fillColor("#111");
+      for (const c of cols) {
+        doc.strokeColor("#000").lineWidth(1).rect(x, y, c.w, rowH).stroke();
+        doc.text(values[c.key], x + 4, y + 6, { width: c.w - 8, align: c.key === "emp" ? "left" : "right" });
+        x += c.w;
+      }
+    };
+
+    let y = metaY + 34;
+    drawHeader(y);
+    y += rowH;
+
+    let totalGross = 0;
+    let totalNet = 0;
+    let totalDed = 0;
+
+    items.forEach((it: any, i: number) => {
+      if (y + rowH > doc.page.height - 70) {
+        doc.addPage();
+        y = doc.page.margins.top;
+        drawHeader(y);
+        y += rowH;
+      }
+      drawRow(y, i, it);
+      y += rowH;
+      totalGross += Number(it.gross_pay || 0);
+      totalNet += Number(it.net_pay || 0);
+      totalDed += Number(it.deductions_total || 0);
+    });
+
+    // Totals footer row
+    if (y + rowH > doc.page.height - 50) {
+      doc.addPage();
+      y = doc.page.margins.top;
+      drawHeader(y);
+      y += rowH;
+    }
+    const totalRow = {
+      full_name: "Total",
+      basic_salary: "",
+      earnings_total: "",
+      deductions_total: totalDed,
+      gross_pay: totalGross,
+      net_pay: totalNet,
+    };
+    drawRow(y, 0, { ...totalRow, employee_id: "Total" });
+    const footerY = doc.page.height - doc.page.margins.bottom - 10;
+    doc.fontSize(8).fillColor("#6b7280").text("Powered by Inovasi Tech Pvt. Ltd.", startX, footerY, {
+      width: pageWidth,
+      align: "right",
+    });
+
+    doc.end();
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    if (!res.headersSent) res.status(500).json({ error: error.message });
   }
 });
 
@@ -405,6 +657,8 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
   try {
     await client.query("BEGIN");
     const { title, frequency, pay_period_start, pay_period_end, pay_date, notes } = req.body;
+    // Always compute attendance; UI can choose to show/hide later
+    const includeAttendance: boolean = true;
 
     const normalizeDate = (v: any) => {
       if (!v) return v;
@@ -423,8 +677,8 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
     }
 
     const runInsert = await client.query(
-      `INSERT INTO payroll_runs (title, frequency, pay_period_start, pay_period_end, pay_date, notes, status, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,'processing',$7) RETURNING *`,
+      `INSERT INTO payroll_runs (title, frequency, pay_period_start, pay_period_end, pay_date, notes, status, include_attendance, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,'processing', true, $7) RETURNING *`,
       [title, frequency, periodStart, periodEnd, payDate, notes || null, req.userId || null]
     );
     const payrollRun = runInsert.rows[0];
@@ -439,6 +693,62 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
        FROM employee_salaries es
        WHERE es.status = 'active'`
     );
+
+    // Preload attendance aggregates (always computed; UI can hide/show)
+    type EmpAgg = {
+      working_days?: number;
+      present_days?: number;
+      unpaid_days?: number;
+    };
+    const empAggMap: Record<string, EmpAgg> = {};
+    // Load work hours & weekend policy to calculate working days (calendar-based)
+    let saturdayWork = false;
+    let sundayWork = false;
+    const workHoursRes = await client.query("SELECT value FROM settings WHERE key = 'work_hours' LIMIT 1");
+    if (workHoursRes.rows.length > 0) {
+      const v = workHoursRes.rows[0].value || {};
+      saturdayWork = Boolean(v?.saturdayWork);
+      sundayWork = Boolean(v?.sundayWork);
+    }
+    const businessDaysBetween = (start: string, end: string) => {
+      const s = new Date(start);
+      const e = new Date(end);
+      if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
+      let days = 0;
+      for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) {
+        const dow = d.getDay(); // 0 Sun .. 6 Sat
+        if (
+          (dow >= 1 && dow <= 5) || // Mon-Fri always working
+          (dow === 6 && saturdayWork) ||
+          (dow === 0 && sundayWork)
+        ) {
+          days += 1;
+        }
+      }
+      return days;
+    };
+
+    const defaultWorkingDays = businessDaysBetween(periodStart, periodEnd);
+
+    // Attendance aggregates: present/unpaid computation (no OT)
+    const attAggRes = await client.query(
+      `SELECT 
+         a.employee_id,
+         COUNT(*) FILTER (WHERE a.status IN ('present','late','half-day'))::int AS present_days,
+         COUNT(*) FILTER (WHERE a.status IN ('absent','leave'))::int       AS unpaid_days
+       FROM attendance a
+       WHERE a.date BETWEEN $1 AND $2
+       GROUP BY a.employee_id`,
+      [periodStart, periodEnd]
+    );
+    for (const r of attAggRes.rows) {
+      const key = String(r.employee_id);
+      empAggMap[key] = {
+        working_days: defaultWorkingDays,
+        present_days: Number(r.present_days || 0),
+        unpaid_days: Number(r.unpaid_days || 0),
+      };
+    }
 
     let totalGross = 0;
     let totalNet = 0;
@@ -493,17 +803,62 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
         };
       });
 
-      const gross = toNum(salary.basic_salary) + earnings;
+      // Attendance-aware aggregates
+      let workingDays: number | null = null;
+      let presentDays: number | null = null;
+      let leaveDeductions = 0;
+
+      // Attendance-based aggregates (no OT)
+      let agg = empAggMap[employeeUuid] || { working_days: defaultWorkingDays, present_days: 0, unpaid_days: 0 };
+      workingDays = Number(agg.working_days ?? defaultWorkingDays);
+      presentDays = Number(agg.present_days ?? 0);
+      let unpaidDays = Number(agg.unpaid_days ?? 0);
+
+      // Fallback safety: if both present/unpaid look zero but employee likely has rows,
+      // do a per-employee direct aggregate to avoid edge mismatches
+      if ((presentDays === 0 && unpaidDays === 0)) {
+        const direct = await client.query(
+          `SELECT 
+             COUNT(*) FILTER (WHERE status IN ('present','late','half-day'))::int AS present_days,
+             COUNT(*) FILTER (WHERE status IN ('absent','leave'))::int       AS unpaid_days
+           FROM attendance
+           WHERE employee_id = $1 AND date BETWEEN $2 AND $3`,
+          [employeeUuid, periodStart, periodEnd]
+        );
+        const row = direct.rows[0] || {};
+        presentDays = Number(row.present_days || 0);
+        unpaidDays = Number(row.unpaid_days || 0);
+      }
+
+      const wd = Math.max(0, Number.isFinite(workingDays) ? Number(workingDays) : 0);
+      const perDaySalary = wd > 0 ? (toNum(salary.basic_salary) / wd) : 0;
+      leaveDeductions = Number((unpaidDays * perDaySalary).toFixed(2));
+
+      const gross = toNum(salary.basic_salary) + earnings - leaveDeductions;
       const net = gross - deductions;
       totalGross += gross;
       totalNet += net;
 
       const runItemInsert = await client.query(
         `INSERT INTO payroll_run_items
-         (payroll_run_id, employee_id, employee_salary_id, basic_salary, earnings_total, deductions_total, gross_pay, net_pay, components)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
+         (payroll_run_id, employee_id, employee_salary_id, basic_salary, earnings_total, deductions_total, gross_pay, net_pay, components,
+          working_days, present_days, overtime_hours, overtime_earnings, leave_deductions)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,NULL,NULL,$12)
          RETURNING *`,
-        [payrollRun.id, employeeUuid, salary.employee_salary_id, salary.basic_salary, earnings, deductions, gross, net, JSON.stringify(detail)]
+        [
+          payrollRun.id,
+          employeeUuid,
+          salary.employee_salary_id,
+          salary.basic_salary,
+          earnings,
+          deductions,
+          gross,
+          net,
+          JSON.stringify(detail),
+          workingDays,
+          presentDays,
+          leaveDeductions,
+        ]
       );
       const runItem = runItemInsert.rows[0];
 
@@ -583,13 +938,125 @@ router.get("/payslips", authenticate, requireManagerOrAdmin, async (req, res) =>
   }
 });
 
+// Generate payslips for all items in a run (idempotent per item)
+router.post("/runs/:id/generate-payslips", authenticate, requireManagerOrAdmin, async (req: AuthRequest, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const runId = req.params.id;
+    const force = String(req.query.force || req.body?.force || "").toLowerCase() === "true" || req.body?.force === true;
+
+    const itemsRes = await client.query(
+      `SELECT pri.*, pr.pay_period_start, pr.pay_period_end, pr.pay_date
+       FROM payroll_run_items pri
+       JOIN payroll_runs pr ON pr.id = pri.payroll_run_id
+       WHERE pri.payroll_run_id = $1`,
+      [runId]
+    );
+
+    const generated: string[] = [];
+
+    // If force, clear existing payslips for this run first
+    if (force) {
+      await client.query("DELETE FROM payslips WHERE payroll_run_id = $1", [runId]);
+    }
+    for (const it of itemsRes.rows) {
+      const exists = await client.query("SELECT id FROM payslips WHERE payroll_run_item_id = $1 LIMIT 1", [it.id]);
+      if (exists.rows.length > 0) continue;
+
+      const ym = String(it.pay_date).slice(0, 7).replace("-", "");
+      // Deterministic, race-safe payslip number to avoid duplicate-number 500 errors
+      const payslipNumber = `PS-${ym}-${String(it.payroll_run_id).slice(0, 8)}-${String(it.id).slice(-4).padStart(4, "0")}`;
+
+      const insert = await client.query(
+        `INSERT INTO payslips
+         (payslip_number, payroll_run_id, payroll_run_item_id, employee_id, pay_period_start, pay_period_end, pay_date, gross_pay, deductions_total, net_pay, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'generated')
+         RETURNING id`,
+        [
+          payslipNumber,
+          it.payroll_run_id,
+          it.id,
+          it.employee_id,
+          it.pay_period_start,
+          it.pay_period_end,
+          it.pay_date,
+          it.gross_pay,
+          it.deductions_total,
+          it.net_pay,
+        ]
+      );
+      generated.push(insert.rows[0].id);
+    }
+    await client.query("COMMIT");
+    res.json({ generated: generated.length, payslip_ids: generated });
+  } catch (error: any) {
+    try { await client.query("ROLLBACK"); } catch {}
+    res.status(500).json({ error: error?.message || "Failed to generate payslips" });
+  } finally {
+    client.release();
+  }
+});
+
+// Delete a payroll run (removes payslips and items, then run)
+router.delete("/runs/:id", authenticate, requireManagerOrAdmin, async (req: AuthRequest, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const runId = req.params.id;
+    await client.query("DELETE FROM payslips WHERE payroll_run_id = $1", [runId]);
+    await client.query("DELETE FROM payroll_run_items WHERE payroll_run_id = $1", [runId]);
+    const del = await client.query("DELETE FROM payroll_runs WHERE id = $1 RETURNING id", [runId]);
+    await client.query("COMMIT");
+    if (del.rows.length === 0) return res.status(404).json({ error: "Run not found" });
+    res.json({ deleted: true });
+  } catch (error: any) {
+    try { await client.query("ROLLBACK"); } catch {}
+    res.status(500).json({ error: error?.message || "Failed to delete payroll run" });
+  } finally {
+    client.release();
+  }
+});
+
+// Alternate delete path (POST) for environments where DELETE may be blocked or route not reloaded
+router.post("/runs/:id/delete", authenticate, requireManagerOrAdmin, async (req: AuthRequest, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const runId = req.params.id;
+    await client.query("DELETE FROM payslips WHERE payroll_run_id = $1", [runId]);
+    await client.query("DELETE FROM payroll_run_items WHERE payroll_run_id = $1", [runId]);
+    const del = await client.query("DELETE FROM payroll_runs WHERE id = $1 RETURNING id", [runId]);
+    await client.query("COMMIT");
+    if (del.rows.length === 0) return res.status(404).json({ error: "Run not found" });
+    res.json({ deleted: true });
+  } catch (error: any) {
+    try { await client.query("ROLLBACK"); } catch {}
+    res.status(500).json({ error: error?.message || "Failed to delete payroll run" });
+  } finally {
+    client.release();
+  }
+});
 router.get("/payslips/:id/pdf", authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT p.*, e.full_name, e.employee_id as employee_code, pri.components
+      `SELECT 
+         p.*,
+         e.full_name, 
+         e.employee_id as employee_code, 
+         e.email as employee_email,
+         pri.components,
+         pri.basic_salary,
+         pri.working_days,
+         pri.present_days,
+         pri.overtime_hours,
+         pri.overtime_earnings,
+         pri.leave_deductions,
+         pr.include_attendance
        FROM payslips p
        JOIN employees e ON e.id = p.employee_id
        LEFT JOIN payroll_run_items pri ON pri.id = p.payroll_run_item_id
+       LEFT JOIN payroll_runs pr ON pr.id = p.payroll_run_id
        WHERE p.id = $1`,
       [req.params.id]
     );
@@ -597,6 +1064,7 @@ router.get("/payslips/:id/pdf", authenticate, requireManagerOrAdmin, async (req,
     const p = result.rows[0];
 
     res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Cache-Control", "no-store, max-age=0");
     res.setHeader("Content-Disposition", `attachment; filename="${p.payslip_number}.pdf"`);
 
     const doc = new PDFDocument({ margin: 40 });
@@ -606,107 +1074,198 @@ router.get("/payslips/:id/pdf", authenticate, requireManagerOrAdmin, async (req,
     const startX = doc.page.margins.left;
     const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
     const fmtDate = (v: any) => (v ? String(v).slice(0, 10) : "");
-    const money = (n: any) =>
-      new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n || 0));
+    const currency = (n: any) => new Intl.NumberFormat("en-BD", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(Number(n || 0));
 
-    // Header (Brand + Title)
-    doc.fontSize(18).text("HRM", { align: "center" });
-    doc.moveDown(0.2);
-    doc.fontSize(11).fillColor("#555").text("Salary Slip", { align: "center" });
-    doc.moveDown(0.3);
-    doc.fillColor("#000");
+    // Title
+    doc.fontSize(16).fillColor("#111").text("Salary Slip", { align: "center" });
+    doc.fontSize(9).fillColor("#666").text(
+      new Date(String(p.pay_date || p.created_at || new Date())).toLocaleString("en-US", { month: "long", year: "numeric" }),
+      { align: "center" }
+    );
+    doc.moveDown(0.5);
 
-    // Section: Employee Information (table-like)
-    let y = doc.y + 6;
-    const sectionTitle = (t: string) => {
-      doc.fontSize(10).fillColor("#000").text(t, startX, y);
-      y = doc.y + 4;
-      doc.strokeColor("#bbb").moveTo(startX, y).lineTo(startX + pageWidth, y).stroke();
-      y += 8;
+    // Box rendering helpers (thicker line + crisp joins)
+    doc.lineJoin("miter").lineCap("butt");
+    const drawBox = (x: number, y: number, w: number, h: number) => {
+      doc.strokeColor("#000").lineWidth(1.5).rect(x, y, w, h).stroke();
     };
-    const row = (leftLabel: string, leftVal: string, rightLabel: string, rightVal: string) => {
-      const col = pageWidth / 2;
-      const lh = 16;
-      doc.fontSize(9).fillColor("#666").text(leftLabel, startX, y);
-      doc.fontSize(10).fillColor("#000").text(leftVal || "-", startX, y + 10);
-      doc.fontSize(9).fillColor("#666").text(rightLabel, startX + col, y);
-      doc.fontSize(10).fillColor("#000").text(rightVal || "-", startX + col, y + 10);
-      y += lh + 12;
-      doc.strokeColor("#eee").moveTo(startX, y).lineTo(startX + pageWidth, y).stroke();
-      y += 6;
+    const drawGrid = (x: number, y: number, colWidths: number[], rowHeights: number[]) => {
+      const totalW = colWidths.reduce((s, n) => s + n, 0);
+      const totalH = rowHeights.reduce((s, n) => s + n, 0);
+      // outer border
+      doc.strokeColor("#000").lineWidth(1.5).rect(x, y, totalW, totalH).stroke();
+      // verticals
+      let vx = x;
+      for (let i = 0; i < colWidths.length - 1; i++) {
+        vx += colWidths[i];
+        doc.strokeColor("#000").lineWidth(1.5).moveTo(vx, y).lineTo(vx, y + totalH).stroke();
+      }
+      // horizontals
+      let hy = y;
+      for (let i = 0; i < rowHeights.length - 1; i++) {
+        hy += rowHeights[i];
+        doc.strokeColor("#000").lineWidth(1.5).moveTo(x, hy).lineTo(x + totalW, hy).stroke();
+      }
+    };
+    const fillHeader = (x: number, y: number, w: number, h: number) => {
+      doc.save().fillColor("#f0f0f0").rect(x, y, w, h).fill().restore();
+      doc.strokeColor("#000").lineWidth(1.2).rect(x, y, w, h).stroke();
+    };
+    const cell = (x: number, y: number, w: number, h: number, label: string, val: string) => {
+      drawBox(x, y, w, h);
+      doc.fontSize(8).fillColor("#444").text(label, x + 6, y + 4);
+      doc.fontSize(10).fillColor("#000").text(val || "-", x + 6, y + 16, { width: w - 12 });
     };
 
-    sectionTitle("Employee Information");
-    row("Employee Name", String(p.full_name || "-"), "Employee ID", String(p.employee_code || "-"));
-    row("Pay Period", `${fmtDate(p.pay_period_start)} - ${fmtDate(p.pay_period_end)}`, "Pay Date", fmtDate(p.pay_date));
+    // Employee Information table (2 columns x 4 rows)
+    let y = doc.y + 8;
+    const colW = pageWidth / 3;
+    // Section header band
+    fillHeader(startX, y, pageWidth, 16);
+    doc.fontSize(10).fillColor("#000").text("Employee Information", startX + 6, y + 3);
+    y = doc.y + 6;
+    const rowH = 34;
+    // 3x3 grid drawn explicitly
+    drawGrid(startX, y, [colW, colW, colW], [rowH, rowH, rowH]);
+    // row 1
+    cell(startX, y, colW, rowH, "Employee Name", String(p.full_name || "-"));
+    cell(startX + colW, y, colW, rowH, "Employee ID", String(p.employee_code || "-"));
+    cell(startX + colW * 2, y, colW, rowH, "Email", String(p.employee_email || "-"));
+    // row 2
+    cell(startX, y + rowH, colW, rowH, "Basic Salary", currency(p.basic_salary || 0));
+    cell(startX + colW, y + rowH, colW, rowH, "Pay Period", `${fmtDate(p.pay_period_start)} - ${fmtDate(p.pay_period_end)}`);
+    cell(startX + colW * 2, y + rowH, colW, rowH, "Pay Date", fmtDate(p.pay_date));
+    // row 3
+    cell(startX, y + rowH * 2, colW, rowH, "Bank Name", "-");
+    cell(startX + colW, y + rowH * 2, colW, rowH, "Account Number", "-");
+    cell(startX + colW * 2, y + rowH * 2, colW, rowH, "Generated On", fmtDate(p.created_at));
 
-    // Section: Salary Details (two-column grid with totals)
-    y += 6;
-    doc.fontSize(10).fillColor("#000").text("Salary Details", startX, y);
+    // Salary Details section (Attendance Summary removed by request)
+    // Move below full 3-row Employee Information grid
+    y += rowH * 3 + 14;
+    fillHeader(startX, y, pageWidth, 16);
+    doc.fontSize(10).fillColor("#000").text("Salary Details", startX + 6, y + 3);
     y = doc.y + 8;
 
+    // Build earnings/deductions arrays
     const items = Array.isArray(p.components) ? p.components : [];
     const earnings = items.filter((it: any) => it?.type === "earning");
     const deductions = items.filter((it: any) => it?.type === "deduction");
 
-    const half = pageWidth / 2;
-    const nameW = half * 0.6;
-    const amtW = half * 0.4;
+    // Prepend Basic Salary to earnings
+    earnings.unshift({ component_name: "Basic Salary", amount: Number(p.basic_salary || 0) });
+    // Append Unpaid Leave deduction row if applicable
+    if (Number(p.leave_deductions || 0) > 0) {
+      deductions.push({ component_name: "Unpaid Leave", amount: Number(p.leave_deductions || 0) });
+    }
 
-    // Table headers
-    doc.fontSize(10).fillColor("#000").text("Earnings", startX, y);
-    doc.text("Deductions", startX + half, y);
-    y += 16;
-    doc.strokeColor("#ddd").moveTo(startX, y).lineTo(startX + pageWidth, y).stroke();
-    y += 6;
+    const leftX = startX;
+    const rightX = startX + pageWidth / 2;
+    const tableW = pageWidth / 2;
+    const headH = 22;
+    const lineH = 24;
+    const nameColW = tableW * 0.7;
+    const amtColW = tableW * 0.3;
 
-    const rows = Math.max(earnings.length, deductions.length, 1);
+    // headers with two columns each (Name | Amount)
+    const drawHeader = (x: number, title: string) => {
+      fillHeader(x, y, tableW, headH);
+      // column separators
+      doc.strokeColor("#000").lineWidth(1.2).moveTo(x + nameColW, y).lineTo(x + nameColW, y + headH).stroke();
+      doc.strokeColor("#000").lineWidth(1.2).rect(x, y, tableW, headH).stroke();
+      doc.fontSize(10).fillColor("#000").text(title, x + 6, y + 6);
+      doc.fontSize(10).fillColor("#000").text("Amount", x + nameColW + 6, y + 6);
+    };
+    drawHeader(leftX, "Earnings");
+    drawHeader(rightX, "Deductions");
+
+    let ly = y + headH;
+    let ry = y + headH;
     let totalE = 0;
     let totalD = 0;
+
+    const renderRow = (x: number, yy: number, name: string, amt?: number) => {
+      // horizontal line for row
+      doc.strokeColor("#000").lineWidth(1.2).moveTo(x, yy).lineTo(x + tableW, yy).stroke();
+      // vertical separator
+      doc.strokeColor("#000").lineWidth(1.2).moveTo(x + nameColW, yy).lineTo(x + nameColW, yy + lineH).stroke();
+      // outer right edge
+      doc.strokeColor("#000").lineWidth(1.2).moveTo(x + tableW, yy).lineTo(x + tableW, yy + lineH).stroke();
+      // left edge
+      doc.strokeColor("#000").lineWidth(1.2).moveTo(x, yy).lineTo(x, yy + lineH).stroke();
+      // bottom edge
+      doc.strokeColor("#000").lineWidth(1.2).moveTo(x, yy + lineH).lineTo(x + tableW, yy + lineH).stroke();
+      doc.fontSize(9).fillColor("#222").text(String(name || ""), x + 6, yy + 7, { width: nameColW - 12 });
+      doc.fontSize(10).fillColor("#000").text(amt == null ? "" : currency(amt), x + nameColW + 6, yy + 6, { width: amtColW - 12, align: "right" });
+    };
+    // Render only required rows (no extra empty placeholders)
+    const rows = Math.max(earnings.length, deductions.length, 1);
     for (let i = 0; i < rows; i++) {
       const e = earnings[i];
       const d = deductions[i];
       if (e) {
-        const v = Number(e.amount || 0);
+        const v = Number(e?.amount || 0);
         totalE += v;
-        doc.fontSize(10).fillColor("#222").text(String(e.component_name || "—"), startX, y, { width: nameW });
-        doc.text(money(v), startX + nameW, y, { width: amtW, align: "right" });
+        renderRow(leftX, ly, String(e?.component_name || ""), v);
+      } else {
+        renderRow(leftX, ly, "", undefined);
       }
       if (d) {
-        const v = Number(d.amount || 0);
+        const v = Number(d?.amount || 0);
         totalD += v;
-        doc.fontSize(10).fillColor("#222").text(String(d.component_name || "—"), startX + half, y, { width: nameW });
-        doc.text(money(v), startX + half + nameW, y, { width: amtW, align: "right" });
+        renderRow(rightX, ry, String(d?.component_name || ""), v);
+      } else {
+        renderRow(rightX, ry, "", undefined);
       }
-      y += 16;
-      doc.strokeColor("#f0f0f0").moveTo(startX, y).lineTo(startX + pageWidth, y).stroke();
-      y += 4;
+      ly += lineH;
+      ry += lineH;
     }
 
-    // Totals row
-    y += 2;
-    doc.fontSize(10).fillColor("#000").text("Total Earnings", startX, y, { width: nameW });
-    doc.text(money(totalE), startX + nameW, y, { width: amtW, align: "right" });
-    doc.text("Total Deductions", startX + half, y, { width: nameW });
-    doc.text(money(totalD), startX + half + nameW, y, { width: amtW, align: "right" });
+    // Ensure both panels align and draw totals row as header-style
+    const tY = Math.max(ly, ry);
+    // totals boxes
+    fillHeader(leftX, tY, tableW, headH);
+    fillHeader(rightX, tY, tableW, headH);
+    // column separators on totals
+    drawBox(leftX, tY, nameColW, headH);
+    drawBox(leftX + nameColW, tY, amtColW, headH);
+    drawBox(rightX, tY, nameColW, headH);
+    drawBox(rightX + nameColW, tY, amtColW, headH);
+    // labels & values
+    doc.fontSize(10).fillColor("#000").text("Total Earnings", leftX + 6, tY + 6);
+    doc.fontSize(10).fillColor("#000").text(currency(totalE), leftX + nameColW + 6, tY + 5, { width: amtColW - 12, align: "right" });
+    doc.fontSize(10).fillColor("#000").text("Total Deductions", rightX + 6, tY + 6);
+    doc.fontSize(10).fillColor("#000").text(currency(totalD), rightX + nameColW + 6, tY + 5, { width: amtColW - 12, align: "right" });
 
     // Net Salary bar
-    y += 26;
-    const net = Number(p.net_pay != null ? p.net_pay : (totalE - totalD));
-    doc.strokeColor("#ddd").moveTo(startX, y).lineTo(startX + pageWidth, y).stroke();
-    y += 10;
-    doc.fontSize(11).fillColor("#000").text("Net Salary (Take Home)", startX, y, { width: pageWidth * 0.6 });
-    doc.fontSize(13).fillColor("#111").text(money(net), startX + pageWidth * 0.6, y - 2, { width: pageWidth * 0.4, align: "right" });
-    y += 24;
+    const netY = tY + headH + 14;
+    doc.strokeColor("#cfcfcf").lineWidth(1).moveTo(startX, netY).lineTo(startX + pageWidth, netY).stroke();
+    const net = Number(p.net_pay || (totalE - totalD));
+    // Emphasized net row with colored background, stronger spacing, and bold value
+    const netRowY = netY + 8;
+    const netRowH = 30;
+    doc.save().fillColor("#e8f2ff").rect(startX, netRowY, pageWidth, netRowH).fill().restore();
+    drawBox(startX, netRowY, pageWidth, netRowH);
+    doc.fontSize(12).fillColor("#003a8c").text("Net Salary (Take Home)", startX + 8, netRowY + 9, { width: pageWidth * 0.6 });
+    doc.fontSize(16).fillColor("#0b5ed7").text(currency(net), startX + pageWidth * 0.6, netRowY + 6, { width: pageWidth * 0.4 - 8, align: "right" });
 
-    // Footer note
+    // Footer area with extra spacing for a professional layout
+    const footerY = doc.page.height - doc.page.margins.bottom - 22;
     doc.fontSize(8).fillColor("#666").text(
       "This is a computer-generated payslip and does not require a signature.",
       startX,
-      y,
+      footerY,
       { width: pageWidth, align: "center" }
     );
-
+    doc.fontSize(8).fillColor("#666").text(
+      "Powered by Innovasi Tech Pvt. Ltd.",
+      startX,
+      footerY + 10,
+      { width: pageWidth, align: "right" }
+    );
     doc.end();
   } catch (error: any) {
     if (!res.headersSent) res.status(500).json({ error: error.message });

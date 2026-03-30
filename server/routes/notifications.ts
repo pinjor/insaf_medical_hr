@@ -56,10 +56,31 @@ router.get("/", authenticate, async (req: AuthRequest, res) => {
 // Get unread notification count
 router.get("/unread-count", authenticate, async (req: AuthRequest, res) => {
   try {
-    const result = await pool.query(
-      "SELECT COUNT(*) as count FROM notifications WHERE user_id = $1 AND read = false",
-      [req.userId]
-    );
+    const { types } = req.query;
+    let query = `
+      SELECT COUNT(*) as count
+      FROM notifications n
+      WHERE n.user_id = $1
+        AND n.read = false
+    `;
+    const params: any[] = [req.userId];
+
+    // Keep unread count consistent with the default feed filter
+    if (types === undefined) {
+      query += ` AND n.type NOT LIKE 'expense%' AND n.type NOT LIKE 'shift%' AND n.type NOT LIKE 'roster%'`;
+    }
+    if (typeof types === "string" && types.trim().length > 0) {
+      const typeList = types
+        .split(",")
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0);
+      if (typeList.length > 0) {
+        params.push(typeList);
+        query += ` AND n.type = ANY($${params.length})`;
+      }
+    }
+
+    const result = await pool.query(query, params);
 
     res.json({ count: parseInt(result.rows[0].count) || 0 });
   } catch (error: any) {

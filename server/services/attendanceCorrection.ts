@@ -163,22 +163,47 @@ export const attendanceCorrectionService = {
       
       // Map common variations to valid statuses
       const statusMap: Record<string, string> = {
+        // present-like
         'on-time': 'present',
         'ontime': 'present',
         'on time': 'present',
+        'on-duty': 'present',
+        'onduty': 'present',
+        'on duty': 'present',
+        'wfh': 'present',
+        'work from home': 'present',
+        'work-from-home': 'present',
+        'remote': 'present',
+        'office': 'present',
+        // half day
         'halfday': 'half-day',
         'half day': 'half-day',
+        // early leave
         'earlyleave': 'early-leave',
         'early leave': 'early-leave',
+        'early': 'early-leave',
+        // weekly off / holiday
         'weeklyoff': 'weekly-off',
         'weekly off': 'weekly-off',
+        'weekend': 'weekly-off',
+        'public holiday': 'holiday',
+        'holiday': 'holiday',
+        // absent/leave variants
+        'unpaid leave': 'leave',
+        'without pay': 'leave',
+        'sick': 'leave',
+        'sl': 'leave',
+        'al': 'leave',
+        'pl': 'leave',
+        'lop': 'leave', // loss of pay
+        'awol': 'absent',
       };
       
       if (normalizedStatus && statusMap[normalizedStatus]) {
         normalizedStatus = statusMap[normalizedStatus];
       }
       
-      // Default to 'present' if status is invalid
+      // Default to 'present' if status is invalid (strict allow-list)
       if (!normalizedStatus || !validAttendanceStatuses.includes(normalizedStatus)) {
         console.warn(`[AttendanceCorrection] Invalid requested_status: "${request.requested_status}", defaulting to "present"`);
         normalizedStatus = 'present';

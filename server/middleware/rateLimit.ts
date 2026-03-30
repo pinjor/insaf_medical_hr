@@ -57,8 +57,9 @@ export const rateLimit = (options: RateLimitOptions) => {
 
 // Pre-configured rate limiters
 export const loginRateLimit = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // 5 attempts
+  // In development, allow more retries to avoid local lockout during testing.
+  windowMs: process.env.NODE_ENV === "production" ? 15 * 60 * 1000 : 5 * 60 * 1000,
+  max: process.env.NODE_ENV === "production" ? 5 : 20,
   message: "Too many login attempts. Please try again later.",
   keyGenerator: (req) => {
     // Track by both IP and email for better security

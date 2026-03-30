@@ -7,7 +7,6 @@ import { ProfileHeader } from "@/components/employee/ProfileHeader";
 import { PersonalInfo } from "@/components/employee/PersonalInfo";
 import { AttendanceHistory } from "@/components/employee/AttendanceHistory";
 import { LeaveBalance } from "@/components/employee/LeaveBalance";
-import { AssignedShifts } from "@/components/employee/AssignedShifts";
 import { ChangePassword } from "@/components/employee/ChangePassword";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEmployee } from "@/hooks/useEmployees";
@@ -78,12 +77,11 @@ const EmployeeProfile = () => {
         className="mt-6"
       >
         <Tabs defaultValue="personal" className="w-full">
-          <TabsList className={`grid w-full ${isOwnProfile ? "grid-cols-5" : "grid-cols-4"} lg:w-auto lg:inline-grid`}>
+          <TabsList className={`grid w-full ${isOwnProfile ? "grid-cols-4" : "grid-cols-3"} lg:w-auto lg:inline-grid`}>
             <TabsTrigger value="personal">Personal Info</TabsTrigger>
             {isOwnProfile && <TabsTrigger value="password">Password</TabsTrigger>}
             <TabsTrigger value="attendance">Attendance</TabsTrigger>
             <TabsTrigger value="leave">Leave Balance</TabsTrigger>
-            <TabsTrigger value="shifts">Shifts</TabsTrigger>
           </TabsList>
 
           <TabsContent value="personal" className="mt-6">
@@ -104,9 +102,6 @@ const EmployeeProfile = () => {
             <LeaveBalance employeeId={employee.id} />
           </TabsContent>
 
-          <TabsContent value="shifts" className="mt-6">
-            <AssignedShifts employeeId={employee.id} />
-          </TabsContent>
         </Tabs>
       </motion.div>
     </>

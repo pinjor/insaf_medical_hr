@@ -147,15 +147,32 @@ router.get("/:id/manager", authenticate, async (req: AuthRequest, res) => {
 });
 
 // Get employee by ID (must be last to avoid conflicts)
-router.get("/:id", authenticate, async (req, res) => {
+router.get("/:id", authenticate, async (req: AuthRequest, res) => {
   try {
+    if (!req.userId) {
+      return res.status(401).json({ error: "User not authenticated" });
+    }
+
+    const actor = await pool.query("SELECT role FROM users WHERE id = $1", [req.userId]);
+    if (actor.rows.length === 0) {
+      return res.status(401).json({ error: "User not found" });
+    }
+    const role = String(actor.rows[0].role || "employee");
+
     const result = await pool.query("SELECT * FROM employees WHERE id = $1", [
       req.params.id,
     ]);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "Employee not found" });
     }
-    res.json(result.rows[0]);
+    const employee = result.rows[0];
+
+    // RBAC: employee can only view own profile; admin/manager can view any profile
+    if (role === "employee" && String(employee.user_id) !== String(req.userId)) {
+      return res.status(403).json({ error: "You can only view your own employee record" });
+    }
+
+    res.json(employee);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -222,7 +239,7 @@ router.post("/", authenticate, requireManagerOrAdmin, async (req: AuthRequest, r
         
         devLog("[POST /employees] Creating new user with default password for email:", email);
         const newUser = await client.query(
-          "INSERT INTO users (email, password_hash, full_name, role) VALUES ($1, $2, $3, $4) RETURNING id",
+          "INSERT INTO users (email, password_hash, full_name, role, must_change_password) VALUES ($1, $2, $3, $4, true) RETURNING id",
           [email, passwordHash, full_name || email.split("@")[0], "employee"]
         );
         finalUserId = newUser.rows[0].id;

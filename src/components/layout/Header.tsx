@@ -23,20 +23,21 @@ export const Header = () => {
   const { user, signOut } = useAuth();
   const { confirm, Dialog } = useConfirmDialog();
   const { data: currentEmployee } = useCurrentEmployee();
+  const notificationTypes = [
+    "leave_request_pending",
+    "leave_request_approved",
+    "leave_request_rejected",
+    "attendance_reconciliation_pending",
+    "attendance_reconciliation_approved",
+    "attendance_reconciliation_rejected",
+  ];
   // Only show attendance and leave related notifications
   const { data: notifications = [], isLoading: notificationsLoading } = useNotifications(
     undefined,
     10,
-    [
-      "leave_request_pending",
-      "leave_request_approved",
-      "leave_request_rejected",
-      "attendance_reconciliation_pending",
-      "attendance_reconciliation_approved",
-      "attendance_reconciliation_rejected",
-    ]
+    notificationTypes
   );
-  const { data: unreadCount = 0 } = useUnreadNotificationCount();
+  const { data: unreadCount = 0 } = useUnreadNotificationCount(notificationTypes);
   const markAsRead = useMarkNotificationAsRead();
   const markAllAsRead = useMarkAllNotificationsAsRead();
   const deleteNotification = useDeleteNotification();

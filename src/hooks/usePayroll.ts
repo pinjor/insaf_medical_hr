@@ -191,6 +191,13 @@ export const useGeneratePayslipFromRunItem = () => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["payroll", "payslips"] });
       qc.invalidateQueries({ queryKey: ["payroll", "runs"] });
+      qc.invalidateQueries({
+        predicate: (q) =>
+          Array.isArray(q.queryKey) &&
+          q.queryKey[0] === "payroll" &&
+          q.queryKey[1] === "runs" &&
+          q.queryKey[q.queryKey.length - 1] === "items",
+      });
       toast.success("Payslip generated");
     },
     onError: (error: any) => toast.error(error.message || "Failed to generate payslip"),
@@ -206,5 +213,47 @@ export const useImportPayrollRuns = () => {
       toast.success(`Imported ${data.inserted} payroll run(s)`);
     },
     onError: (error: any) => toast.error(error.message || "Failed to import payroll runs"),
+  });
+};
+
+export const useDeletePayrollRun = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: payrollService.deleteRun,
+    onSuccess: () => {
+      qc.invalidateQueries({
+        predicate: (q) => Array.isArray(q.queryKey) && q.queryKey[0] === "payroll" && q.queryKey[1] === "runs",
+      });
+      qc.invalidateQueries({ queryKey: ["payroll", "payslips"] });
+      toast.success("Payroll run deleted");
+    },
+    onError: (error: any) => toast.error(error.message || "Failed to delete payroll run"),
+  });
+};
+
+export const useGeneratePayslipsForRun = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: payrollService.generatePayslipsForRun,
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ["payroll", "payslips"] });
+      toast.success(`${data.generated} payslip(s) generated`);
+    },
+    onError: (error: any) => toast.error(error.message || "Failed to generate payslips"),
+  });
+};
+export const useUpdateRunAttendance = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, include }: { id: string; include: boolean }) =>
+      payrollService.updateRunAttendance(id, include),
+    onSuccess: () => {
+      // Refresh runs and this run's items (columns visibility/values respond immediately)
+      qc.invalidateQueries({
+        predicate: (q) => Array.isArray(q.queryKey) && q.queryKey[0] === "payroll" && q.queryKey[1] === "runs",
+      });
+      toast.success("Attendance visibility updated for this run");
+    },
+    onError: (error: any) => toast.error(error.message || "Failed to update attendance flag"),
   });
 };
