@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useChangePassword } from "@/hooks/useAuth";
-import { toast } from "sonner";
 
 export const ChangePassword = () => {
   const { t } = useTranslation();
@@ -17,33 +16,42 @@ export const ChangePassword = () => {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
 
   const changePassword = useChangePassword();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSuccessMessage("");
+    setErrorMessage("");
 
     if (!currentPassword || !newPassword || !confirmPassword) {
-      setSuccessMessage("");
-      toast.error(t("profileComponents.allFieldsRequired"));
+      setErrorMessage(t("profileComponents.allFieldsRequired"));
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setSuccessMessage("");
-      toast.error(t("profileComponents.passwordsNoMatch"));
+      setErrorMessage(t("profileComponents.passwordsNoMatch"));
       return;
     }
 
     if (newPassword.length < 8) {
-      setSuccessMessage("");
-      toast.error(t("profileComponents.passwordMin8"));
+      setErrorMessage(t("profileComponents.passwordMin8"));
       return;
     }
 
     if (currentPassword === newPassword) {
-      setSuccessMessage("");
-      toast.error(t("profileComponents.passwordMustDiffer"));
+      setErrorMessage(t("profileComponents.passwordMustDiffer"));
+      return;
+    }
+
+    const complexityErrors: string[] = [];
+    if (!/[a-z]/.test(newPassword)) complexityErrors.push(t("profileComponents.passwordNeedsLowercase"));
+    if (!/[A-Z]/.test(newPassword)) complexityErrors.push(t("profileComponents.passwordNeedsUppercase"));
+    if (!/\d/.test(newPassword)) complexityErrors.push(t("profileComponents.passwordNeedsNumber"));
+    if (!/[@$!%*?&]/.test(newPassword)) complexityErrors.push(t("profileComponents.passwordNeedsSpecial"));
+    if (complexityErrors.length > 0) {
+      setErrorMessage(complexityErrors.join(" "));
       return;
     }
 
@@ -56,8 +64,10 @@ export const ChangePassword = () => {
       setNewPassword("");
       setConfirmPassword("");
       setSuccessMessage(t("profileComponents.passwordSuccess"));
-    } catch (error) {
+    } catch (error: any) {
       setSuccessMessage("");
+      const details = Array.isArray(error?.details) ? error.details.join(" ") : "";
+      setErrorMessage(details || error?.message || t("settingsPage.passwordChangeFailed"));
     }
   };
 
@@ -81,6 +91,11 @@ export const ChangePassword = () => {
         {successMessage ? (
           <div className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
             {successMessage}
+          </div>
+        ) : null}
+        {errorMessage ? (
+          <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {errorMessage}
           </div>
         ) : null}
         <div className="space-y-2">

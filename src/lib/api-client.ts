@@ -120,6 +120,9 @@ class ApiClient {
       const httpError = new Error(errorMessage) as any;
       httpError.status = response.status;
       httpError.response = response;
+      if (error?.details) {
+        httpError.details = error.details;
+      }
       throw httpError;
     }
 

@@ -26,6 +26,7 @@ import { useSettings, useUpdateSettings } from "@/hooks/useSettings";
 import { authService } from "@/services/auth";
 import { Eye, EyeOff } from "lucide-react";
 import { useRole } from "@/hooks/useRole";
+import { useAuth } from "@/contexts/AuthContext";
 
 function buildSettingsSchemas(t: TFunction) {
   const passwordSchema = z
@@ -126,6 +127,7 @@ const Settings = () => {
   const { t } = useTranslation();
   const schemas = useMemo(() => buildSettingsSchemas(t), [t]);
   const { isAdmin } = useRole();
+  const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [activeSection, setActiveSection] = useState("organization");
@@ -135,12 +137,21 @@ const Settings = () => {
       setActiveSection(seg);
     }
   }, [pathname]);
+  // Force security section if user must change password
+  useEffect(() => {
+    if (user?.must_change_password && activeSection !== "security") {
+      setActiveSection("security");
+      navigate("/settings/security", { replace: true });
+    }
+  }, [user?.must_change_password]);
   const { data: settings, isLoading: settingsLoading } = useSettings();
   const updateSettings = useUpdateSettings();
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [passwordSuccessMessage, setPasswordSuccessMessage] = useState("");
+  const [passwordErrorMessage, setPasswordErrorMessage] = useState("");
 
   const orgForm = useForm<OrganizationFormData>({
     resolver: zodResolver(schemas.organization),
@@ -301,16 +312,49 @@ const Settings = () => {
   };
 
   const handlePasswordChange = async (data: PasswordFormData) => {
+    setPasswordSuccessMessage("");
+    setPasswordErrorMessage("");
+    if (data.currentPassword === data.newPassword) {
+      passwordForm.setError("newPassword", {
+        type: "manual",
+        message: t("profileComponents.passwordMustDiffer"),
+      });
+      return;
+    }
+
+    const complexityErrors: string[] = [];
+    if (!/[a-z]/.test(data.newPassword)) complexityErrors.push(t("profileComponents.passwordNeedsLowercase"));
+    if (!/[A-Z]/.test(data.newPassword)) complexityErrors.push(t("profileComponents.passwordNeedsUppercase"));
+    if (!/\d/.test(data.newPassword)) complexityErrors.push(t("profileComponents.passwordNeedsNumber"));
+    if (!/[@$!%*?&]/.test(data.newPassword)) complexityErrors.push(t("profileComponents.passwordNeedsSpecial"));
+    if (complexityErrors.length > 0) {
+      passwordForm.setError("newPassword", {
+        type: "manual",
+        message: complexityErrors.join(" "),
+      });
+      return;
+    }
+
     try {
       setIsChangingPassword(true);
       await authService.changePassword({
         currentPassword: data.currentPassword,
         newPassword: data.newPassword,
       });
-      toast.success(t("settingsPage.passwordChanged"));
+      setPasswordSuccessMessage(t("settingsPage.passwordChanged"));
       passwordForm.reset();
+      // If this was a forced first-change, log out and redirect to login
+      if (user?.must_change_password) {
+        try {
+          await signOut();
+        } finally {
+          navigate("/login", { replace: true });
+        }
+        return;
+      }
     } catch (error: any) {
-      toast.error(error.message || t("settingsPage.passwordChangeFailed"));
+      const details = Array.isArray(error?.details) ? error.details.join(" ") : "";
+      setPasswordErrorMessage(details || error.message || t("settingsPage.passwordChangeFailed"));
     } finally {
       setIsChangingPassword(false);
     }
@@ -357,7 +401,7 @@ const Settings = () => {
             {isAdmin ? t("settingsPage.subtitleAdmin") : t("settingsPage.subtitleUser")}
           </p>
         </div>
-        {isAdmin && (
+        {isAdmin && !user?.must_change_password && (
           <Button 
             className="gradient-primary text-primary-foreground shadow-glow"
             onClick={() => handleSave(activeSection)}
@@ -386,7 +430,7 @@ const Settings = () => {
         className="space-y-6"
       >
           {/* Organization Settings */}
-          {activeSection === "organization" && isAdmin && (
+          {activeSection === "organization" && isAdmin && !user?.must_change_password && (
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -472,7 +516,7 @@ const Settings = () => {
           )}
 
           {/* Work Hours Settings */}
-          {activeSection === "work-hours" && isAdmin && (
+          {activeSection === "work-hours" && isAdmin && !user?.must_change_password && (
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -585,7 +629,7 @@ const Settings = () => {
           )}
 
           {/* Weekend Settings */}
-          {activeSection === "weekend" && isAdmin && (
+          {activeSection === "weekend" && isAdmin && !user?.must_change_password && (
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -676,7 +720,7 @@ const Settings = () => {
           )}
 
           {/* Leave Settings */}
-          {activeSection === "leave" && isAdmin && (
+          {activeSection === "leave" && isAdmin && !user?.must_change_password && (
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -754,7 +798,7 @@ const Settings = () => {
           )}
 
           {/* Roles & Permissions - hidden */}
-          {false && activeSection === "roles" && isAdmin && (
+          {false && activeSection === "roles" && isAdmin && !user?.must_change_password && (
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -804,7 +848,7 @@ const Settings = () => {
           )}
 
           {/* Notifications */}
-          {activeSection === "notifications" && isAdmin && (
+          {activeSection === "notifications" && isAdmin && !user?.must_change_password && (
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -871,6 +915,16 @@ const Settings = () => {
                     </p>
                   </div>
                   <form onSubmit={passwordForm.handleSubmit(handlePasswordChange)} className="space-y-4">
+                    {passwordSuccessMessage ? (
+                      <div className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+                        {passwordSuccessMessage}
+                      </div>
+                    ) : null}
+                    {passwordErrorMessage ? (
+                      <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                        {passwordErrorMessage}
+                      </div>
+                    ) : null}
                     <div className="space-y-2">
                       <Label htmlFor="currentPassword">{t("settingsPage.currentPassword")}</Label>
                       <div className="relative">
@@ -930,6 +984,7 @@ const Settings = () => {
                           {passwordForm.formState.errors.newPassword.message}
                         </p>
                       )}
+                      <p className="text-xs text-muted-foreground">{t("profileComponents.passwordHint")}</p>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="confirmPassword">{t("settingsPage.confirmNewPassword")}</Label>
@@ -981,10 +1036,10 @@ const Settings = () => {
                   </form>
                 </div>
 
-                <Separator />
+                {!user?.must_change_password && <Separator />}
 
                 {/* Other Security Settings */}
-                <div className="space-y-3">
+                {!user?.must_change_password && <div className="space-y-3">
                   <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                     <div>
                       <p className="text-sm font-medium">{t("settingsPage.twoFactor")}</p>
@@ -1016,7 +1071,7 @@ const Settings = () => {
                     <Label className="text-sm font-medium mb-2 block">{t("settingsPage.sessionTimeoutMinutes")}</Label>
                     <Input type="number" defaultValue="30" min="5" max="480" className="w-32" />
                   </div>
-                </div>
+                </div>}
               </CardContent>
             </Card>
           )}

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { apiClient } from "@/lib/api-client";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -41,6 +41,7 @@ const AuthContext = createContext<AuthContextType>(defaultAuthContext);
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const configuredIdleMinutes = Number(import.meta.env.VITE_IDLE_TIMEOUT_MINUTES ?? 15);
   const idleMinutes =
     Number.isFinite(configuredIdleMinutes) && configuredIdleMinutes > 0
@@ -146,6 +147,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       apiClient.setToken(response.token || null);
       setToken(response.token ? "bearer-session" : "cookie-session");
       setUser(response.user);
+      
+      // If backend requires password change, force redirect to security page
+      if (response.user?.must_change_password) {
+        navigate("/settings/security", { replace: true });
+      }
       
       // Store remember me preference
       if (rememberMe) {
