@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -27,15 +28,13 @@ import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 
-const expenseSchema = z.object({
-  category_id: z.string().min(1, "Category is required"),
-  title: z.string().min(1, "Title is required"),
-  amount: z.number().min(0.01, "Amount must be greater than 0"),
-  expense_date: z.string().min(1, "Date is required"),
-  description: z.string().optional(),
-});
-
-type ExpenseFormData = z.infer<typeof expenseSchema>;
+type ExpenseFormData = {
+  category_id: string;
+  title: string;
+  amount: number;
+  expense_date: string;
+  description?: string;
+};
 
 interface ExpenseClaimDialogProps {
   open: boolean;
@@ -43,10 +42,22 @@ interface ExpenseClaimDialogProps {
 }
 
 export const ExpenseClaimDialog = ({ open, onOpenChange }: ExpenseClaimDialogProps) => {
+  const { t } = useTranslation();
   const createExpense = useCreateExpense();
   const { data: categories = [] } = useExpenseCategories();
   const { data: currentEmployee } = useCurrentEmployee();
   const queryClient = useQueryClient();
+  const expenseSchema = useMemo(
+    () =>
+      z.object({
+        category_id: z.string().min(1, t("expensesPage.claimFieldRequired")),
+        title: z.string().min(1, t("expensesPage.claimFieldRequired")),
+        amount: z.number().min(0.01, t("expensesPage.claimFieldRequired")),
+        expense_date: z.string().min(1, t("expensesPage.claimFieldRequired")),
+        description: z.string().optional(),
+      }),
+    [t]
+  );
 
   const {
     register,
@@ -68,7 +79,7 @@ export const ExpenseClaimDialog = ({ open, onOpenChange }: ExpenseClaimDialogPro
 
   const onSubmit = async (data: ExpenseFormData) => {
     if (!currentEmployee?.id) {
-      toast.error("Employee information not found");
+      toast.error(t("expensesPage.claimError"));
       return;
     }
 
@@ -123,12 +134,12 @@ export const ExpenseClaimDialog = ({ open, onOpenChange }: ExpenseClaimDialogPro
       // Wait a bit more to ensure the refetch completes and UI updates
       await new Promise(resolve => setTimeout(resolve, 200));
       
-      toast.success("Expense claim submitted successfully!");
+      toast.success(t("expensesPage.claimSubmitted"));
       reset();
       onOpenChange(false);
     } catch (error: any) {
       console.error("[ExpenseClaimDialog] Error creating expense:", error);
-      const errorMessage = error?.response?.data?.error || error?.message || "Failed to submit expense claim";
+      const errorMessage = error?.response?.data?.error || error?.message || t("expensesPage.claimError");
       toast.error(errorMessage);
     }
   };
@@ -137,20 +148,20 @@ export const ExpenseClaimDialog = ({ open, onOpenChange }: ExpenseClaimDialogPro
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Submit Expense Claim</DialogTitle>
+          <DialogTitle>{t("expensesPage.newClaim")}</DialogTitle>
           <DialogDescription>
-            Submit a new expense claim for approval.
+            {t("expensesPage.subtitle")}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="category_id">Category *</Label>
+            <Label htmlFor="category_id">{t("expensesPage.csvCategory")} *</Label>
             <Select
               value={watch("category_id") || ""}
               onValueChange={(value) => setValue("category_id", value)}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select category" />
+                <SelectValue placeholder={t("expensesPage.claimSelectCategory")} />
               </SelectTrigger>
               <SelectContent>
                 {categories.map((category) => (
@@ -166,11 +177,11 @@ export const ExpenseClaimDialog = ({ open, onOpenChange }: ExpenseClaimDialogPro
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="title">Title *</Label>
+            <Label htmlFor="title">{t("expensesPage.csvTitle")} *</Label>
             <Input
               id="title"
               {...register("title")}
-              placeholder="Expense title"
+              placeholder={t("expensesPage.untitled")}
             />
             {errors.title && (
               <p className="text-sm text-destructive">{errors.title.message}</p>
@@ -179,7 +190,7 @@ export const ExpenseClaimDialog = ({ open, onOpenChange }: ExpenseClaimDialogPro
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="amount">Amount (BDT) *</Label>
+              <Label htmlFor="amount">{t("expensesPage.csvAmount")} (BDT) *</Label>
               <Input
                 id="amount"
                 type="number"
@@ -193,7 +204,7 @@ export const ExpenseClaimDialog = ({ open, onOpenChange }: ExpenseClaimDialogPro
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="expense_date">Date *</Label>
+              <Label htmlFor="expense_date">{t("expensesPage.csvDate")} *</Label>
               <Input
                 id="expense_date"
                 type="date"
@@ -207,11 +218,11 @@ export const ExpenseClaimDialog = ({ open, onOpenChange }: ExpenseClaimDialogPro
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
+            <Label htmlFor="description">{t("expensesPage.csvDescription")}</Label>
             <Textarea
               id="description"
               {...register("description")}
-              placeholder="Additional details about this expense"
+              placeholder={t("expensesPage.claimDescriptionPh")}
               rows={4}
             />
           </div>
@@ -223,16 +234,16 @@ export const ExpenseClaimDialog = ({ open, onOpenChange }: ExpenseClaimDialogPro
               onClick={() => onOpenChange(false)}
               disabled={createExpense.isPending}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createExpense.isPending}>
               {createExpense.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Submitting...
+                  {t("expensesPage.claimSubmitting")}
                 </>
               ) : (
-                "Submit Claim"
+                t("expensesPage.claimSubmitBtn")
               )}
             </Button>
           </DialogFooter>

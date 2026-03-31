@@ -7,8 +7,10 @@ import { useRole } from "@/hooks/useRole";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { format, startOfDay, endOfDay } from "date-fns";
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
 export const UpcomingShifts = () => {
+  const { t, i18n } = useTranslation();
   const { isAdmin, isManagerOrAdmin } = useRole();
   const { data: currentEmployee } = useCurrentEmployee();
   const today = new Date();
@@ -65,10 +67,14 @@ export const UpcomingShifts = () => {
     >
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-lg font-semibold text-foreground">
-          {isAdmin || isManagerOrAdmin ? "Today's Shifts" : "My Shifts"}
+          {isAdmin || isManagerOrAdmin ? t("dashboard.todayShifts") : t("dashboard.myShifts")}
         </h3>
         <span className="text-xs font-medium text-muted-foreground bg-muted px-3 py-1 rounded-full">
-          {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
+          {new Date().toLocaleDateString(i18n.language?.startsWith("bn") ? "bn-BD" : "en-US", {
+            weekday: "long",
+            month: "short",
+            day: "numeric",
+          })}
         </span>
       </div>
       <div className="space-y-3">
@@ -77,7 +83,7 @@ export const UpcomingShifts = () => {
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
           </div>
         ) : shiftsByTemplate.length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-4">No shifts scheduled for today</p>
+          <p className="text-sm text-muted-foreground text-center py-4">{t("dashboard.noShiftsToday")}</p>
         ) : (
           shiftsByTemplate.map((shift, index) => (
           <motion.div
@@ -106,7 +112,11 @@ export const UpcomingShifts = () => {
                     ? "bg-warning/10 text-warning"
                     : "bg-muted text-muted-foreground"
                 }`}>
-                  {shift.status}
+                  {shift.status === "active"
+                    ? t("dashboard.shiftStatusActive")
+                    : shift.status === "upcoming"
+                    ? t("dashboard.shiftStatusUpcoming")
+                    : t("dashboard.shiftStatusScheduled")}
                 </span>
               </div>
               <div className="flex items-center gap-4 text-sm text-muted-foreground">
@@ -120,7 +130,7 @@ export const UpcomingShifts = () => {
                 </span>
                 <span className="flex items-center gap-1">
                   <Users className="w-3 h-3" />
-                  {shift.employees} employees
+                  {t("dashboard.shiftEmployeeCount", { count: shift.employees })}
                 </span>
               </div>
             </div>

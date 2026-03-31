@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { Clock, Sun, Moon, Sunset } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "react-i18next";
 
 interface Shift {
   id: string;
@@ -10,13 +11,6 @@ interface Shift {
   icon: "morning" | "day" | "evening" | "night";
   isActive: boolean;
 }
-
-const shifts: Shift[] = [
-  { id: "1", name: "Morning", startTime: "06:00", endTime: "14:00", icon: "morning", isActive: false },
-  { id: "2", name: "Day", startTime: "09:00", endTime: "17:00", icon: "day", isActive: true },
-  { id: "3", name: "Evening", startTime: "14:00", endTime: "22:00", icon: "evening", isActive: false },
-  { id: "4", name: "Night", startTime: "22:00", endTime: "06:00", icon: "night", isActive: false },
-];
 
 const iconMap = {
   morning: Sun,
@@ -33,6 +27,13 @@ const colorMap = {
 };
 
 export const ShiftIndicator = () => {
+  const { t } = useTranslation();
+  const shifts: Shift[] = [
+    { id: "1", name: t("shiftIndicator.morning"), startTime: "06:00", endTime: "14:00", icon: "morning", isActive: false },
+    { id: "2", name: t("shiftIndicator.day"), startTime: "09:00", endTime: "17:00", icon: "day", isActive: true },
+    { id: "3", name: t("shiftIndicator.evening"), startTime: "14:00", endTime: "22:00", icon: "evening", isActive: false },
+    { id: "4", name: t("shiftIndicator.night"), startTime: "22:00", endTime: "06:00", icon: "night", isActive: false },
+  ];
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -41,8 +42,8 @@ export const ShiftIndicator = () => {
       className="bg-card rounded-xl p-6 shadow-card border border-border/50"
     >
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-foreground">Shift Schedule</h3>
-        <span className="text-sm text-muted-foreground">Today</span>
+        <h3 className="text-lg font-semibold text-foreground">{t("shiftIndicator.title")}</h3>
+        <span className="text-sm text-muted-foreground">{t("shiftIndicator.today")}</span>
       </div>
 
       <div className="space-y-3">
@@ -82,7 +83,7 @@ export const ShiftIndicator = () => {
                       shift.isActive ? "text-inherit" : "text-muted-foreground"
                     )}
                   >
-                    {shift.name} Shift
+                    {t("shiftIndicator.shiftName", { name: shift.name })}
                   </p>
                   <p
                     className={cn(
@@ -104,7 +105,7 @@ export const ShiftIndicator = () => {
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-success"></span>
                   </span>
-                  <span className="text-xs font-medium">Active</span>
+                  <span className="text-xs font-medium">{t("shiftIndicator.active")}</span>
                 </motion.div>
               )}
             </motion.div>

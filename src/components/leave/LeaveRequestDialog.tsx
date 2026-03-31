@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import { useCreateLeaveRequest, useLeaveTypes } from "@/hooks/useLeave";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { Loader2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 const leaveRequestSchema = z.object({
   leave_type_id: z.string().min(1, "Leave type is required"),
@@ -48,6 +49,7 @@ interface LeaveRequestDialogProps {
 }
 
 export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogProps) => {
+  const { t } = useTranslation();
   const createLeaveRequest = useCreateLeaveRequest();
   const { data: leaveTypes = [] } = useLeaveTypes();
   const { data: currentEmployee } = useCurrentEmployee();
@@ -83,7 +85,7 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
 
   const onSubmit = async (data: LeaveRequestFormData) => {
     if (!currentEmployee?.id) {
-      toast.error("Employee information not found");
+      toast.error(t("leavePage.employeeInfoNotFound"));
       return;
     }
 
@@ -108,20 +110,20 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Request Leave</DialogTitle>
+          <DialogTitle>{t("leavePage.requestLeave")}</DialogTitle>
           <DialogDescription>
-            Submit a leave request for approval.
+            {t("leaveRequestDialog.description")}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="leave_type_id">Leave Type *</Label>
+            <Label htmlFor="leave_type_id">{t("leaveRequestDialog.leaveType")} *</Label>
             <Select
               value={watch("leave_type_id")}
               onValueChange={(value) => setValue("leave_type_id", value)}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select leave type" />
+                <SelectValue placeholder={t("leaveRequestDialog.selectLeaveType")} />
               </SelectTrigger>
               <SelectContent>
                 {leaveTypes.map((type) => (
@@ -138,7 +140,7 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="start_date">Start Date *</Label>
+              <Label htmlFor="start_date">{t("leaveRequestDialog.startDate")} *</Label>
               <Input
                 id="start_date"
                 type="date"
@@ -150,7 +152,7 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="end_date">End Date *</Label>
+              <Label htmlFor="end_date">{t("leaveRequestDialog.endDate")} *</Label>
               <Input
                 id="end_date"
                 type="date"
@@ -166,17 +168,17 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
           {calculatedDays > 0 && (
             <div className="p-3 bg-muted rounded-lg">
               <p className="text-sm text-muted-foreground">
-                Total Days: <span className="font-semibold text-foreground">{calculatedDays}</span>
+                {t("leaveRequestDialog.totalDays")}: <span className="font-semibold text-foreground">{calculatedDays}</span>
               </p>
             </div>
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="reason">Reason *</Label>
+            <Label htmlFor="reason">{t("leaveRequestDialog.reason")} *</Label>
             <Textarea
               id="reason"
               {...register("reason")}
-              placeholder="Please provide a reason for your leave request"
+              placeholder={t("leaveRequestDialog.reasonPlaceholder")}
               rows={4}
             />
             {errors.reason && (
@@ -191,16 +193,16 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
               onClick={() => onOpenChange(false)}
               disabled={createLeaveRequest.isPending}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createLeaveRequest.isPending}>
               {createLeaveRequest.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Submitting...
+                  {t("leaveRequestDialog.submitting")}
                 </>
               ) : (
-                "Submit Request"
+                t("leaveRequestDialog.submitRequest")
               )}
             </Button>
           </DialogFooter>

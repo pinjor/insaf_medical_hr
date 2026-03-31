@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { expenseService, Expense } from "@/services/expenses";
 import { toast } from "sonner";
+import i18n from "@/i18n/config";
 
 export const useExpenseCategories = () => {
   return useQuery({
@@ -69,7 +70,7 @@ export const useCreateExpense = () => {
     },
     onError: (error: any) => {
       console.error("[useCreateExpense] Error:", error);
-      const errorMessage = error?.response?.data?.error || error?.message || "Failed to submit expense claim";
+      const errorMessage = error?.response?.data?.error || error?.message || i18n.t("expensesPage.claimError");
       toast.error(errorMessage);
     },
   });
@@ -95,10 +96,10 @@ export const useUpdateExpenseStatus = () => {
       queryClient.invalidateQueries({ queryKey: ["expenses"] });
       // Also specifically invalidate queries with employeeId to ensure "My Expenses" refreshes
       // Note: We don't know the employeeId here, so invalidating all is safer
-      toast.success("Expense status updated successfully!");
+      toast.success(i18n.t("expensesPage.statusUpdatedSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to update expense status");
+      toast.error(error.message || i18n.t("expensesPage.statusUpdatedFailed"));
     },
   });
 };

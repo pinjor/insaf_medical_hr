@@ -1,5 +1,7 @@
 # Production Ready Runbook
 
+For **each server** (additional prod hosts, DR, or a new client), use [DEPLOYMENT_SERVER_TEMPLATE.md](./DEPLOYMENT_SERVER_TEMPLATE.md) so host-specific values (URL, PM2 name, secrets) stay consistent and traceable.
+
 ## 1) Pre-Deployment Gate
 
 - Frontend build must pass: `npm run build`

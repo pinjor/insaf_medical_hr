@@ -22,14 +22,16 @@ import {
 } from "@/hooks/useAttendanceCorrections";
 import { AttendanceCorrectionRequest } from "@/services/attendanceCorrections";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
+import { useTranslation } from "react-i18next";
 
-const statusConfig = {
-  pending: { label: "Pending", color: "bg-warning/10 text-warning", icon: Clock },
-  approved: { label: "Approved", color: "bg-success/10 text-success", icon: CheckCircle },
-  rejected: { label: "Rejected", color: "bg-destructive/10 text-destructive", icon: XCircle },
-};
+const statusConfig = (t: (k: string, o?: any) => string) => ({
+  pending: { label: t("attendanceCorrections.statusPending"), color: "bg-warning/10 text-warning", icon: Clock },
+  approved: { label: t("attendanceCorrections.statusApproved"), color: "bg-success/10 text-success", icon: CheckCircle },
+  rejected: { label: t("attendanceCorrections.statusRejected"), color: "bg-destructive/10 text-destructive", icon: XCircle },
+});
 
 export const PendingCorrectionsPanel = () => {
+  const { t } = useTranslation();
   const { data: requests = [], isLoading } = usePendingCorrectionRequests();
   const approveRequest = useApproveCorrectionRequest();
   const rejectRequest = useRejectCorrectionRequest();
@@ -104,9 +106,9 @@ export const PendingCorrectionsPanel = () => {
         className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 p-12 text-center"
       >
         <CheckCircle className="w-12 h-12 mx-auto text-success mb-4" />
-        <h3 className="text-lg font-semibold text-foreground mb-2">No Pending Requests</h3>
+        <h3 className="text-lg font-semibold text-foreground mb-2">{t("attendanceCorrections.noPending")}</h3>
         <p className="text-sm text-muted-foreground">
-          All attendance correction requests have been reviewed.
+          {t("attendanceCorrections.noPendingDesc")}
         </p>
       </motion.div>
     );
@@ -122,21 +124,21 @@ export const PendingCorrectionsPanel = () => {
         <div className="p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-lg font-bold text-foreground">Pending Correction Requests</h3>
+              <h3 className="text-lg font-bold text-foreground">{t("attendanceCorrections.pendingRequests")}</h3>
               <p className="text-sm text-muted-foreground mt-1">
-                {requests.length} request{requests.length !== 1 ? "s" : ""} awaiting review
+                {t("attendanceCorrections.awaitingReview", { count: requests.length })}
               </p>
             </div>
             <Badge className="bg-warning/10 text-warning border-warning/20">
               <Clock className="w-3 h-3 mr-1" />
-              {requests.length} Pending
+              {t("attendanceCorrections.pendingCount", { count: requests.length })}
             </Badge>
           </div>
         </div>
 
         <div className="divide-y divide-border/50">
           {requests.map((request, index) => {
-            const status = statusConfig[request.status];
+            const status = statusConfig(t)[request.status];
             const StatusIcon = status.icon;
 
             return (
@@ -155,7 +157,7 @@ export const PendingCorrectionsPanel = () => {
                         <div className="flex items-center gap-2">
                           <User className="w-4 h-4 text-muted-foreground" />
                           <span className="font-semibold text-foreground">
-                            {request.employee_name || "Unknown Employee"}
+                            {request.employee_name || t("leavePage.unknownEmployee")}
                           </span>
                           {request.employee_code && (
                             <span className="text-sm text-muted-foreground">
@@ -173,22 +175,24 @@ export const PendingCorrectionsPanel = () => {
                       {request.correction_type === "in_time" || request.correction_type === "out_time" ? (
                         <div className="flex items-center gap-2 text-sm">
                           <span className="text-muted-foreground">
-                            Correct {request.correction_type === "in_time" ? "In Time" : "Out Time"}:
+                            {t("attendanceCorrections.correctTimeLabel", {
+                              type: request.correction_type === "in_time" ? t("attendanceCorrections.inTime") : t("attendanceCorrections.outTime"),
+                            })}
                           </span>
                           <Badge variant="outline" className="border-primary text-primary font-mono">
-                            {request.corrected_time || "N/A"}
+                            {request.corrected_time || t("common.na")}
                           </Badge>
                           {request.correction_type === "in_time" && request.attendance_id && (
                             <span className="text-xs text-muted-foreground">
-                              (Current: {request.current_status})
+                              ({t("attendanceCorrections.current")}: {request.current_status})
                             </span>
                           )}
                         </div>
                       ) : (
                         <div className="flex items-center gap-2 text-sm">
-                          <span className="text-muted-foreground">Change from:</span>
+                          <span className="text-muted-foreground">{t("attendanceCorrections.changeFrom")}</span>
                           <Badge variant="outline">{request.current_status}</Badge>
-                          <span className="text-muted-foreground">to:</span>
+                          <span className="text-muted-foreground">{t("common.to")}:</span>
                           <Badge variant="outline" className="border-primary text-primary">
                             {request.requested_status}
                           </Badge>
@@ -199,7 +203,7 @@ export const PendingCorrectionsPanel = () => {
 
                   {/* Reason */}
                   <div>
-                    <p className="text-sm font-medium text-foreground mb-1">Reason:</p>
+                    <p className="text-sm font-medium text-foreground mb-1">{t("leaveRequestDialog.reason")}:</p>
                     <p className="text-sm text-muted-foreground bg-muted/50 p-3 rounded-lg">
                       {request.reason}
                     </p>
@@ -208,7 +212,7 @@ export const PendingCorrectionsPanel = () => {
                   {/* Supporting Notes */}
                   {request.supporting_notes && (
                     <div>
-                      <p className="text-sm font-medium text-foreground mb-1">Supporting Notes:</p>
+                      <p className="text-sm font-medium text-foreground mb-1">{t("attendanceCorrections.supportingNotes")}:</p>
                       <p className="text-sm text-muted-foreground bg-muted/50 p-3 rounded-lg">
                         {request.supporting_notes}
                       </p>
@@ -218,7 +222,7 @@ export const PendingCorrectionsPanel = () => {
                   {/* Timestamp */}
                   <div className="flex items-center gap-1 text-xs text-muted-foreground">
                     <Clock className="w-3 h-3" />
-                    Submitted: {format(new Date(request.created_at), "PPp")}
+                    {t("attendanceCorrections.submittedAt")}: {format(new Date(request.created_at), "PPp")}
                   </div>
 
                   {/* Actions */}
@@ -230,7 +234,7 @@ export const PendingCorrectionsPanel = () => {
                       disabled={approveRequest.isPending || rejectRequest.isPending}
                     >
                       <CheckCircle className="w-4 h-4 mr-1" />
-                      Approve
+                      {t("common.approve")}
                     </Button>
                     <Button
                       size="sm"
@@ -239,7 +243,7 @@ export const PendingCorrectionsPanel = () => {
                       disabled={approveRequest.isPending || rejectRequest.isPending}
                     >
                       <XCircle className="w-4 h-4 mr-1" />
-                      Reject
+                      {t("leavePage.reject")}
                     </Button>
                   </div>
                 </div>
@@ -253,7 +257,7 @@ export const PendingCorrectionsPanel = () => {
       <Dialog open={approveDialogOpen} onOpenChange={setApproveDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Approve Correction Request</DialogTitle>
+            <DialogTitle>{t("attendanceCorrections.approveRequestTitle")}</DialogTitle>
             <DialogDescription>
               Approve the attendance correction request for {selectedRequest?.employee_name} on{" "}
               {selectedRequest && format(new Date(selectedRequest.request_date), "PPP")}
@@ -261,33 +265,35 @@ export const PendingCorrectionsPanel = () => {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="approve-notes">Approval Notes (Optional)</Label>
+              <Label htmlFor="approve-notes">{t("attendanceCorrections.approvalNotesOptional")}</Label>
               <Textarea
                 id="approve-notes"
                 value={reviewNotes}
                 onChange={(e) => setReviewNotes(e.target.value)}
-                placeholder="Add any notes about this approval..."
+                placeholder={t("attendanceCorrections.approvalNotesPlaceholder")}
                 className="min-h-[100px]"
               />
             </div>
             <div className="bg-muted/50 p-3 rounded-lg space-y-2 text-sm">
-              <p className="font-medium">Request Details:</p>
+              <p className="font-medium">{t("common.details")}:</p>
               {selectedRequest?.correction_type === "in_time" || selectedRequest?.correction_type === "out_time" ? (
                 <div>
                   <span className="text-muted-foreground">
-                    Correct {selectedRequest.correction_type === "in_time" ? "In Time" : "Out Time"}:
+                    {t("attendanceCorrections.correctTimeLabel", {
+                      type: selectedRequest.correction_type === "in_time" ? t("attendanceCorrections.inTime") : t("attendanceCorrections.outTime"),
+                    })}
                   </span>{" "}
                   <Badge variant="outline" className="ml-1 border-primary text-primary font-mono">
-                    {selectedRequest.corrected_time || "N/A"}
+                    {selectedRequest.corrected_time || t("common.na")}
                   </Badge>
                 </div>
               ) : (
                 <div>
-                  <span className="text-muted-foreground">From:</span>{" "}
+                  <span className="text-muted-foreground">{t("attendancePage.from")}:</span>{" "}
                   <Badge variant="outline" className="ml-1">
                     {selectedRequest?.current_status}
                   </Badge>
-                  <span className="text-muted-foreground ml-2">To:</span>{" "}
+                  <span className="text-muted-foreground ml-2">{t("attendancePage.to")}:</span>{" "}
                   <Badge variant="outline" className="ml-1 border-primary text-primary">
                     {selectedRequest?.requested_status}
                   </Badge>
@@ -305,7 +311,7 @@ export const PendingCorrectionsPanel = () => {
               }}
               disabled={approveRequest.isPending}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button
               className="bg-success/10 text-success hover:bg-success/20 border-success/20"
@@ -315,12 +321,12 @@ export const PendingCorrectionsPanel = () => {
               {approveRequest.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Approving...
+                  {t("attendanceCorrections.approving")}
                 </>
               ) : (
                 <>
                   <CheckCircle className="w-4 h-4 mr-2" />
-                  Approve Request
+                  {t("attendanceCorrections.approveRequest")}
                 </>
               )}
             </Button>
@@ -332,7 +338,7 @@ export const PendingCorrectionsPanel = () => {
       <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reject Correction Request</DialogTitle>
+            <DialogTitle>{t("attendanceCorrections.rejectRequestTitle")}</DialogTitle>
             <DialogDescription>
               Reject the attendance correction request for {selectedRequest?.employee_name} on{" "}
               {selectedRequest && format(new Date(selectedRequest.request_date), "PPP")}
@@ -341,41 +347,43 @@ export const PendingCorrectionsPanel = () => {
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="reject-notes">
-                Rejection Reason <span className="text-destructive">*</span>
+                {t("attendanceCorrections.rejectionReason")} <span className="text-destructive">*</span>
               </Label>
               <Textarea
                 id="reject-notes"
                 value={reviewNotes}
                 onChange={(e) => setReviewNotes(e.target.value)}
-                placeholder="Please provide a reason for rejecting this request..."
+                placeholder={t("attendanceCorrections.rejectionReasonPlaceholder")}
                 className="min-h-[100px]"
                 required
               />
               {!reviewNotes.trim() && (
                 <p className="text-sm text-destructive flex items-center gap-1">
                   <AlertCircle className="w-4 h-4" />
-                  Rejection reason is required
+                  {t("attendanceCorrections.rejectionReasonRequired")}
                 </p>
               )}
             </div>
             <div className="bg-muted/50 p-3 rounded-lg space-y-2 text-sm">
-              <p className="font-medium">Request Details:</p>
+              <p className="font-medium">{t("common.details")}:</p>
               {selectedRequest?.correction_type === "in_time" || selectedRequest?.correction_type === "out_time" ? (
                 <div>
                   <span className="text-muted-foreground">
-                    Correct {selectedRequest.correction_type === "in_time" ? "In Time" : "Out Time"}:
+                    {t("attendanceCorrections.correctTimeLabel", {
+                      type: selectedRequest.correction_type === "in_time" ? t("attendanceCorrections.inTime") : t("attendanceCorrections.outTime"),
+                    })}
                   </span>{" "}
                   <Badge variant="outline" className="ml-1 border-primary text-primary font-mono">
-                    {selectedRequest.corrected_time || "N/A"}
+                    {selectedRequest.corrected_time || t("common.na")}
                   </Badge>
                 </div>
               ) : (
                 <div>
-                  <span className="text-muted-foreground">From:</span>{" "}
+                  <span className="text-muted-foreground">{t("attendancePage.from")}:</span>{" "}
                   <Badge variant="outline" className="ml-1">
                     {selectedRequest?.current_status}
                   </Badge>
-                  <span className="text-muted-foreground ml-2">To:</span>{" "}
+                  <span className="text-muted-foreground ml-2">{t("attendancePage.to")}:</span>{" "}
                   <Badge variant="outline" className="ml-1 border-primary text-primary">
                     {selectedRequest?.requested_status}
                   </Badge>
@@ -393,7 +401,7 @@ export const PendingCorrectionsPanel = () => {
               }}
               disabled={rejectRequest.isPending}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button
               variant="destructive"
@@ -403,12 +411,12 @@ export const PendingCorrectionsPanel = () => {
               {rejectRequest.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Rejecting...
+                  {t("attendanceCorrections.rejecting")}
                 </>
               ) : (
                 <>
                   <XCircle className="w-4 h-4 mr-2" />
-                  Reject Request
+                  {t("attendanceCorrections.rejectRequest")}
                 </>
               )}
             </Button>

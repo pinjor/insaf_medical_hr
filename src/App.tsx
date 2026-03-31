@@ -21,6 +21,7 @@ import BiometricIntegration from "./pages/BiometricIntegration";
 import Payroll from "./pages/Payroll";
 import PayrollRunDetail from "./pages/PayrollRunDetail";
 import NotFound from "./pages/NotFound";
+import { DocumentLang } from "@/components/DocumentLang";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -37,6 +38,7 @@ const App = () => (
       <TooltipProvider>
         {/* Toaster hidden */}
         <BrowserRouter>
+          <DocumentLang />
           <Routes>
             {/* Public routes */}
             <Route path="/login" element={<Login />} />

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import { Camera, X, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ export const ImageUpload = ({
   disabled = false,
   name
 }: ImageUploadProps) => {
+  const { t } = useTranslation();
   const [preview, setPreview] = useState<string | null>(currentImage || null);
   const [uploading, setUploading] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -42,13 +44,13 @@ export const ImageUpload = ({
 
     // Validate file type
     if (!file.type.startsWith("image/")) {
-      toast.error("Please select a valid image file");
+      toast.error(t("profileComponents.imageUpload.invalidFileType"));
       return;
     }
 
     // Validate file size (max 5MB)
     if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image size must be less than 5MB");
+      toast.error(t("profileComponents.imageUpload.fileTooLarge"));
       return;
     }
 
@@ -62,15 +64,15 @@ export const ImageUpload = ({
         setPreview(base64String);
         onImageChange(base64String);
         setUploading(false);
-        toast.success("Image uploaded successfully");
+        toast.success(t("profileComponents.imageUpload.uploadSuccess"));
       };
       reader.onerror = () => {
-        toast.error("Failed to read image file");
+        toast.error(t("profileComponents.imageUpload.readFailed"));
         setUploading(false);
       };
       reader.readAsDataURL(file);
     } catch (error) {
-      toast.error("Failed to process image");
+      toast.error(t("profileComponents.imageUpload.readFailed"));
       setUploading(false);
     }
   };
@@ -81,7 +83,7 @@ export const ImageUpload = ({
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
-    toast.success("Image removed");
+    toast.success(t("profileComponents.imageUpload.removeSuccess"));
   };
 
   const getInitials = (name?: string) => {
@@ -111,7 +113,7 @@ export const ImageUpload = ({
         ) : (
           <img
             src={displayImage}
-            alt="Profile"
+            alt={t("profileComponents.imageUpload.alt")}
             className="w-full h-full object-cover"
             onError={() => {
               // Fallback to initials if image fails to load

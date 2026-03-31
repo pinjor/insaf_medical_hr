@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import i18n from "@/i18n/config";
 import {
   attendanceCorrectionService,
   AttendanceCorrectionRequest,
@@ -51,10 +52,10 @@ export const useCreateCorrectionRequest = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["attendance-corrections"] });
       queryClient.invalidateQueries({ queryKey: ["attendance"] }); // Refresh attendance data
-      toast.success("Correction request submitted successfully!");
+      toast.success(i18n.t("attendanceCorrections.submittedSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to submit correction request");
+      toast.error(error.message || i18n.t("attendanceCorrections.submitFailed"));
     },
   });
 };
@@ -74,10 +75,10 @@ export const useApproveCorrectionRequest = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["attendance-corrections"] });
       queryClient.invalidateQueries({ queryKey: ["attendance"] }); // Refresh attendance data
-      toast.success("Correction request approved successfully!");
+      toast.success(i18n.t("attendanceCorrections.approvedSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to approve correction request");
+      toast.error(error.message || i18n.t("attendanceCorrections.approveFailed"));
     },
   });
 };
@@ -92,10 +93,10 @@ export const useRejectCorrectionRequest = () => {
     mutationFn: ({ id, data }) => attendanceCorrectionService.rejectRequest(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["attendance-corrections"] });
-      toast.success("Correction request rejected");
+      toast.success(i18n.t("attendanceCorrections.rejectedSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to reject correction request");
+      toast.error(error.message || i18n.t("attendanceCorrections.rejectFailed"));
     },
   });
 };
@@ -110,10 +111,10 @@ export const useCancelCorrectionRequest = () => {
     mutationFn: (id) => attendanceCorrectionService.cancelRequest(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["attendance-corrections"] });
-      toast.success("Correction request cancelled");
+      toast.success(i18n.t("attendanceCorrections.cancelledSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to cancel correction request");
+      toast.error(error.message || i18n.t("attendanceCorrections.cancelFailed"));
     },
   });
 };

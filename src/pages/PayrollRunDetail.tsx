@@ -7,6 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { usePayrollRuns, usePayrollRunItems, useGeneratePayslipFromRunItem } from "@/hooks/usePayroll";
 import { Switch } from "@/components/ui/switch";
 import { payrollService } from "@/services/payroll";
+import { useTranslation } from "react-i18next";
 // Inline side-panel (non-modal) for components breakdown (keeps table visible)
 
 const currency = (n: any) => Number(n || 0).toFixed(2);
@@ -28,6 +29,7 @@ function countBusinessDays(startDate: any, endDate: any): number {
 }
 
 const PayrollRunDetail = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { id } = useParams();
 
@@ -61,7 +63,7 @@ const PayrollRunDetail = () => {
           <ArrowLeft className="w-5 h-5" />
         </Button>
         <div>
-          <h1 className="text-2xl font-bold">{run?.title || "Payroll Run"}</h1>
+          <h1 className="text-2xl font-bold">{run?.title || t("payrollRunDetail.fallbackTitle")}</h1>
         </div>
         <div className="flex-1" />
         {id && (
@@ -82,12 +84,12 @@ const PayrollRunDetail = () => {
               URL.revokeObjectURL(url);
             }}
           >
-            Export PDF
+            {t("payrollRunDetail.exportPdf")}
           </Button>
         )}
         {run && (
           <Badge className={run.status === "completed" ? "bg-success/10 text-success" : "bg-info/10 text-info"}>
-            {run.status}
+            {run.status === "completed" ? t("payroll.completed") : run.status}
           </Badge>
         )}
       </div>
@@ -95,18 +97,18 @@ const PayrollRunDetail = () => {
       {run && (
         <Card>
           <CardContent className="p-6">
-            <h2 className="text-lg font-semibold mb-4">Payroll Run Details</h2>
+            <h2 className="text-lg font-semibold mb-4">{t("payrollRunDetail.detailsTitle")}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <div className="text-sm text-muted-foreground">Pay Period</div>
+                <div className="text-sm text-muted-foreground">{t("payroll.payPeriod")}</div>
                 <div className="mt-1 font-medium">{fmt(run.pay_period_start)} - {fmt(run.pay_period_end)}</div>
               </div>
               <div>
-                <div className="text-sm text-muted-foreground">Pay Date</div>
+                <div className="text-sm text-muted-foreground">{t("payroll.payDateLabel")}</div>
                 <div className="mt-1 font-semibold">{fmt(run.pay_date)}</div>
               </div>
               <div>
-                <div className="text-sm text-muted-foreground">Payroll Frequency</div>
+                <div className="text-sm text-muted-foreground">{t("payroll.payrollFrequency")}</div>
                 <div className="mt-1">
                   <Badge className="bg-info/10 text-info">
                     {String(run.frequency || "").charAt(0).toUpperCase() + String(run.frequency || "").slice(1)}
@@ -114,15 +116,17 @@ const PayrollRunDetail = () => {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <div className="text-sm text-muted-foreground">Status</div>
+                <div className="text-sm text-muted-foreground">{t("common.status")}</div>
                 <div className="mt-1">
                   <Badge className={run.status === "completed" ? "bg-success/10 text-success" : "bg-info/10 text-info"}>
-                    {run.status}
+                    {run.status === "completed" ? t("payroll.completed") : run.status}
                   </Badge>
                 </div>
                 <div className="mt-1 flex items-center gap-3">
                   <Badge className={showAttendance ? "bg-primary/10 text-primary" : "bg-muted text-foreground/70"}>
-                    Viewing: {showAttendance ? "Attendance On" : "Attendance Off"}
+                    {t("payrollRunDetail.viewingAttendance", {
+                      mode: showAttendance ? t("payrollRunDetail.attendanceOn") : t("payrollRunDetail.attendanceOff"),
+                    })}
                   </Badge>
                   <Switch
                     checked={showAttendance}
@@ -131,12 +135,12 @@ const PayrollRunDetail = () => {
                 </div>
               </div>
               <div>
-                <div className="text-sm text-muted-foreground">Created At</div>
+                <div className="text-sm text-muted-foreground">{t("common.createdAt")}</div>
                 <div className="mt-1 font-medium">{fmt(run.created_at)}</div>
               </div>
               {run.notes && (
                 <div className="md:col-span-2">
-                  <div className="text-sm text-muted-foreground">Notes</div>
+                  <div className="text-sm text-muted-foreground">{t("common.notes")}</div>
                   <div className="mt-1">{run.notes}</div>
                 </div>
               )}
@@ -146,22 +150,22 @@ const PayrollRunDetail = () => {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card><CardContent className="p-4"><div className="text-muted-foreground">Total Employees</div><div className="text-2xl font-semibold">{aggregates.totalEmployees}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-muted-foreground">Gross Pay</div><div className="text-2xl font-semibold">{currency(aggregates.gross)}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-muted-foreground">Total Deductions</div><div className="text-2xl font-semibold text-destructive">{currency(aggregates.deductions)}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-muted-foreground">Net Pay</div><div className="text-2xl font-semibold text-primary">{currency(aggregates.net)}</div></CardContent></Card>
+        <Card><CardContent className="p-4"><div className="text-muted-foreground">{t("payrollRunDetail.totalEmployees")}</div><div className="text-2xl font-semibold">{aggregates.totalEmployees}</div></CardContent></Card>
+        <Card><CardContent className="p-4"><div className="text-muted-foreground">{t("payroll.grossPay")}</div><div className="text-2xl font-semibold">{currency(aggregates.gross)}</div></CardContent></Card>
+        <Card><CardContent className="p-4"><div className="text-muted-foreground">{t("payrollRunDetail.totalDeductions")}</div><div className="text-2xl font-semibold text-destructive">{currency(aggregates.deductions)}</div></CardContent></Card>
+        <Card><CardContent className="p-4"><div className="text-muted-foreground">{t("payroll.netPay")}</div><div className="text-2xl font-semibold text-primary">{currency(aggregates.net)}</div></CardContent></Card>
       </div>
 
       <Card>
         <CardContent className="p-4">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-lg font-semibold">Employee Payroll Entries</h2>
+            <h2 className="text-lg font-semibold">{t("payrollRunDetail.employeeEntries")}</h2>
           </div>
 
           {showAttendance && (
             <div className="mb-3 text-xs text-muted-foreground space-y-1">
-              <div>Gross = Basic + Component Earnings − Unpaid Leave Deductions</div>
-              <div>Net = Gross − Component Deductions</div>
+              <div>{t("payrollRunDetail.grossFormula")}</div>
+              <div>{t("payrollRunDetail.netFormula")}</div>
             </div>
           )}
 
@@ -169,27 +173,27 @@ const PayrollRunDetail = () => {
             <table className="w-full text-sm">
               <thead className="bg-muted/40">
                 <tr>
-                  <th className="text-left p-3">Sl</th>
-                  <th className="text-left p-3">Employee</th>
-                  <th className="text-left p-3">Basic Salary</th>
-                  <th className="text-left p-3">Per Day Salary</th>
-                  <th className="text-left p-3">Earnings</th>
-                  <th className="text-left p-3">Deductions</th>
+                  <th className="text-left p-3">{t("common.sl")}</th>
+                  <th className="text-left p-3">{t("payroll.employeeColumn")}</th>
+                  <th className="text-left p-3">{t("payroll.basicSalary")}</th>
+                  <th className="text-left p-3">{t("payrollRunDetail.perDaySalary")}</th>
+                  <th className="text-left p-3">{t("payroll.earnings")}</th>
+                  <th className="text-left p-3">{t("payroll.deductions")}</th>
                   {showAttendance && (
                     <>
-                      <th className="text-left p-3">Working Days</th>
-                      <th className="text-left p-3">Present Days</th>
-                      <th className="text-left p-3">Leave Deduction</th>
+                      <th className="text-left p-3">{t("payrollRunDetail.workingDays")}</th>
+                      <th className="text-left p-3">{t("payrollRunDetail.presentDays")}</th>
+                      <th className="text-left p-3">{t("payrollRunDetail.leaveDeduction")}</th>
                     </>
                   )}
-                  <th className="text-left p-3">Gross Pay</th>
-                  <th className="text-left p-3">Net Pay</th>
-                  <th className="text-right p-3">Actions</th>
+                  <th className="text-left p-3">{t("payroll.grossPay")}</th>
+                  <th className="text-left p-3">{t("payroll.netPay")}</th>
+                  <th className="text-right p-3">{t("common.actions")}</th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading && (
-                  <tr><td className="p-3" colSpan={7}>Loading...</td></tr>
+                  <tr><td className="p-3" colSpan={7}>{t("payrollRunDetail.loading")}</td></tr>
                 )}
                 {!isLoading && items.map((it: any, idx: number) => (
                   <tr key={it.id} className="border-t">
@@ -212,7 +216,7 @@ const PayrollRunDetail = () => {
                       <button
                         className="text-success font-medium underline decoration-dotted underline-offset-4 hover:opacity-80 transition-opacity"
                         onClick={() => { setComponentsItem(it); setComponentsOpen(true); }}
-                        title="View earning components"
+                        title={t("payrollRunDetail.viewEarningComponents")}
                       >
                         {currency(it.earnings_total)}
                       </button>
@@ -221,7 +225,7 @@ const PayrollRunDetail = () => {
                       <button
                         className="text-destructive font-medium underline decoration-dotted underline-offset-4 hover:opacity-80 transition-opacity"
                         onClick={() => { setComponentsItem(it); setComponentsOpen(true); }}
-                        title="View deduction components"
+                        title={t("payrollRunDetail.viewDeductionComponents")}
                       >
                         {currency(it.deductions_total)}
                       </button>
@@ -244,7 +248,7 @@ const PayrollRunDetail = () => {
                           ? currency(it.net_pay)
                           : currency(Number(it.basic_salary || 0) + Number(it.earnings_total || 0) - Number(it.deductions_total || 0))}
                         {(it.has_payslip || generatedItemIds.has(it.id)) && (
-                          <Badge className="bg-primary/10 text-primary">Generated</Badge>
+                          <Badge className="bg-primary/10 text-primary">{t("payroll.generated")}</Badge>
                         )}
                       </div>
                     </td>
@@ -265,8 +269,8 @@ const PayrollRunDetail = () => {
                         }}
                       >
                         {(it.has_payslip || generatedItemIds.has(it.id))
-                          ? "Generated"
-                          : (generatePayslip.isPending ? "Generating..." : "Generate Payslip")}
+                          ? t("payroll.generated")
+                          : (generatePayslip.isPending ? t("payrollRunDetail.generating") : t("payrollRunDetail.generatePayslip"))}
                       </Button>
                     </td>
                   </tr>
@@ -274,7 +278,7 @@ const PayrollRunDetail = () => {
               </tbody>
             </table>
             {!isLoading && items.length === 0 && (
-              <div className="p-6 text-center text-muted-foreground">No entries available for this payroll run.</div>
+              <div className="p-6 text-center text-muted-foreground">{t("payrollRunDetail.noEntries")}</div>
             )}
           </div>
         </CardContent>
@@ -286,12 +290,12 @@ const PayrollRunDetail = () => {
             <CardContent className="p-0 max-h-[70vh] flex flex-col">
               <div className="px-4 py-3 border-b flex items-start justify-between">
                 <div>
-                  <div className="text-sm text-muted-foreground">Component Breakdown</div>
+                  <div className="text-sm text-muted-foreground">{t("payrollRunDetail.componentBreakdown")}</div>
                   <div className="font-semibold text-sm">
-                    {componentsItem?.full_name || componentsItem?.employee_id || "Employee"}
+                    {componentsItem?.full_name || componentsItem?.employee_id || t("common.employee")}
                   </div>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => setComponentsOpen(false)}>Close</Button>
+                <Button variant="ghost" size="sm" onClick={() => setComponentsOpen(false)}>{t("common.close")}</Button>
               </div>
 
               <div className="p-3 overflow-auto">
@@ -307,12 +311,12 @@ const PayrollRunDetail = () => {
                       <Card>
                         <CardContent className="p-3">
                           <div className="flex items-center justify-between mb-1">
-                            <h3 className="font-semibold">Earnings</h3>
+                            <h3 className="font-semibold">{t("payroll.earnings")}</h3>
                             <div className="text-success font-semibold">{currency(eTotal)}</div>
                           </div>
                           <div className="space-y-2.5">
                             {earnings.length === 0 && (
-                              <div className="text-sm text-muted-foreground">No earning components</div>
+                              <div className="text-sm text-muted-foreground">{t("payrollRunDetail.noEarningComponents")}</div>
                             )}
                             {earnings.map((c: any, idx: number) => (
                               <div key={idx} className="flex items-center justify-between rounded-md border bg-success/5 px-3 py-1.5">
@@ -327,12 +331,12 @@ const PayrollRunDetail = () => {
                       <Card>
                         <CardContent className="p-3">
                           <div className="flex items-center justify-between mb-1">
-                            <h3 className="font-semibold">Deductions</h3>
+                            <h3 className="font-semibold">{t("payroll.deductions")}</h3>
                             <div className="text-destructive font-semibold">{currency(dTotal)}</div>
                           </div>
                           <div className="space-y-2.5">
                             {deductions.length === 0 && (
-                              <div className="text-sm text-muted-foreground">No deduction components</div>
+                              <div className="text-sm text-muted-foreground">{t("payrollRunDetail.noDeductionComponents")}</div>
                             )}
                             {deductions.map((c: any, idx: number) => (
                               <div key={idx} className="flex items-center justify-between rounded-md border bg-destructive/5 px-3 py-1.5">

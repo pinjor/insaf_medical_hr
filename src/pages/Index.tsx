@@ -1,8 +1,7 @@
 import { motion } from "framer-motion";
-import { Users, Clock, Plane, TrendingUp, AlertCircle, User, Calendar } from "lucide-react";
+import { Users, Clock, Plane, Calendar } from "lucide-react";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { AttendanceChart } from "@/components/dashboard/AttendanceChart";
-import { UpcomingShifts } from "@/components/dashboard/UpcomingShifts";
 import { LeaveOverview } from "@/components/dashboard/LeaveOverview";
 import { QuickActions } from "@/components/dashboard/QuickActions";
 import { PunchClock } from "@/components/attendance/PunchClock";
@@ -11,55 +10,49 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { useRole } from "@/hooks/useRole";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
-import { format } from "date-fns";
+import { useTranslation } from "react-i18next";
 
 const Index = () => {
+  const { t } = useTranslation();
   const { user } = useAuth();
-  const { isAdmin, isManagerOrAdmin, userRole } = useRole();
+  const { isAdmin, isManagerOrAdmin } = useRole();
   const { data: currentEmployee } = useCurrentEmployee();
   const { data: stats, isLoading: statsLoading } = useDashboardStats();
   const navigate = useNavigate();
-  
-  // Format currency
-  const formatCurrency = (amount: number) => {
-    return `৳${amount.toLocaleString("en-BD", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-  };
 
-  // Get welcome message based on role
   const getWelcomeMessage = () => {
     if (isAdmin) {
-      return "Welcome back! Here's an overview of your organization today.";
-    } else if (isManagerOrAdmin) {
-      return `Welcome back, ${currentEmployee?.full_name || user?.email || "Manager"}! Here's your team overview.`;
-    } else {
-      return `Welcome back, ${currentEmployee?.full_name || user?.email || "Employee"}! Here's your dashboard.`;
+      return t("dashboard.welcomeAdmin");
     }
+    const name =
+      currentEmployee?.full_name ||
+      user?.email ||
+      (isManagerOrAdmin ? t("common.manager") : t("common.employee"));
+    if (isManagerOrAdmin) {
+      return t("dashboard.welcomeManager", { name });
+    }
+    return t("dashboard.welcomeEmployee", { name });
   };
-  
+
   return (
     <>
-      {/* Page Header */}
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
         className="mb-8"
       >
-        <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
-        <p className="text-muted-foreground mt-1">
-          {getWelcomeMessage()}
-        </p>
+        <h1 className="text-2xl font-bold text-foreground">{t("dashboard.title")}</h1>
+        <p className="text-muted-foreground mt-1">{getWelcomeMessage()}</p>
       </motion.div>
 
-      {/* Stats Grid - Role-based */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
         {isAdmin || isManagerOrAdmin ? (
           <>
-            {/* Admin/Manager Stats */}
             <StatCard
-              title="Present Today"
+              title={t("dashboard.presentToday")}
               value={statsLoading ? "..." : stats?.presentToday || 0}
-              change={statsLoading ? "" : `${stats?.attendanceRate || 0}% attendance rate`}
+              change={statsLoading ? "" : t("dashboard.attendanceRate", { pct: stats?.attendanceRate || 0 })}
               changeType="positive"
               icon={Clock}
               iconColor="bg-success/10 text-success"
@@ -68,9 +61,9 @@ const Index = () => {
               variant="success"
             />
             <StatCard
-              title="Total Employees"
+              title={t("dashboard.totalEmployees")}
               value={statsLoading ? "..." : stats?.totalEmployees || 0}
-              change={statsLoading ? "" : `${stats?.activeEmployees || 0} active`}
+              change={statsLoading ? "" : t("dashboard.activeCount", { count: stats?.activeEmployees || 0 })}
               changeType="positive"
               icon={Users}
               iconColor="bg-primary/10 text-primary"
@@ -79,9 +72,9 @@ const Index = () => {
               variant="primary"
             />
             <StatCard
-              title="On Leave"
+              title={t("dashboard.onLeave")}
               value={statsLoading ? "..." : stats?.onLeaveToday || 0}
-              change={statsLoading ? "" : `${stats?.pendingLeaveCount || 0} pending approval`}
+              change={statsLoading ? "" : t("dashboard.pendingApproval", { count: stats?.pendingLeaveCount || 0 })}
               changeType="neutral"
               icon={Plane}
               iconColor="bg-info/10 text-info"
@@ -89,15 +82,15 @@ const Index = () => {
               onClick={() => navigate("/leave/overview")}
               variant="info"
             />
-            {/* Expenses hidden by request */}
           </>
         ) : (
           <>
-            {/* Employee Stats */}
             <StatCard
-              title="My Status"
-              value={statsLoading ? "..." : (stats?.presentToday ? "Present" : "Not Present")}
-              change={statsLoading ? "" : `${stats?.attendanceRate || 0}% attendance`}
+              title={t("dashboard.myStatus")}
+              value={
+                statsLoading ? "..." : stats?.presentToday ? t("common.present") : t("common.notPresent")
+              }
+              change={statsLoading ? "" : t("dashboard.attendancePct", { pct: stats?.attendanceRate || 0 })}
               changeType={stats?.presentToday ? "positive" : "neutral"}
               icon={Clock}
               iconColor="bg-success/10 text-success"
@@ -106,9 +99,9 @@ const Index = () => {
               variant="success"
             />
             <StatCard
-              title="On Leave"
-              value={statsLoading ? "..." : (stats?.onLeaveToday ? "Yes" : "No")}
-              change={statsLoading ? "" : `${stats?.pendingLeaveCount || 0} pending requests`}
+              title={t("dashboard.onLeave")}
+              value={statsLoading ? "..." : stats?.onLeaveToday ? t("common.yes") : t("common.no")}
+              change={statsLoading ? "" : t("dashboard.pendingRequests", { count: stats?.pendingLeaveCount || 0 })}
               changeType="neutral"
               icon={Plane}
               iconColor="bg-info/10 text-info"
@@ -116,11 +109,10 @@ const Index = () => {
               onClick={() => navigate("/leave/overview")}
               variant="info"
             />
-            {/* Expenses hidden by request */}
             <StatCard
-              title="This Month"
-              value={statsLoading ? "..." : "View Details"}
-              change={statsLoading ? "" : "Attendance & Leave"}
+              title={t("dashboard.thisMonth")}
+              value={statsLoading ? "..." : t("common.viewDetails")}
+              change={statsLoading ? "" : t("dashboard.attendanceAndLeave")}
               changeType="positive"
               icon={Calendar}
               iconColor="bg-success/10 text-success"
@@ -132,28 +124,17 @@ const Index = () => {
         )}
       </div>
 
-      {/* Main Content Grid - Role-based layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column - Charts & Activity */}
         <div className="lg:col-span-2 space-y-6">
           <AttendanceChart />
-          {/* Upcoming Shifts hidden by request */}
         </div>
 
-        {/* Right Column - Punch Clock & Quick Actions */}
         <div className="space-y-6">
-          {/* Show Punch Clock only for employees */}
           {!isAdmin && <PunchClock />}
-          {/* Show Quick Actions for admins/managers, or simplified for employees */}
-          {isAdmin || isManagerOrAdmin ? (
-            <QuickActions />
-          ) : (
-            <QuickActions />
-          )}
+          <QuickActions />
         </div>
       </div>
 
-      {/* Leave Overview + Alerts section (side-by-side) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
         <LeaveOverview />
         {(isAdmin || isManagerOrAdmin) && (
@@ -164,14 +145,14 @@ const Index = () => {
             className="bg-card rounded-xl p-6 shadow-card border border-border/50"
           >
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-semibold text-foreground">Alerts & Reminders</h3>
+              <h3 className="text-lg font-semibold text-foreground">{t("dashboard.alertsTitle")}</h3>
               {Boolean(stats?.pendingLeaveCount) && (
                 <span className="px-2 py-0.5 rounded-full bg-warning/15 text-warning text-xs font-medium border border-warning/20">
-                  {stats?.pendingLeaveCount} pending
+                  {t("dashboard.pendingBadge", { count: stats?.pendingLeaveCount ?? 0 })}
                 </span>
               )}
             </div>
-            
+
             <div className="grid grid-cols-1 gap-4">
               {stats?.pendingLeaveCount > 0 && (
                 <motion.div
@@ -184,21 +165,22 @@ const Index = () => {
                     <Plane className="w-5 h-5 text-warning" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-foreground">Pending Leave Requests</p>
+                    <p className="text-sm font-semibold text-foreground">{t("dashboard.pendingLeaveRequests")}</p>
                     <p className="text-xs text-muted-foreground mt-1 mb-2">
-                      {stats.pendingLeaveCount} leave request{stats.pendingLeaveCount !== 1 ? 's' : ''} awaiting your approval
+                      {stats.pendingLeaveCount === 1
+                        ? t("dashboard.pendingLeaveBody", { count: stats.pendingLeaveCount })
+                        : t("dashboard.pendingLeaveBodyPlural", { count: stats.pendingLeaveCount })}
                     </p>
                     <button
+                      type="button"
                       className="text-xs px-3 py-1 rounded-md bg-warning text-white hover:opacity-90 transition-colors"
                       onClick={() => navigate("/leave/requests")}
                     >
-                      Review Now
+                      {t("dashboard.reviewNow")}
                     </button>
                   </div>
                 </motion.div>
               )}
-
-              {/* Pending Expenses hidden by request */}
 
               <motion.div
                 initial={{ opacity: 0, x: -10 }}
@@ -210,15 +192,19 @@ const Index = () => {
                   <Clock className="w-5 h-5 text-primary" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-foreground">Today's Attendance</p>
+                  <p className="text-sm font-semibold text-foreground">{t("dashboard.todayAttendance")}</p>
                   <p className="text-xs text-muted-foreground mt-1 mb-2">
-                    {stats?.presentToday || 0} employees present ({stats?.attendanceRate || 0}% rate)
+                    {t("dashboard.employeesPresent", {
+                      count: stats?.presentToday || 0,
+                      rate: stats?.attendanceRate || 0,
+                    })}
                   </p>
                   <button
+                    type="button"
                     className="text-xs px-3 py-1 rounded-md bg-primary text-primary-foreground hover:opacity-90 transition-colors"
                     onClick={() => navigate("/attendance/my-attendance")}
                   >
-                    Open Attendance
+                    {t("dashboard.openAttendance")}
                   </button>
                 </div>
               </motion.div>

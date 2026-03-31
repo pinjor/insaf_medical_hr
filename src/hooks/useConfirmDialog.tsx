@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { AlertTriangle, LogOut, XCircle, Trash2 } from "lucide-react";
 import { motion } from "framer-motion";
+import i18n from "@/i18n/config";
 
 type DialogType = "logout" | "reject" | "delete" | "deactivate" | "default";
 
@@ -34,10 +35,10 @@ export const useConfirmDialog = () => {
     dialogOptions?: ConfirmDialogOptions
   ) => {
     setOptions({
-      title: dialogOptions?.title || "Confirm Action",
+      title: dialogOptions?.title || i18n.t("confirm.title"),
       description: message,
-      confirmText: dialogOptions?.confirmText || "Confirm",
-      cancelText: dialogOptions?.cancelText || "Cancel",
+      confirmText: dialogOptions?.confirmText || i18n.t("confirm.confirm"),
+      cancelText: dialogOptions?.cancelText || i18n.t("confirm.cancel"),
       type: dialogOptions?.type || "default",
       variant: dialogOptions?.variant || "default",
     });

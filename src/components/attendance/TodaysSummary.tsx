@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { Users, UserCheck, UserX, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "react-i18next";
 
 interface SummaryItem {
   label: string;
@@ -10,38 +11,14 @@ interface SummaryItem {
   bgColor: string;
 }
 
-const summaryData: SummaryItem[] = [
-  {
-    label: "Total Staff",
-    value: 248,
-    icon: Users,
-    color: "text-primary",
-    bgColor: "bg-primary/10",
-  },
-  {
-    label: "Checked In",
-    value: 186,
-    icon: UserCheck,
-    color: "text-success",
-    bgColor: "bg-success/10",
-  },
-  {
-    label: "Not Yet In",
-    value: 47,
-    icon: Clock,
-    color: "text-warning",
-    bgColor: "bg-warning/10",
-  },
-  {
-    label: "On Leave",
-    value: 15,
-    icon: UserX,
-    color: "text-info",
-    bgColor: "bg-info/10",
-  },
-];
-
 export const TodaysSummary = () => {
+  const { t } = useTranslation();
+  const summaryData: SummaryItem[] = [
+    { label: t("todaysSummary.totalStaff"), value: 248, icon: Users, color: "text-primary", bgColor: "bg-primary/10" },
+    { label: t("todaysSummary.checkedIn"), value: 186, icon: UserCheck, color: "text-success", bgColor: "bg-success/10" },
+    { label: t("todaysSummary.notYetIn"), value: 47, icon: Clock, color: "text-warning", bgColor: "bg-warning/10" },
+    { label: t("todaysSummary.onLeave"), value: 15, icon: UserX, color: "text-info", bgColor: "bg-info/10" },
+  ];
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -50,7 +27,7 @@ export const TodaysSummary = () => {
       className="bg-card rounded-xl p-6 shadow-card border border-border/50"
     >
       <h3 className="text-lg font-semibold text-foreground mb-4">
-        Today's Attendance
+        {t("todaysSummary.title")}
       </h3>
 
       <div className="grid grid-cols-2 gap-4">
@@ -84,7 +61,7 @@ export const TodaysSummary = () => {
       {/* Progress Bar */}
       <div className="mt-6">
         <div className="flex items-center justify-between text-sm mb-2">
-          <span className="text-muted-foreground">Attendance Rate</span>
+          <span className="text-muted-foreground">{t("todaysSummary.attendanceRate")}</span>
           <span className="font-medium text-foreground">75%</span>
         </div>
         <div className="h-2 rounded-full bg-muted overflow-hidden">

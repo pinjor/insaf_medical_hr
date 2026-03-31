@@ -7,15 +7,17 @@ import { cn } from "@/lib/utils";
 import { useMyCorrectionRequests, useCancelCorrectionRequest } from "@/hooks/useAttendanceCorrections";
 import { AttendanceCorrectionRequest } from "@/services/attendanceCorrections";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
+import { useTranslation } from "react-i18next";
 
-const statusConfig = {
-  pending: { label: "Pending", color: "bg-warning/10 text-warning", icon: Clock },
-  approved: { label: "Approved", color: "bg-success/10 text-success", icon: CheckCircle },
-  rejected: { label: "Rejected", color: "bg-destructive/10 text-destructive", icon: XCircle },
-  cancelled: { label: "Cancelled", color: "bg-muted text-muted-foreground", icon: X },
-};
+const statusConfig = (t: (k: string, o?: any) => string) => ({
+  pending: { label: t("attendanceCorrections.statusPending"), color: "bg-warning/10 text-warning", icon: Clock },
+  approved: { label: t("attendanceCorrections.statusApproved"), color: "bg-success/10 text-success", icon: CheckCircle },
+  rejected: { label: t("attendanceCorrections.statusRejected"), color: "bg-destructive/10 text-destructive", icon: XCircle },
+  cancelled: { label: t("attendanceCorrections.statusCancelled"), color: "bg-muted text-muted-foreground", icon: X },
+});
 
 export const CorrectionRequestList = () => {
+  const { t } = useTranslation();
   const { data: requests = [], isLoading } = useMyCorrectionRequests();
   const cancelRequest = useCancelCorrectionRequest();
   const confirm = useConfirmDialog();
@@ -24,7 +26,7 @@ export const CorrectionRequestList = () => {
     if (request.status !== "pending") return;
 
     confirm(
-      "Are you sure you want to cancel this correction request?",
+      t("attendanceCorrections.cancelConfirm"),
       async () => {
         try {
           await cancelRequest.mutateAsync(request.id);
@@ -33,9 +35,9 @@ export const CorrectionRequestList = () => {
         }
       },
       {
-        title: "Cancel Request",
-        confirmText: "Cancel Request",
-        cancelText: "Keep Request",
+        title: t("attendanceCorrections.cancelRequest"),
+        confirmText: t("attendanceCorrections.cancelRequest"),
+        cancelText: t("attendanceCorrections.keepRequest"),
         variant: "destructive",
       }
     );
@@ -57,9 +59,9 @@ export const CorrectionRequestList = () => {
         className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 p-12 text-center"
       >
         <Calendar className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
-        <h3 className="text-lg font-semibold text-foreground mb-2">No Correction Requests</h3>
+        <h3 className="text-lg font-semibold text-foreground mb-2">{t("attendanceCorrections.noRequests")}</h3>
         <p className="text-sm text-muted-foreground">
-          You haven't submitted any attendance correction requests yet.
+          {t("attendanceCorrections.noRequestsDesc")}
         </p>
       </motion.div>
     );
@@ -72,15 +74,15 @@ export const CorrectionRequestList = () => {
       className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 overflow-hidden"
     >
       <div className="p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent">
-        <h3 className="text-lg font-bold text-foreground">My Correction Requests</h3>
+        <h3 className="text-lg font-bold text-foreground">{t("attendanceCorrections.myRequests")}</h3>
         <p className="text-sm text-muted-foreground mt-1">
-          {requests.length} request{requests.length !== 1 ? "s" : ""} found
+          {t("attendanceCorrections.requestsFound", { count: requests.length })}
         </p>
       </div>
 
       <div className="divide-y divide-border/50">
         {requests.map((request, index) => {
-          const status = statusConfig[request.status];
+          const status = statusConfig(t)[request.status];
           const StatusIcon = status.icon;
 
           return (
@@ -109,17 +111,19 @@ export const CorrectionRequestList = () => {
                   {request.correction_type === "in_time" || request.correction_type === "out_time" ? (
                     <div className="flex items-center gap-2 text-sm">
                       <span className="text-muted-foreground">
-                        Correct {request.correction_type === "in_time" ? "In Time" : "Out Time"}:
+                        {t("attendanceCorrections.correctTimeLabel", {
+                          type: request.correction_type === "in_time" ? t("attendanceCorrections.inTime") : t("attendanceCorrections.outTime"),
+                        })}
                       </span>
                       <Badge variant="outline" className="border-primary text-primary font-mono">
-                        {request.corrected_time || "N/A"}
+                        {request.corrected_time || t("common.na")}
                       </Badge>
                     </div>
                   ) : (
                     <div className="flex items-center gap-2 text-sm">
-                      <span className="text-muted-foreground">Change from:</span>
+                      <span className="text-muted-foreground">{t("attendanceCorrections.changeFrom")}</span>
                       <Badge variant="outline">{request.current_status}</Badge>
-                      <span className="text-muted-foreground">to:</span>
+                      <span className="text-muted-foreground">{t("common.to")}:</span>
                       <Badge variant="outline" className="border-primary text-primary">
                         {request.requested_status}
                       </Badge>
@@ -128,14 +132,14 @@ export const CorrectionRequestList = () => {
 
                   {/* Reason */}
                   <div>
-                    <p className="text-sm font-medium text-foreground mb-1">Reason:</p>
+                    <p className="text-sm font-medium text-foreground mb-1">{t("leaveRequestDialog.reason")}:</p>
                     <p className="text-sm text-muted-foreground">{request.reason}</p>
                   </div>
 
                   {/* Supporting Notes */}
                   {request.supporting_notes && (
                     <div>
-                      <p className="text-sm font-medium text-foreground mb-1">Supporting Notes:</p>
+                      <p className="text-sm font-medium text-foreground mb-1">{t("attendanceCorrections.supportingNotes")}:</p>
                       <p className="text-sm text-muted-foreground">{request.supporting_notes}</p>
                     </div>
                   )}
@@ -144,7 +148,7 @@ export const CorrectionRequestList = () => {
                   {request.review_notes && (
                     <div>
                       <p className="text-sm font-medium text-foreground mb-1">
-                        {request.status === "approved" ? "Approval Notes:" : "Rejection Notes:"}
+                        {request.status === "approved" ? t("attendanceCorrections.approvalNotes") : t("attendanceCorrections.rejectionNotes")}
                       </p>
                       <p className="text-sm text-muted-foreground">{request.review_notes}</p>
                     </div>
@@ -154,12 +158,12 @@ export const CorrectionRequestList = () => {
                   <div className="flex items-center gap-4 text-xs text-muted-foreground pt-2">
                     <div className="flex items-center gap-1">
                       <Clock className="w-3 h-3" />
-                      Submitted: {format(new Date(request.created_at), "PPp")}
+                      {t("attendanceCorrections.submittedAt")}: {format(new Date(request.created_at), "PPp")}
                     </div>
                     {request.reviewed_at && (
                       <div className="flex items-center gap-1">
                         <Clock className="w-3 h-3" />
-                        Reviewed: {format(new Date(request.reviewed_at), "PPp")}
+                        {t("attendanceCorrections.reviewedAt")}: {format(new Date(request.reviewed_at), "PPp")}
                       </div>
                     )}
                   </div>
@@ -179,7 +183,7 @@ export const CorrectionRequestList = () => {
                     ) : (
                       <>
                         <X className="w-4 h-4 mr-1" />
-                        Cancel
+                        {t("common.cancel")}
                       </>
                     )}
                   </Button>

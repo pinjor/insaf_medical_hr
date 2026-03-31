@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { getAccessibleMenus, UserRole } from "@/lib/rbac";
+import { useTranslation } from "react-i18next";
 
 // Icon mapping
 const iconMap: Record<string, any> = {
@@ -56,6 +57,7 @@ const iconMap: Record<string, any> = {
 };
 
 export const Sidebar = () => {
+  const { t } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const location = useLocation();
@@ -114,8 +116,8 @@ export const Sidebar = () => {
                 exit={{ opacity: 0, x: -10 }}
                 transition={{ duration: 0.2 }}
               >
-                <h1 className="text-lg font-bold text-sidebar-foreground">Innovasi Hrm</h1>
-                <p className="text-xs text-sidebar-foreground/60">HR Management Suite</p>
+                <h1 className="text-lg font-bold text-sidebar-foreground">{t("layout.brandTitle")}</h1>
+                <p className="text-xs text-sidebar-foreground/60">{t("layout.brandSubtitle")}</p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -167,14 +169,14 @@ export const Sidebar = () => {
                           transition={{ duration: 0.2 }}
                           className="text-sm font-medium whitespace-nowrap overflow-hidden flex-1 text-left"
                         >
-                          {item.label}
+                          {t(item.labelKey)}
                         </motion.span>
                       )}
                     </AnimatePresence>
                     {item.children && !collapsed && (
                       <button
                         type="button"
-                        aria-label="Toggle submenu"
+                        aria-label={t("layout.toggleSubmenu")}
                         className="ml-auto p-1 rounded hover:bg-sidebar-accent/60"
                         onClick={(e) => {
                           e.preventDefault();
@@ -215,7 +217,7 @@ export const Sidebar = () => {
                               )}
                             />
                             {ChildIcon && <ChildIcon className="w-4 h-4" />}
-                            <span className="text-sm">{child.label}</span>
+                            <span className="text-sm">{t(child.labelKey)}</span>
                           </NavLink>
                         </li>
                       );
@@ -239,20 +241,20 @@ export const Sidebar = () => {
           ) : (
             <>
               <ChevronLeft className="w-5 h-5" />
-              <span className="text-sm">Collapse</span>
+              <span className="text-sm">{t("layout.collapse")}</span>
             </>
           )}
         </button>
         {!collapsed && (
           <div className="mt-3 pt-3 border-t border-sidebar-border/70 text-xs text-sidebar-foreground/60">
-            <span>Powered by </span>
+            <span>{t("layout.poweredBy")} </span>
             <a
               href="https://inovasitech.net/"
               target="_blank"
               rel="noopener noreferrer"
               className="text-sidebar-primary hover:underline"
             >
-              Innovasi Tech Pvt. Ltd.
+              {t("layout.companyName")}
             </a>
           </div>
         )}

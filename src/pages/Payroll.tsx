@@ -41,8 +41,10 @@ import {
   useGeneratePayslipsForRun,
 } from "@/hooks/usePayroll";
 import { payrollService } from "@/services/payroll";
+import { useTranslation } from "react-i18next";
 
 const Payroll = () => {
+  const { t } = useTranslation();
   const location = useLocation();
   // Derive current section from URL to avoid redirect loops/jitter
   const tab = useMemo(() => location.pathname.split("/")[2] || "components", [location.pathname]);
@@ -176,11 +178,11 @@ const Payroll = () => {
       .filter((c) => addSalaryComponentIds.includes(c.id))
       .map((c) => {
     const valueText = c.calculation_type === "percentage" ? `${Number(c.value).toFixed(2)}%` : `৳${Number(c.value).toFixed(2)}`;
-        const typeText = c.type === "earning" ? "earning" : "deduction";
+        const typeText = c.type === "earning" ? t("common.earning") : t("common.deduction");
         return `${c.name} (${typeText}) - ${valueText}`;
       });
     return items.join(", ");
-  }, [addSalaryComponentIds, components]);
+  }, [addSalaryComponentIds, components, t]);
 
 
   const componentMap = useMemo(
@@ -205,9 +207,9 @@ const Payroll = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Payroll Management</h1>
+        <h1 className="text-2xl font-bold">{t("payroll.title")}</h1>
         <p className="text-muted-foreground">
-          Manage salary components, employee salaries, payroll runs and payslips.
+          {t("payroll.subtitle")}
         </p>
       </div>
 
@@ -218,32 +220,32 @@ const Payroll = () => {
           <Card>
             <CardContent className="pt-6 grid grid-cols-1 md:grid-cols-4 gap-3">
               <Input
-                placeholder="Search components..."
+                placeholder={t("payroll.searchComponents")}
                 value={componentFilters.search}
                 onChange={(e) => setComponentFilters((p) => ({ ...p, search: e.target.value }))}
               />
               <Select value={componentFilters.type} onValueChange={(v) => setComponentFilters((p) => ({ ...p, type: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Types</SelectItem>
-                  <SelectItem value="earning">Earning</SelectItem>
-                  <SelectItem value="deduction">Deduction</SelectItem>
+                  <SelectItem value="all">{t("common.allTypes")}</SelectItem>
+                  <SelectItem value="earning">{t("common.earning")}</SelectItem>
+                  <SelectItem value="deduction">{t("common.deduction")}</SelectItem>
                 </SelectContent>
               </Select>
               <Select value={componentFilters.calculationType} onValueChange={(v) => setComponentFilters((p) => ({ ...p, calculationType: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Calculations</SelectItem>
-                  <SelectItem value="fixed">Fixed</SelectItem>
-                  <SelectItem value="percentage">Percentage</SelectItem>
+                  <SelectItem value="all">{t("common.allCalculations")}</SelectItem>
+                  <SelectItem value="fixed">{t("common.fixed")}</SelectItem>
+                  <SelectItem value="percentage">{t("common.percentage")}</SelectItem>
                 </SelectContent>
               </Select>
               <Select value={componentFilters.status} onValueChange={(v) => setComponentFilters((p) => ({ ...p, status: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
+                  <SelectItem value="all">{t("common.allStatuses")}</SelectItem>
+                  <SelectItem value="active">{t("common.active")}</SelectItem>
+                  <SelectItem value="inactive">{t("common.inactive")}</SelectItem>
                 </SelectContent>
               </Select>
             </CardContent>
@@ -254,7 +256,7 @@ const Payroll = () => {
               resetComponentForm();
               setCreateComponentOpen(true);
             }}>
-              <Plus className="w-4 h-4 mr-1" /> Add Salary Component
+              <Plus className="w-4 h-4 mr-1" /> {t("payroll.addSalaryComponent")}
             </Button>
           </div>
 
@@ -265,49 +267,49 @@ const Payroll = () => {
             <DialogContent className="max-w-2xl border-2 border-border/50 bg-gradient-to-br from-primary/5 via-card to-card/80 shadow-2xl">
               <DialogHeader>
                 <DialogTitle className="text-xl font-bold">
-                  {editingComponentId ? "Edit Salary Component" : "Add Salary Component"}
+                  {editingComponentId ? t("payroll.editSalaryComponent") : t("payroll.addSalaryComponent")}
                 </DialogTitle>
               </DialogHeader>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2">
-                  <Label>Component name</Label>
+                  <Label>{t("payroll.componentName")}</Label>
                   <Input
-                    placeholder="Component name"
+                    placeholder={t("payroll.componentName")}
                     value={componentForm.name}
                     onChange={(e) => setComponentForm((p) => ({ ...p, name: e.target.value }))}
                     className="rounded-xl"
                   />
                 </div>
                 <div>
-                  <Label>Type</Label>
+                  <Label>{t("common.type")}</Label>
                   <Select
                     value={componentForm.type}
                     onValueChange={(v) => setComponentForm((p) => ({ ...p, type: v }))}
                   >
-                    <SelectTrigger className="rounded-xl"><SelectValue placeholder="Select type" /></SelectTrigger>
+                    <SelectTrigger className="rounded-xl"><SelectValue placeholder={t("common.selectType")} /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="earning">Earning</SelectItem>
-                      <SelectItem value="deduction">Deduction</SelectItem>
+                      <SelectItem value="earning">{t("common.earning")}</SelectItem>
+                      <SelectItem value="deduction">{t("common.deduction")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div>
-                  <Label>Calculation</Label>
+                  <Label>{t("payroll.calculation")}</Label>
                   <Select
                     value={componentForm.calculation_type}
                     onValueChange={(v) => setComponentForm((p) => ({ ...p, calculation_type: v }))}
                   >
-                    <SelectTrigger className="rounded-xl"><SelectValue placeholder="Select calculation" /></SelectTrigger>
+                    <SelectTrigger className="rounded-xl"><SelectValue placeholder={t("common.selectCalculation")} /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="fixed">Fixed Amount</SelectItem>
-                      <SelectItem value="percentage">Percentage</SelectItem>
+                      <SelectItem value="fixed">{t("common.fixedAmount")}</SelectItem>
+                      <SelectItem value="percentage">{t("common.percentage")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="md:col-span-2">
-                  <Label>Value</Label>
+                  <Label>{t("common.value")}</Label>
                   <Input
-                    placeholder="Value"
+                    placeholder={t("common.value")}
                     type="number"
                     value={componentForm.value}
                     onChange={(e) => setComponentForm((p) => ({ ...p, value: e.target.value }))}
@@ -315,9 +317,9 @@ const Payroll = () => {
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <Label>Description (optional)</Label>
+                  <Label>{t("payroll.descOptional")}</Label>
                   <Textarea
-                    placeholder="Description (optional)"
+                    placeholder={t("payroll.descOptional")}
                     value={componentForm.description}
                     onChange={(e) => setComponentForm((p) => ({ ...p, description: e.target.value }))}
                     className="rounded-xl"
@@ -325,7 +327,7 @@ const Payroll = () => {
                 </div>
               </div>
               <DialogFooter className="gap-2">
-                <Button variant="outline" onClick={resetComponentForm}>Reset</Button>
+                <Button variant="outline" onClick={resetComponentForm}>{t("common.reset")}</Button>
                 <Button
                   className="gradient-primary text-primary-foreground shadow-glow"
                   disabled={
@@ -349,14 +351,14 @@ const Payroll = () => {
                     setCreateComponentOpen(false);
                   }}
                 >
-                  {editingComponentId ? "Update" : "Save"}
+                  {editingComponentId ? t("common.update") : t("common.save")}
                 </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
 
           <Card>
-            <CardHeader><CardTitle>Salary Components</CardTitle></CardHeader>
+            <CardHeader><CardTitle>{t("payroll.salaryComponents")}</CardTitle></CardHeader>
             <CardContent className="space-y-2">
               {components.map((c) => (
                 <div key={c.id} className="flex items-center justify-between border rounded-md p-3">
@@ -402,7 +404,7 @@ const Payroll = () => {
                       className="text-destructive hover:bg-destructive/10"
                       onClick={() =>
                         confirm(
-                          `Delete component "${c.name}"? This cannot be undone.`,
+                          t("payroll.deleteComponentConfirm", { name: c.name }),
                           async () => {
                             try {
                               await deleteComponent.mutateAsync(c.id);
@@ -413,7 +415,7 @@ const Payroll = () => {
                               // errors surfaced by hook/toast if any
                             }
                           },
-                          { title: "Confirm Delete", confirmText: "Delete", type: "danger" }
+                          { title: t("payroll.confirmDelete"), confirmText: t("common.delete"), type: "delete" }
                         )
                       }
                     >
@@ -430,30 +432,30 @@ const Payroll = () => {
         {tab === "employee-salaries" && (
         <div className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Employee Salaries</CardTitle></CardHeader>
+            <CardHeader><CardTitle>{t("payroll.employeeSalaries")}</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               <div className="flex flex-col md:flex-row gap-3">
                 <Input
-                  placeholder="Search..."
+                  placeholder={t("payroll.searchEllipsis")}
                   value={salarySearch}
                   onChange={(e) => setSalarySearch(e.target.value)}
                 />
                 <Button className="gradient-primary text-primary-foreground shadow-glow" onClick={() => setAddSalaryOpen(true)}>
                   <Plus className="w-4 h-4 mr-1" />
-                  Add Salary
+                  {t("payroll.addSalary")}
                 </Button>
               </div>
               <div className="overflow-auto border rounded-md">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/40">
                     <tr>
-                      <th className="text-left p-3">Sl</th>
-                      <th className="text-left p-3">Employee</th>
-                      <th className="text-left p-3">Basic Salary</th>
-                      <th className="text-left p-3">Components</th>
-                      <th className="text-left p-3">Status</th>
-                      <th className="text-left p-3">Created At</th>
-                      <th className="text-right p-3">Actions</th>
+                      <th className="text-left p-3">{t("common.sl")}</th>
+                      <th className="text-left p-3">{t("payroll.employeeColumn")}</th>
+                      <th className="text-left p-3">{t("payroll.basicSalary")}</th>
+                      <th className="text-left p-3">{t("payroll.componentsColumn")}</th>
+                      <th className="text-left p-3">{t("common.status")}</th>
+                      <th className="text-left p-3">{t("common.createdAt")}</th>
+                      <th className="text-right p-3">{t("common.actions")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -476,7 +478,7 @@ const Payroll = () => {
                         </td>
                         <td className="p-3">
                           <Badge className={s.status === "active" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>
-                            {s.status === "active" ? "Active" : "Inactive"}
+                            {s.status === "active" ? t("common.active") : t("common.inactive")}
                           </Badge>
                         </td>
                         <td className="p-3">{String(s.created_at || "").slice(0, 10)}</td>
@@ -532,15 +534,15 @@ const Payroll = () => {
 
           <Dialog open={addSalaryOpen} onOpenChange={setAddSalaryOpen}>
             <DialogContent className="max-w-2xl">
-              <DialogHeader><DialogTitle>Add Employee Salary</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>{t("payroll.addEmployeeSalary")}</DialogTitle></DialogHeader>
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <Label className="font-medium">Employee <span className="text-destructive">*</span></Label>
+                  <Label className="font-medium">{t("payroll.employeeLabel")} <span className="text-destructive">*</span></Label>
                   <Select
                     value={salaryForm.employee_id}
                     onValueChange={(v) => setSalaryForm((p) => ({ ...p, employee_id: v }))}
                   >
-                    <SelectTrigger className="h-10"><SelectValue placeholder="Select employee" /></SelectTrigger>
+                    <SelectTrigger className="h-10"><SelectValue placeholder={t("common.selectEmployee")} /></SelectTrigger>
                     <SelectContent>
                       {employees.map((e) => (
                         <SelectItem key={e.id} value={e.id}>{e.full_name} ({e.employee_id})</SelectItem>
@@ -549,7 +551,7 @@ const Payroll = () => {
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="font-medium">Basic Salary</Label>
+                  <Label className="font-medium">{t("payroll.basicSalary")}</Label>
                   <Input
                     type="number"
                     className="h-10"
@@ -558,7 +560,7 @@ const Payroll = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="font-medium">Salary Components</Label>
+                  <Label className="font-medium">{t("payroll.salaryComponents")}</Label>
                 {/* Selected tags */}
                 <div className="flex flex-wrap gap-2">
                   {components
@@ -585,7 +587,7 @@ const Payroll = () => {
                 {/* Search + voice */}
                 <div className="flex gap-2">
                   <Input
-                    placeholder="Search components... (voice supported)"
+                    placeholder={t("payroll.searchComponentsVoice")}
                     value={addComponentSearch}
                     onChange={(e) => setAddComponentSearch(e.target.value)}
                     className="h-9"
@@ -595,7 +597,7 @@ const Payroll = () => {
                     variant="outline"
                     className="h-9 px-2"
                     onClick={() => startVoiceSearch("add")}
-                    title="Voice search"
+                    title={t("payroll.voiceSearch")}
                   >
                     {isListeningAdd ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                   </Button>
@@ -631,27 +633,27 @@ const Payroll = () => {
                 </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="font-medium">Is Active</Label>
+                  <Label className="font-medium">{t("payroll.isActive")}</Label>
                   <Select value={salaryForm.status} onValueChange={(v) => setSalaryForm((p) => ({ ...p, status: v }))}>
                     <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="active">Yes</SelectItem>
-                      <SelectItem value="inactive">No</SelectItem>
+                      <SelectItem value="active">{t("common.yes")}</SelectItem>
+                      <SelectItem value="inactive">{t("common.no")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="font-medium">Notes</Label>
+                  <Label className="font-medium">{t("common.notes")}</Label>
                   <Input
                     className="h-10"
                     value={salaryForm.notes}
                     onChange={(e) => setSalaryForm((p) => ({ ...p, notes: e.target.value }))}
-                    placeholder="Salary setup for employee"
+                    placeholder={t("payroll.placeholderSalaryNotes")}
                   />
                 </div>
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setAddSalaryOpen(false)}>Cancel</Button>
+                <Button variant="outline" onClick={() => setAddSalaryOpen(false)}>{t("common.cancel")}</Button>
                 <Button
                   onClick={async () => {
                     if (!salaryForm.employee_id) return;
@@ -667,7 +669,7 @@ const Payroll = () => {
                     setAddSalaryOpen(false);
                   }}
                 >
-                  Save
+                  {t("common.save")}
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -675,61 +677,61 @@ const Payroll = () => {
 
           <Dialog open={viewSalaryOpen} onOpenChange={setViewSalaryOpen}>
             <DialogContent className="max-w-2xl">
-              <DialogHeader><DialogTitle>View Employee Salary</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>{t("payroll.viewEmployeeSalary")}</DialogTitle></DialogHeader>
               {selectedSalary && (
                 <div className="space-y-3">
                   <div>
-                    <Label>Employee</Label>
+                    <Label>{t("payroll.employeeLabel")}</Label>
                     <Input value={selectedSalary.full_name || ""} readOnly />
                   </div>
                   <div>
-                    <Label>Basic Salary</Label>
+                    <Label>{t("payroll.basicSalary")}</Label>
                     <Input value={String(selectedSalary.basic_salary || "")} readOnly />
                   </div>
                   <div>
-                    <Label>Salary Components</Label>
+                    <Label>{t("payroll.salaryComponents")}</Label>
                         <div className="flex flex-wrap gap-2">
                           {(selectedSalary.components || []).map((c: any) => (
                             <Badge
                               key={c.id || c.component_id}
                               className={c.type === "earning" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}
                             >
-                              {c.component_name || "Component"}
+                              {c.component_name || t("payroll.component")}
                             </Badge>
                           ))}
                         </div>
                   </div>
                   <div>
-                    <Label>Is Active</Label>
-                    <Input value={selectedSalary.status === "active" ? "Yes" : "No"} readOnly />
+                    <Label>{t("payroll.isActive")}</Label>
+                    <Input value={selectedSalary.status === "active" ? t("common.yes") : t("common.no")} readOnly />
                   </div>
                   <div>
-                    <Label>Notes</Label>
-                    <Input value={selectedSalary.notes || "Salary setup for employee"} readOnly />
+                    <Label>{t("common.notes")}</Label>
+                    <Input value={selectedSalary.notes || t("payroll.placeholderSalaryNotes")} readOnly />
                   </div>
                 </div>
               )}
               <DialogFooter>
-                <Button variant="outline" onClick={() => setViewSalaryOpen(false)}>Cancel</Button>
+                <Button variant="outline" onClick={() => setViewSalaryOpen(false)}>{t("common.cancel")}</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
 
           <Dialog open={editSalaryOpen} onOpenChange={setEditSalaryOpen}>
             <DialogContent className="max-w-2xl">
-              <DialogHeader><DialogTitle>Edit Employee Salary</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>{t("payroll.editEmployeeSalary")}</DialogTitle></DialogHeader>
               <div className="space-y-3">
                 <div>
-                  <Label>Employee</Label>
+                  <Label>{t("payroll.employeeLabel")}</Label>
                   {/* Show the specific employee being edited; lock the field to avoid changing target */}
                   <Input value={selectedSalary?.full_name || (employees.find(e => e.id === editSalaryForm.employee_id)?.full_name || "")} readOnly />
                 </div>
                 <div>
-                  <Label>Basic Salary</Label>
+                  <Label>{t("payroll.basicSalary")}</Label>
                   <Input value={editSalaryForm.basic_salary} onChange={(e) => setEditSalaryForm((p) => ({ ...p, basic_salary: e.target.value }))} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Salary Components</Label>
+                  <Label>{t("payroll.salaryComponents")}</Label>
                   {/* Selected tags for edit */}
                   <div className="flex flex-wrap gap-2 mb-2">
                     {components
@@ -760,7 +762,7 @@ const Payroll = () => {
                   {/* Search + voice */}
                   <div className="flex gap-2 mb-2">
                     <Input
-                      placeholder="Search components... (voice supported)"
+                      placeholder={t("payroll.searchComponentsVoice")}
                       value={editComponentSearch}
                       onChange={(e) => setEditComponentSearch(e.target.value)}
                       className="h-9"
@@ -770,7 +772,7 @@ const Payroll = () => {
                       variant="outline"
                       className="h-9 px-2"
                       onClick={() => startVoiceSearch("edit")}
-                      title="Voice search"
+                      title={t("payroll.voiceSearch")}
                     >
                       {isListeningEdit ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                     </Button>
@@ -804,7 +806,7 @@ const Payroll = () => {
                               </span>
                             </div>
                             <Input
-                              placeholder={c.calculation_type === "percentage" ? "Override %" : "Override ৳"}
+                              placeholder={c.calculation_type === "percentage" ? t("payroll.overridePercent") : t("payroll.overrideTaka")}
                               type="number"
                               value={st.value}
                               onChange={(e) => {
@@ -823,22 +825,22 @@ const Payroll = () => {
                   </div>
                 </div>
                 <div>
-                  <Label>Status</Label>
+                  <Label>{t("common.status")}</Label>
                   <Select value={editSalaryForm.status} onValueChange={(v) => setEditSalaryForm((p) => ({ ...p, status: v }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
+                      <SelectItem value="active">{t("common.active")}</SelectItem>
+                      <SelectItem value="inactive">{t("common.inactive")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div>
-                  <Label>Notes</Label>
+                  <Label>{t("common.notes")}</Label>
                   <Input value={editSalaryForm.notes} onChange={(e) => setEditSalaryForm((p) => ({ ...p, notes: e.target.value }))} />
                 </div>
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setEditSalaryOpen(false)}>Cancel</Button>
+                <Button variant="outline" onClick={() => setEditSalaryOpen(false)}>{t("common.cancel")}</Button>
                 <Button
                   onClick={async () => {
                     // Build components payload from current edit selections
@@ -861,7 +863,7 @@ const Payroll = () => {
                     setEditSalaryOpen(false);
                   }}
                 >
-                  Update
+                  {t("common.update")}
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -869,12 +871,12 @@ const Payroll = () => {
 
           <Dialog open={addComponentOpen} onOpenChange={setAddComponentOpen}>
             <DialogContent>
-              <DialogHeader><DialogTitle>Add Salary Component to Employee</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>{t("payroll.addComponentToEmployee")}</DialogTitle></DialogHeader>
               <div className="space-y-3">
                 <div>
-                  <Label>Employee Salary</Label>
+                  <Label>{t("payroll.employeeSalary")}</Label>
                   <Select value={addComponentForm.employee_salary_id} onValueChange={(v) => setAddComponentForm((p) => ({ ...p, employee_salary_id: v }))}>
-                    <SelectTrigger><SelectValue placeholder="Select employee salary" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={t("payroll.selectEmployeeSalary")} /></SelectTrigger>
                     <SelectContent>
                       {employeeSalaries.map((s: any) => (
                         <SelectItem key={s.id} value={s.id}>{s.full_name}</SelectItem>
@@ -883,9 +885,9 @@ const Payroll = () => {
                   </Select>
                 </div>
                 <div>
-                  <Label>Component</Label>
+                  <Label>{t("payroll.component")}</Label>
                   <Select value={addComponentForm.component_id} onValueChange={(v) => setAddComponentForm((p) => ({ ...p, component_id: v }))}>
-                    <SelectTrigger><SelectValue placeholder="Select component" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={t("payroll.selectComponent")} /></SelectTrigger>
                     <SelectContent>
                       {components.filter((c) => c.is_active).map((c) => (
                         <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
@@ -894,12 +896,12 @@ const Payroll = () => {
                   </Select>
                 </div>
                 <div>
-                  <Label>Value (optional override)</Label>
+                  <Label>{t("payroll.valueOverride")}</Label>
                   <Input value={addComponentForm.value} onChange={(e) => setAddComponentForm((p) => ({ ...p, value: e.target.value }))} />
                 </div>
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setAddComponentOpen(false)}>Cancel</Button>
+                <Button variant="outline" onClick={() => setAddComponentOpen(false)}>{t("common.cancel")}</Button>
                 <Button
                   onClick={async () => {
                     const salary = employeeSalaries.find((s: any) => s.id === addComponentForm.employee_salary_id);
@@ -923,7 +925,7 @@ const Payroll = () => {
                     setAddComponentOpen(false);
                   }}
                 >
-                  Add Component
+                  {t("payroll.addComponentBtn")}
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -934,61 +936,61 @@ const Payroll = () => {
         {tab === "runs" && (
         <div className="space-y-6">
           <div className="pt-2 flex flex-col md:flex-row gap-3">
-            <Input placeholder="Search runs..." value={runFilters.search} onChange={(e) => setRunFilters((p) => ({ ...p, search: e.target.value }))} />
+            <Input placeholder={t("payroll.searchRuns")} value={runFilters.search} onChange={(e) => setRunFilters((p) => ({ ...p, search: e.target.value }))} />
             <Select value={runFilters.frequency} onValueChange={(v) => setRunFilters((p) => ({ ...p, frequency: v }))}>
               <SelectTrigger className="md:w-[180px]"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Frequency</SelectItem>
-                <SelectItem value="weekly">Weekly</SelectItem>
-                <SelectItem value="biweekly">Biweekly</SelectItem>
-                <SelectItem value="monthly">Monthly</SelectItem>
+                <SelectItem value="all">{t("payroll.allFrequency")}</SelectItem>
+                <SelectItem value="weekly">{t("payroll.weekly")}</SelectItem>
+                <SelectItem value="biweekly">{t("payroll.biweekly")}</SelectItem>
+                <SelectItem value="monthly">{t("common.monthly")}</SelectItem>
               </SelectContent>
             </Select>
             <div className="flex-1" />
             <Button className="gradient-primary text-primary-foreground shadow-glow" onClick={() => setAddRunOpen(true)}>
-              <Plus className="w-4 h-4 mr-1" /> Add Payroll Run
+              <Plus className="w-4 h-4 mr-1" /> {t("payroll.addPayrollRun")}
             </Button>
           </div>
 
           <Dialog open={addRunOpen} onOpenChange={setAddRunOpen}>
             <DialogContent className="max-w-2xl">
               <DialogHeader>
-                <DialogTitle>Add New Payroll Run</DialogTitle>
+                <DialogTitle>{t("payroll.addPayrollRun")}</DialogTitle>
                 <DialogDescription>
-                  Set the period and pay date. The system will pull active employee salaries and generate run items and payslips.
+                  {t("payroll.runDialogDesc")}
                 </DialogDescription>
               </DialogHeader>
               <div className="grid grid-cols-1 gap-4">
                 <div>
-                  <Label>Title <span className="text-destructive">*</span></Label>
-                  <Input placeholder="Title" value={runForm.title} onChange={(e) => setRunForm((p) => ({ ...p, title: e.target.value }))} />
+                  <Label>{t("payroll.runTitle")} <span className="text-destructive">*</span></Label>
+                  <Input placeholder={t("payroll.runTitle")} value={runForm.title} onChange={(e) => setRunForm((p) => ({ ...p, title: e.target.value }))} />
                 </div>
                 <div>
-                  <Label>Payroll Frequency <span className="text-destructive">*</span></Label>
+                  <Label>{t("payroll.payrollFrequency")} <span className="text-destructive">*</span></Label>
                   <Select value={runForm.frequency} onValueChange={(v) => setRunForm((p) => ({ ...p, frequency: v }))}>
-                    <SelectTrigger><SelectValue placeholder="Select Payroll Frequency" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={t("payroll.selectPayrollFrequency")} /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="weekly">Weekly</SelectItem>
-                      <SelectItem value="biweekly">Biweekly</SelectItem>
-                      <SelectItem value="monthly">Monthly</SelectItem>
+                      <SelectItem value="weekly">{t("payroll.weekly")}</SelectItem>
+                      <SelectItem value="biweekly">{t("payroll.biweekly")}</SelectItem>
+                      <SelectItem value="monthly">{t("common.monthly")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <Label>Pay Period Start <span className="text-destructive">*</span></Label>
+                    <Label>{t("payroll.payPeriodStart")} <span className="text-destructive">*</span></Label>
                     <Input type="date" value={runForm.pay_period_start} onChange={(e) => setRunForm((p) => ({ ...p, pay_period_start: e.target.value }))} />
                   </div>
                   <div>
-                    <Label>Pay Period End <span className="text-destructive">*</span></Label>
+                    <Label>{t("payroll.payPeriodEnd")} <span className="text-destructive">*</span></Label>
                     <Input type="date" value={runForm.pay_period_end} onChange={(e) => setRunForm((p) => ({ ...p, pay_period_end: e.target.value }))} />
                   </div>
                 </div>
               <div className="flex items-center justify-between rounded-md border p-3">
                 <div>
-                  <Label className="block">Include attendance in calculation</Label>
+                  <Label className="block">{t("payroll.includeAttendanceCalc")}</Label>
                   <div className="text-xs text-muted-foreground mt-1">
-                    Aggregates working/present days, overtime and unpaid leave for this period.
+                    {t("payroll.includeAttendanceHint")}
                   </div>
                 </div>
                 <Switch
@@ -997,16 +999,16 @@ const Payroll = () => {
                 />
               </div>
                 <div>
-                  <Label>Pay Date <span className="text-destructive">*</span></Label>
+                  <Label>{t("payroll.payDateLabel")} <span className="text-destructive">*</span></Label>
                   <Input type="date" value={runForm.pay_date} onChange={(e) => setRunForm((p) => ({ ...p, pay_date: e.target.value }))} />
                 </div>
                 <div>
-                  <Label>Notes</Label>
-                  <Textarea placeholder="Notes" value={runForm.notes} onChange={(e) => setRunForm((p) => ({ ...p, notes: e.target.value }))} />
+                  <Label>{t("common.notes")}</Label>
+                  <Textarea placeholder={t("common.notes")} value={runForm.notes} onChange={(e) => setRunForm((p) => ({ ...p, notes: e.target.value }))} />
                 </div>
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setAddRunOpen(false)}>Cancel</Button>
+                <Button variant="outline" onClick={() => setAddRunOpen(false)}>{t("common.cancel")}</Button>
                 <Button
                   className="gradient-primary text-primary-foreground shadow-glow"
                   onClick={async () => {
@@ -1031,28 +1033,28 @@ const Payroll = () => {
                     }
                   }}
                 >
-                  Save
+                  {t("common.save")}
                 </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
 
           <div className="space-y-3">
-            <h2 className="text-lg font-semibold">Payroll Runs</h2>
+            <h2 className="text-lg font-semibold">{t("payroll.runsTitle")}</h2>
             <div className="overflow-auto border rounded-md">
               <table className="w-full text-sm">
                 <thead className="bg-muted/40">
                   <tr>
-                    <th className="text-left p-3">Sl</th>
-                    <th className="text-left p-3">Title</th>
-                    <th className="text-left p-3">Frequency</th>
-                    <th className="text-left p-3">Pay Period</th>
-                    <th className="text-left p-3">Pay Date</th>
-                    <th className="text-left p-3">Employees</th>
-                    <th className="text-left p-3">Gross Pay</th>
-                    <th className="text-left p-3">Net Pay</th>
-                    <th className="text-left p-3">Status</th>
-                    <th className="text-right p-3">Actions</th>
+                    <th className="text-left p-3">{t("common.sl")}</th>
+                    <th className="text-left p-3">{t("payroll.runTitle")}</th>
+                    <th className="text-left p-3">{t("common.frequency")}</th>
+                    <th className="text-left p-3">{t("payroll.payPeriod")}</th>
+                    <th className="text-left p-3">{t("payroll.payDateLabel")}</th>
+                    <th className="text-left p-3">{t("payroll.employeesColumn")}</th>
+                    <th className="text-left p-3">{t("payroll.grossPay")}</th>
+                    <th className="text-left p-3">{t("payroll.netPay")}</th>
+                    <th className="text-left p-3">{t("common.status")}</th>
+                    <th className="text-right p-3">{t("common.actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1063,7 +1065,7 @@ const Payroll = () => {
                         <div className="flex items-center gap-2">
                           <span>{r.title}</span>
                           {r.include_attendance === true && (
-                            <Badge className="bg-primary/10 text-primary">Attendance</Badge>
+                            <Badge className="bg-primary/10 text-primary">{t("payroll.attendanceBadge")}</Badge>
                           )}
                         </div>
                       </td>
@@ -1074,7 +1076,7 @@ const Payroll = () => {
                       </td>
                       <td className="p-3 text-muted-foreground">
                         <div>{String(r.pay_period_start).slice(0, 10)}</div>
-                        <div>to {String(r.pay_period_end).slice(0, 10)}</div>
+                        <div>{t("common.to")} {String(r.pay_period_end).slice(0, 10)}</div>
                       </td>
                       <td className="p-3 font-semibold">{String(r.pay_date).slice(0, 10)}</td>
                       <td className="p-3">{r.total_employees}</td>
@@ -1082,7 +1084,7 @@ const Payroll = () => {
                       <td className="p-3 text-primary font-semibold">{Number(r.net_pay).toFixed(2)}</td>
                       <td className="p-3">
                         <Badge className={r.status === "completed" ? "bg-success/10 text-success" : "bg-info/10 text-info"}>
-                          {r.status === "completed" ? "Completed" : r.status}
+                          {r.status === "completed" ? t("payroll.completed") : r.status}
                         </Badge>
                       </td>
                       <td className="p-3">
@@ -1099,7 +1101,7 @@ const Payroll = () => {
                                 navigate(`/payroll/payslips?runId=${r.id}`);
                               } catch {}
                             }}
-                            title="Generate Payslips"
+                            title={t("payroll.generatePayslipsTitle")}
                           >
                             <FileText className="w-4 h-4" />
                           </Button>
@@ -1110,7 +1112,7 @@ const Payroll = () => {
                 </tbody>
               </table>
               {runs.length === 0 && (
-                <div className="p-6 text-center text-muted-foreground">No payroll runs yet. Click “Add Payroll Run” to create one.</div>
+                <div className="p-6 text-center text-muted-foreground">{t("payroll.noRunsYet")}</div>
               )}
             </div>
           </div>
@@ -1122,16 +1124,16 @@ const Payroll = () => {
           <Card>
             <CardContent className="pt-6 grid grid-cols-1 md:grid-cols-4 gap-3">
               <Input
-                placeholder="Search payslip or employee"
+                placeholder={t("payroll.searchPayslip")}
                 value={payslipFilters.search}
                 onChange={(e) => setPayslipFilters((p) => ({ ...p, search: e.target.value }))}
               />
               <Select value={payslipFilters.status} onValueChange={(v) => setPayslipFilters((p) => ({ ...p, status: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="generated">Generated</SelectItem>
-                  <SelectItem value="downloaded">Downloaded</SelectItem>
+                  <SelectItem value="all">{t("common.allStatuses")}</SelectItem>
+                  <SelectItem value="generated">{t("payroll.generated")}</SelectItem>
+                  <SelectItem value="downloaded">{t("payroll.downloaded")}</SelectItem>
                 </SelectContent>
               </Select>
               <Input type="date" value={payslipFilters.from} onChange={(e) => setPayslipFilters((p) => ({ ...p, from: e.target.value }))} />
@@ -1150,7 +1152,7 @@ const Payroll = () => {
                 const derivedTitle = rawTitle ? rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1) : "";
                 runIdToGroup.set(runId, {
                   runId,
-                  title: derivedTitle || "Untitled",
+                  title: derivedTitle || t("payroll.untitled"),
                   payPeriod: `${String(p.pay_period_start).slice(0, 10)} - ${String(p.pay_period_end).slice(0, 10)}`,
                   payDate: String(p.pay_date).slice(0, 10),
                   items: [],
@@ -1180,13 +1182,13 @@ const Payroll = () => {
                           <div>
                             <div className="font-semibold text-lg text-primary">{g.title}</div>
                             <div className="text-xs text-muted-foreground">
-                              {g.payPeriod} · Pay Date: {g.payDate}
+                              {g.payPeriod} · {t("payroll.payDateColon")} {g.payDate}
                             </div>
                           </div>
-                          <Badge className="bg-accent text-accent-foreground">{g.items.length} payslip(s)</Badge>
+                          <Badge className="bg-accent text-accent-foreground">{t("payroll.payslipCount", { count: g.items.length })}</Badge>
                         </div>
                         <div className="text-sm">
-                          <span className="text-muted-foreground mr-2">Total Net</span>
+                          <span className="text-muted-foreground mr-2">{t("payroll.totalNet")}</span>
                           <span className="font-semibold text-primary">{currency(g.totals.net)}</span>
                         </div>
                       </div>
@@ -1196,15 +1198,15 @@ const Payroll = () => {
                         <table className="w-full text-sm">
                           <thead className="bg-accent/20">
                             <tr>
-                              <th className="text-left p-3">Payslip No</th>
-                              <th className="text-left p-3">Employee</th>
-                              <th className="text-left p-3">Pay Period</th>
-                              <th className="text-left p-3">Pay Date</th>
-                              <th className="text-right p-3">Gross</th>
-                              <th className="text-right p-3">Deductions</th>
-                              <th className="text-right p-3">Net</th>
-                              <th className="text-right p-3">Status</th>
-                              <th className="text-right p-3">Actions</th>
+                              <th className="text-left p-3">{t("payroll.payslipNo")}</th>
+                              <th className="text-left p-3">{t("payroll.employeeColumn")}</th>
+                              <th className="text-left p-3">{t("payroll.payPeriod")}</th>
+                              <th className="text-left p-3">{t("payroll.payDateLabel")}</th>
+                              <th className="text-right p-3">{t("payroll.gross")}</th>
+                              <th className="text-right p-3">{t("payroll.deductions")}</th>
+                              <th className="text-right p-3">{t("payroll.net")}</th>
+                              <th className="text-right p-3">{t("common.status")}</th>
+                              <th className="text-right p-3">{t("common.actions")}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1242,7 +1244,7 @@ const Payroll = () => {
                                       markDownloaded.mutate(p.id);
                                     }}
                                   >
-                                    Download PDF
+                                    {t("payroll.downloadPdf")}
                                   </Button>
                                 </td>
                               </tr>
@@ -1255,7 +1257,7 @@ const Payroll = () => {
                 ))}
                 {groups.length === 0 && (
                   <Card>
-                    <CardContent className="p-6 text-center text-muted-foreground">No payslips found.</CardContent>
+                    <CardContent className="p-6 text-center text-muted-foreground">{t("payroll.noPayslips")}</CardContent>
                   </Card>
                 )}
               </div>

@@ -17,6 +17,7 @@ import {
   useCreateBiometricMapping,
   useDeleteBiometricMapping,
 } from "@/hooks/useBiometricIntegration";
+import { useTranslation } from "react-i18next";
 
 const defaultMachineForm = {
   name: "",
@@ -32,6 +33,7 @@ const defaultMachineForm = {
 };
 
 const BiometricIntegration = () => {
+  const { t } = useTranslation();
   const [machineForm, setMachineForm] = useState(defaultMachineForm);
   const [selectedMachineId, setSelectedMachineId] = useState<string>("");
   const [mappingForm, setMappingForm] = useState({
@@ -112,84 +114,84 @@ const BiometricIntegration = () => {
       <div>
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <Fingerprint className="w-6 h-6" />
-          Machine Integration
+          {t("biometric.title")}
         </h1>
         <p className="text-muted-foreground mt-1">
-          Configure two biometric machines, sync real logs, and map machine IDs to employees.
+          {t("biometric.subtitle")}
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <CardHeader>
-            <CardTitle>{selectedMachine ? "Update Machine" : "Add Machine"}</CardTitle>
-            <CardDescription>Use real machine URL and endpoint. No mock data.</CardDescription>
+            <CardTitle>{selectedMachine ? t("biometric.updateMachine") : t("biometric.addMachine")}</CardTitle>
+            <CardDescription>{t("biometric.cardDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>Name</Label>
+                <Label>{t("biometric.name")}</Label>
                 <Input
                   value={machineForm.name}
                   onChange={(e) => setMachineForm((prev) => ({ ...prev, name: e.target.value }))}
-                  placeholder="Fingerprint-1"
+                  placeholder={t("biometric.placeholderName")}
                 />
               </div>
               <div>
-                <Label>Machine Code</Label>
+                <Label>{t("biometric.machineCode")}</Label>
                 <Input
                   value={machineForm.machine_code}
                   onChange={(e) =>
                     setMachineForm((prev) => ({ ...prev, machine_code: e.target.value }))
                   }
-                  placeholder="MCH-01"
+                  placeholder={t("biometric.placeholderMachineCode")}
                 />
               </div>
               <div>
-                <Label>Vendor</Label>
+                <Label>{t("biometric.vendor")}</Label>
                 <Input
                   value={machineForm.vendor}
                   onChange={(e) => setMachineForm((prev) => ({ ...prev, vendor: e.target.value }))}
-                  placeholder="ZKTeco"
+                  placeholder={t("biometric.placeholderVendor")}
                 />
               </div>
               <div>
-                <Label>Auth Type</Label>
+                <Label>{t("biometric.authType")}</Label>
                 <select
                   className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
                   value={machineForm.auth_type}
                   onChange={(e) => setMachineForm((prev) => ({ ...prev, auth_type: e.target.value }))}
                 >
-                  <option value="none">None</option>
-                  <option value="basic">Basic</option>
-                  <option value="bearer">Bearer</option>
+                  <option value="none">{t("biometric.authNone")}</option>
+                  <option value="basic">{t("biometric.authBasic")}</option>
+                  <option value="bearer">{t("biometric.authBearer")}</option>
                 </select>
               </div>
             </div>
 
             <div>
-              <Label>Base URL</Label>
+              <Label>{t("biometric.baseUrl")}</Label>
               <Input
                 value={machineForm.base_url}
                 onChange={(e) => setMachineForm((prev) => ({ ...prev, base_url: e.target.value }))}
-                placeholder="http://192.168.1.10:8080"
+                placeholder={t("biometric.placeholderBaseUrl")}
               />
             </div>
             <div>
-              <Label>Logs Endpoint</Label>
+              <Label>{t("biometric.logsEndpoint")}</Label>
               <Input
                 value={machineForm.logs_endpoint}
                 onChange={(e) =>
                   setMachineForm((prev) => ({ ...prev, logs_endpoint: e.target.value }))
                 }
-                placeholder="/api/attendance-logs"
+                placeholder={t("biometric.placeholderLogsEndpoint")}
               />
             </div>
 
             {machineForm.auth_type === "basic" && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label>Username</Label>
+                  <Label>{t("biometric.username")}</Label>
                   <Input
                     value={machineForm.auth_username}
                     onChange={(e) =>
@@ -198,7 +200,7 @@ const BiometricIntegration = () => {
                   />
                 </div>
                 <div>
-                  <Label>Password</Label>
+                  <Label>{t("biometric.password")}</Label>
                   <Input
                     type="password"
                     value={machineForm.auth_password}
@@ -212,7 +214,7 @@ const BiometricIntegration = () => {
 
             {machineForm.auth_type === "bearer" && (
               <div>
-                <Label>Token</Label>
+                <Label>{t("biometric.token")}</Label>
                 <Input
                   type="password"
                   value={machineForm.auth_token}
@@ -222,7 +224,7 @@ const BiometricIntegration = () => {
             )}
 
             <div className="flex items-center justify-between">
-              <Label>Active</Label>
+              <Label>{t("biometric.active")}</Label>
               <Switch
                 checked={machineForm.is_active}
                 onCheckedChange={(checked) => setMachineForm((prev) => ({ ...prev, is_active: checked }))}
@@ -239,7 +241,7 @@ const BiometricIntegration = () => {
                 ) : (
                   <Plus className="w-4 h-4 mr-2" />
                 )}
-                {selectedMachine ? "Update Machine" : "Add Machine"}
+                {selectedMachine ? t("biometric.updateMachine") : t("biometric.addMachine")}
               </Button>
               {selectedMachine && (
                 <Button
@@ -249,7 +251,7 @@ const BiometricIntegration = () => {
                     setMachineForm(defaultMachineForm);
                   }}
                 >
-                  Clear
+                  {t("biometric.clear")}
                 </Button>
               )}
             </div>
@@ -258,16 +260,16 @@ const BiometricIntegration = () => {
 
         <Card>
           <CardHeader>
-            <CardTitle>Configured Machines</CardTitle>
-            <CardDescription>Target: 2 employee fingerprint machines</CardDescription>
+            <CardTitle>{t("biometric.configuredMachines")}</CardTitle>
+            <CardDescription>{t("biometric.targetDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {machinesLoading ? (
               <div className="flex items-center gap-2 text-muted-foreground">
-                <Loader2 className="w-4 h-4 animate-spin" /> Loading machines...
+                <Loader2 className="w-4 h-4 animate-spin" /> {t("biometric.loadingMachines")}
               </div>
             ) : machines.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No machines configured yet.</p>
+              <p className="text-sm text-muted-foreground">{t("biometric.noMachines")}</p>
             ) : (
               machines.map((machine) => (
                 <div
@@ -286,13 +288,13 @@ const BiometricIntegration = () => {
                     </div>
                     <div className="flex gap-2">
                       <Button variant="outline" size="sm" onClick={() => setSelectedMachineId(machine.id)}>
-                        Select
+                        {t("biometric.select")}
                       </Button>
                       <Button variant="outline" size="sm" onClick={() => testMachine.mutate(machine.id)}>
-                        Test
+                        {t("biometric.test")}
                       </Button>
                       <Button variant="default" size="sm" onClick={() => syncMachine.mutate(machine.id)}>
-                        <RefreshCcw className="w-3 h-3 mr-1" /> Sync
+                        <RefreshCcw className="w-3 h-3 mr-1" /> {t("biometric.sync")}
                       </Button>
                     </div>
                   </div>
@@ -300,7 +302,7 @@ const BiometricIntegration = () => {
               ))
             )}
             <Button variant="outline" onClick={editMachine} disabled={!selectedMachineId}>
-              Load Selected for Edit
+              {t("biometric.loadSelectedForEdit")}
             </Button>
           </CardContent>
         </Card>
@@ -309,19 +311,19 @@ const BiometricIntegration = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <CardHeader>
-            <CardTitle>Employee-Machine Mapping</CardTitle>
-            <CardDescription>Map each machine user ID to an employee record.</CardDescription>
+            <CardTitle>{t("biometric.mappingTitle")}</CardTitle>
+            <CardDescription>{t("biometric.mappingDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>Machine</Label>
+                <Label>{t("biometric.machine")}</Label>
                 <select
                   className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
                   value={mappingForm.machine_id}
                   onChange={(e) => setMappingForm((prev) => ({ ...prev, machine_id: e.target.value }))}
                 >
-                  <option value="">Select machine</option>
+                  <option value="">{t("biometric.selectMachine")}</option>
                   {machines.map((machine) => (
                     <option key={machine.id} value={machine.id}>
                       {machine.name}
@@ -330,13 +332,13 @@ const BiometricIntegration = () => {
                 </select>
               </div>
               <div>
-                <Label>Employee</Label>
+                <Label>{t("payroll.employeeColumn")}</Label>
                 <select
                   className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
                   value={mappingForm.employee_id}
                   onChange={(e) => setMappingForm((prev) => ({ ...prev, employee_id: e.target.value }))}
                 >
-                  <option value="">Select employee</option>
+                  <option value="">{t("biometric.selectEmployeeOpt")}</option>
                   {employees.map((employee) => (
                     <option key={employee.id} value={employee.id}>
                       {employee.full_name}
@@ -345,7 +347,7 @@ const BiometricIntegration = () => {
                 </select>
               </div>
               <div>
-                <Label>Machine User ID</Label>
+                <Label>{t("biometric.machineUserId")}</Label>
                 <Input
                   value={mappingForm.machine_user_id}
                   onChange={(e) =>
@@ -354,7 +356,7 @@ const BiometricIntegration = () => {
                 />
               </div>
               <div>
-                <Label>Machine User Name</Label>
+                <Label>{t("biometric.machineUserName")}</Label>
                 <Input
                   value={mappingForm.machine_user_name}
                   onChange={(e) =>
@@ -365,7 +367,7 @@ const BiometricIntegration = () => {
             </div>
             <Button onClick={saveMapping} disabled={createMapping.isPending}>
               {createMapping.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-              Save Mapping
+              {t("biometric.saveMapping")}
             </Button>
 
             <div className="space-y-2 pt-2">
@@ -374,7 +376,7 @@ const BiometricIntegration = () => {
                   <div className="text-sm">
                     <p className="font-medium">{mapping.employee_name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {mapping.machine_name} | machine_user_id: {mapping.machine_user_id}
+                      {mapping.machine_name} | {t("biometric.machineUserId")}: {mapping.machine_user_id}
                     </p>
                   </div>
                   <Button
@@ -393,24 +395,24 @@ const BiometricIntegration = () => {
 
         <Card>
           <CardHeader>
-            <CardTitle>Sync History</CardTitle>
-            <CardDescription>Recent runs for selected machine.</CardDescription>
+            <CardTitle>{t("biometric.syncHistory")}</CardTitle>
+            <CardDescription>{t("biometric.syncHistoryDesc")}</CardDescription>
           </CardHeader>
           <CardContent>
             {!selectedMachineId ? (
-              <p className="text-sm text-muted-foreground">Select a machine to view sync history.</p>
+              <p className="text-sm text-muted-foreground">{t("biometric.selectMachineHistory")}</p>
             ) : syncRuns.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No sync run found yet.</p>
+              <p className="text-sm text-muted-foreground">{t("biometric.noSyncRun")}</p>
             ) : (
               <div className="space-y-2">
                 {syncRuns.map((run) => (
                   <div key={run.id} className="border rounded-md p-2">
                     <p className="text-sm font-medium">{run.status.toUpperCase()}</p>
                     <p className="text-xs text-muted-foreground">
-                      fetched: {run.records_fetched} | inserted: {run.records_inserted}
+                      {t("biometric.fetched")}: {run.records_fetched} | {t("biometric.inserted")}: {run.records_inserted}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      started: {new Date(run.started_at).toLocaleString()}
+                      {t("biometric.started")}: {new Date(run.started_at).toLocaleString()}
                     </p>
                     {run.error_message ? (
                       <p className="text-xs text-destructive">{run.error_message}</p>

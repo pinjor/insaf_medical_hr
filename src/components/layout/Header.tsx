@@ -17,8 +17,13 @@ import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { useNotifications, useUnreadNotificationCount, useMarkNotificationAsRead, useMarkAllNotificationsAsRead, useDeleteNotification, useDeleteOldNotifications } from "@/hooks/useNotifications";
 import { formatDistanceToNow } from "date-fns";
+import { bn as bnLocale, enUS } from "date-fns/locale";
+import { useTranslation } from "react-i18next";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
 export const Header = () => {
+  const { t, i18n } = useTranslation();
+  const dateLocale = i18n.language?.startsWith("bn") ? bnLocale : enUS;
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const { confirm, Dialog } = useConfirmDialog();
@@ -67,15 +72,15 @@ export const Header = () => {
 
   const handleLogout = async () => {
     confirm(
-      "Are you sure you want to logout? You will need to sign in again to access your account.",
+      t("header.confirmLogoutMessage"),
       async () => {
         await signOut();
         navigate("/login");
       },
       {
-        title: "Confirm Logout",
-        confirmText: "Logout",
-        cancelText: "Cancel",
+        title: t("header.confirmLogoutTitle"),
+        confirmText: t("header.logout"),
+        cancelText: t("confirm.cancel"),
         type: "logout",
         variant: "default",
       }
@@ -100,7 +105,7 @@ export const Header = () => {
     await deleteNotification.mutateAsync(notificationId);
   };
 
-  const userDisplayName = currentEmployee?.full_name || user?.full_name || user?.email?.split("@")[0] || "User";
+  const userDisplayName = currentEmployee?.full_name || user?.full_name || user?.email?.split("@")[0] || t("common.user");
   const userEmail = user?.email || "";
   
   // Get avatar - use employee avatar if available, otherwise use initials
@@ -124,8 +129,9 @@ export const Header = () => {
       >
       {/* Right Section */}
       <div className="flex items-center gap-4">
+        <LanguageSwitcher />
         {/* Theme Toggle */}
-        <Button variant="ghost" size="icon" onClick={toggleTheme} title={isDark ? "Switch to light mode" : "Switch to dark mode"}>
+        <Button variant="ghost" size="icon" onClick={toggleTheme} title={isDark ? t("header.themeLight") : t("header.themeDark")}>
           {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
         </Button>
         {/* Notifications */}
@@ -140,7 +146,7 @@ export const Header = () => {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-80 max-h-[500px] overflow-y-auto">
             <div className="flex items-center justify-between px-2 py-1.5">
-              <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+              <DropdownMenuLabel>{t("header.notifications")}</DropdownMenuLabel>
               <div className="flex items-center gap-1">
                 {unreadCount > 0 && (
                   <Button
@@ -149,7 +155,7 @@ export const Header = () => {
                     className="h-7 text-xs"
                     onClick={handleMarkAllAsRead}
                   >
-                    Mark all as read
+                    {t("header.markAllRead")}
                   </Button>
                 )}
                 <Button
@@ -157,20 +163,20 @@ export const Header = () => {
                   size="sm"
                   className="h-7 text-xs"
                   onClick={() => deleteOldNotifications.mutate(30)}
-                  title="Remove notifications older than 30 days"
+                  title={t("header.clear30dTitle")}
                 >
-                  Clear 30d
+                  {t("header.clear30d")}
                 </Button>
               </div>
             </div>
             <DropdownMenuSeparator />
             {notificationsLoading ? (
               <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                Loading notifications...
+                {t("header.loadingNotifications")}
               </div>
             ) : notifications.length === 0 ? (
               <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                No notifications
+                {t("header.noNotifications")}
               </div>
             ) : (
               notifications.map((notification) => (
@@ -195,7 +201,7 @@ export const Header = () => {
                         {notification.message}
                       </span>
                       <span className="text-xs text-muted-foreground mt-1">
-                        {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true })}
+                        {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true, locale: dateLocale })}
                       </span>
                     </div>
                     <Button
@@ -233,15 +239,15 @@ export const Header = () => {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuLabel>My Account</DropdownMenuLabel>
+            <DropdownMenuLabel>{t("header.myAccount")}</DropdownMenuLabel>
             <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => navigate("/employees/me")}>Profile</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate("/employees/me")}>{t("header.profile")}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem 
               className="text-destructive"
               onClick={handleLogout}
             >
-              Logout
+              {t("header.logout")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

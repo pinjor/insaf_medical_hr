@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { leaveService, LeaveRequest } from "@/services/leave";
 import { toast } from "sonner";
+import i18n from "@/i18n/config";
 
 export const useLeaveTypes = () => {
   return useQuery({
@@ -32,11 +33,11 @@ export const useCreateLeaveRequest = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["leave-requests"] });
       queryClient.invalidateQueries({ queryKey: ["leave-balance"] });
-      toast.success("Leave request submitted successfully!");
+      toast.success(i18n.t("leavePage.requestSubmittedSuccess"));
     },
     onError: (error: any) => {
       console.error("Leave request creation error:", error);
-      const errorMessage = error.message || error.error || "Failed to submit leave request";
+      const errorMessage = error.message || error.error || i18n.t("leavePage.requestSubmitFailed");
       toast.error(errorMessage);
     },
   });
@@ -60,7 +61,7 @@ export const useUpdateLeaveRequestStatus = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["leave-requests"] });
       queryClient.invalidateQueries({ queryKey: ["leave-balance"] });
-      toast.success("Leave request updated successfully!");
+      toast.success(i18n.t("leavePage.requestUpdatedSuccess"));
     },
     onError: (error: any) => {
       console.error("Leave request update error:", error);
@@ -71,9 +72,9 @@ export const useUpdateLeaveRequestStatus = () => {
         stack: error?.stack
       });
       
-      let errorMessage = "Failed to update leave request";
+      let errorMessage = i18n.t("leavePage.requestUpdateFailed");
       if (error?.isNetworkError) {
-        errorMessage = "Network error: Unable to connect to server. Please check your connection and try again.";
+        errorMessage = i18n.t("leavePage.requestUpdateNetworkError");
       } else if (error?.message) {
         errorMessage = error.message;
       } else if (error?.error) {

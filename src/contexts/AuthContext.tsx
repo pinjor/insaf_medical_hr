@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { apiClient } from "@/lib/api-client";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 
 interface User {
   id: string;
@@ -39,6 +40,7 @@ const defaultAuthContext: AuthContextType = {
 const AuthContext = createContext<AuthContextType>(defaultAuthContext);
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+  const { t } = useTranslation();
   const configuredIdleMinutes = Number(import.meta.env.VITE_IDLE_TIMEOUT_MINUTES ?? 15);
   const idleMinutes =
     Number.isFinite(configuredIdleMinutes) && configuredIdleMinutes > 0
@@ -152,9 +154,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         localStorage.removeItem("remember_me");
       }
       
-      toast.success("Signed in successfully!");
+      toast.success(t("auth.signedInSuccess"));
     } catch (error: any) {
-      toast.error(error.message || "Failed to sign in");
+      toast.error(error.message || t("auth.signInFailed"));
       throw error;
     }
   };
@@ -169,9 +171,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
       // Don't auto-login on signup - user should login manually
       // Just show success message
-      toast.success("Account created successfully! Please sign in.");
+      toast.success(t("auth.accountCreatedSignIn"));
     } catch (error: any) {
-      toast.error(error.message || "Failed to sign up");
+      toast.error(error.message || t("auth.signUpFailed"));
       throw error;
     }
   };
@@ -191,7 +193,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setToken(null);
       setUser(null);
       localStorage.removeItem("remember_me");
-      toast.success("Signed out successfully!");
+      toast.success(t("auth.signedOutSuccess"));
     } catch (error: any) {
       // Even if there's an error, clear local state
       try {
@@ -234,7 +236,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setToken(null);
       setUser(null);
       localStorage.removeItem("remember_me");
-      toast.error(`Session expired after ${idleMinutes} minutes of inactivity.`);
+      toast.error(t("auth.sessionExpired", { minutes: idleMinutes }));
       const currentPath = window.location.pathname;
       if (!currentPath.includes("/login") && !currentPath.includes("/signup")) {
         window.location.href = "/login";
@@ -266,7 +268,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         window.removeEventListener(eventName, resetIdleTimer as EventListener)
       );
     };
-  }, [user, queryClient]);
+  }, [user, queryClient, t, idleMinutes]);
 
   return (
     <AuthContext.Provider value={{ user, token, loading, signIn, signUp, signOut }}>

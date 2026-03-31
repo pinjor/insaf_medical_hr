@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -24,14 +25,19 @@ import { toast } from "sonner";
 import { Loader2, Clock } from "lucide-react";
 import { useCreateShiftTemplate } from "@/hooks/useShifts";
 
-const templateSchema = z.object({
-  name: z.string().min(1, "Template name is required"),
-  start_time: z.string().regex(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format (HH:MM)"),
-  end_time: z.string().regex(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format (HH:MM)"),
-  color: z.string().optional(),
-});
-
-type TemplateFormData = z.infer<typeof templateSchema>;
+const templateSchemaFactory = (requiredText: string) =>
+  z.object({
+    name: z.string().min(1, requiredText),
+    start_time: z.string().regex(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/, requiredText),
+    end_time: z.string().regex(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/, requiredText),
+    color: z.string().optional(),
+  });
+type TemplateFormData = {
+  name: string;
+  start_time: string;
+  end_time: string;
+  color?: string;
+};
 
 interface ShiftTemplateDialogProps {
   open: boolean;
@@ -39,7 +45,9 @@ interface ShiftTemplateDialogProps {
 }
 
 export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogProps) => {
+  const { t } = useTranslation();
   const createTemplate = useCreateShiftTemplate();
+  const templateSchema = useMemo(() => templateSchemaFactory(t("shiftsPage.fieldRequired")), [t]);
   const {
     register,
     handleSubmit,
@@ -92,18 +100,18 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Clock className="w-5 h-5" />
-            Create Shift Template
+            {t("shiftsPage.newTemplate")}
           </DialogTitle>
           <DialogDescription>
-            Create a new shift template that can be used to assign shifts to employees
+            {t("shiftsPage.subtitle")}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="name">Template Name</Label>
+            <Label htmlFor="name">{t("shiftsPage.templateName")}</Label>
             <Input
               id="name"
-              placeholder="e.g., Morning Shift, Day Shift"
+              placeholder={t("shiftsPage.newTemplate")}
               {...register("name")}
               disabled={createTemplate.isPending}
             />
@@ -114,7 +122,7 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="start_time">Start Time</Label>
+              <Label htmlFor="start_time">{t("shiftsPage.templateStartTime")}</Label>
               <Input
                 id="start_time"
                 type="time"
@@ -127,7 +135,7 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="end_time">End Time</Label>
+              <Label htmlFor="end_time">{t("shiftsPage.templateEndTime")}</Label>
               <Input
                 id="end_time"
                 type="time"
@@ -141,14 +149,14 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="color">Color</Label>
+            <Label htmlFor="color">{t("shiftsPage.templateColor")}</Label>
             <Select
               value={watch("color")}
               onValueChange={(value) => setValue("color", value)}
               disabled={createTemplate.isPending}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select a color" />
+                <SelectValue placeholder={t("shiftsPage.templateSelectColor")} />
               </SelectTrigger>
               <SelectContent>
                 {colorOptions.map((option) => (
@@ -170,18 +178,18 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
               }}
               disabled={createTemplate.isPending}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createTemplate.isPending}>
               {createTemplate.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Creating...
+                  {t("shiftsPage.templateCreating")}
                 </>
               ) : (
                 <>
                   <Clock className="w-4 h-4 mr-2" />
-                  Create Template
+                  {t("shiftsPage.templateCreateBtn")}
                 </>
               )}
             </Button>

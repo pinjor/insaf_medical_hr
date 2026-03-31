@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Download, Filter, FileText, BarChart3, PieChart, TrendingUp, Calendar, Loader2 } from "lucide-react";
@@ -37,6 +38,7 @@ import { useAttendanceReport, useExpenseReport, useLeaveReport, useOverviewRepor
 const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4"];
 
 const Reports = () => {
+  const { t } = useTranslation();
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
     from: startOfMonth(subMonths(new Date(), 5)),
     to: endOfMonth(new Date()),
@@ -190,35 +192,35 @@ const Reports = () => {
       switch (type) {
         case "attendance":
           csvContent = [
-            ["Month", "Present Days", "Absent Days", "Total Days"].join(","),
+            [t("reportsPage.csvMonth"), t("reportsPage.csvPresentDays"), t("reportsPage.csvAbsentDays"), t("reportsPage.csvTotalDays")].join(","),
             ...attendanceData.map((d) => [d.month, d.present, d.absent, d.total].join(",")),
           ].join("\n");
           filename = `attendance-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
           break;
         case "leave":
           csvContent = [
-            ["Month", "Approved Days", "Pending Days", "Total Days"].join(","),
+            [t("reportsPage.csvMonth"), t("reportsPage.csvApprovedDays"), t("reportsPage.csvPendingDays"), t("reportsPage.csvTotalDays")].join(","),
             ...leaveTrendData.map((d) => [d.month, d.approved, d.pending, d.total].join(",")),
           ].join("\n");
           filename = `leave-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
           break;
         case "expenses":
           csvContent = [
-            ["Month", "Amount (BDT)"].join(","),
+            [t("reportsPage.csvMonth"), t("reportsPage.csvAmountBdt")].join(","),
             ...expenseData.map((d) => [d.month, d.amount.toLocaleString()].join(",")),
           ].join("\n");
           filename = `expense-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
           break;
         case "all":
           csvContent = [
-            ["Report Type", "Data"].join(","),
-            ["Total Employees", keyMetrics.totalEmployees].join(","),
-            ["Active Employees", keyMetrics.activeEmployees].join(","),
-            ["Attendance Rate", `${keyMetrics.attendanceRate}%`].join(","),
-            ["Total Expenses", `৳${keyMetrics.totalExpenses.toLocaleString()}`].join(","),
-            ["Pending Expenses", `৳${keyMetrics.pendingExpenses.toLocaleString()}`].join(","),
-            ["Approved Leaves", keyMetrics.approvedLeaves].join(","),
-            ["Pending Leaves", keyMetrics.pendingLeaves].join(","),
+            [t("reportsPage.csvReportType"), t("reportsPage.csvData")].join(","),
+            [t("reportsPage.csvTotalEmployees"), keyMetrics.totalEmployees].join(","),
+            [t("reportsPage.csvActiveEmployees"), keyMetrics.activeEmployees].join(","),
+            [t("reportsPage.csvAttendanceRate"), `${keyMetrics.attendanceRate}%`].join(","),
+            [t("reportsPage.csvTotalExpenses"), `৳${keyMetrics.totalExpenses.toLocaleString()}`].join(","),
+            [t("reportsPage.csvPendingExpenses"), `৳${keyMetrics.pendingExpenses.toLocaleString()}`].join(","),
+            [t("reportsPage.csvApprovedLeaves"), keyMetrics.approvedLeaves].join(","),
+            [t("reportsPage.csvPendingLeaves"), keyMetrics.pendingLeaves].join(","),
           ].join("\n");
           filename = `full-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
           break;
@@ -236,9 +238,19 @@ const Reports = () => {
       link.click();
       document.body.removeChild(link);
 
-      toast.success(`${type === "all" ? "All reports" : type.charAt(0).toUpperCase() + type.slice(1)} exported successfully!`);
+      if (type === "all") {
+        toast.success(t("reportsPage.exportSuccessAll"));
+      } else {
+        const label =
+          type === "attendance"
+            ? t("reportsPage.typeAttendance")
+            : type === "leave"
+              ? t("reportsPage.typeLeave")
+              : t("reportsPage.typeExpenses");
+        toast.success(t("reportsPage.exportSuccess", { type: label }));
+      }
     } catch (error) {
-      toast.error("Failed to export report");
+      toast.error(t("reportsPage.exportFailed"));
       console.error("Export error:", error);
     }
   };
@@ -252,9 +264,9 @@ const Reports = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Reports & Analytics</h1>
+          <h1 className="text-2xl font-bold text-foreground">{t("reportsPage.title")}</h1>
           <p className="text-muted-foreground mt-1">
-            Comprehensive workforce analytics and insights
+            {t("reportsPage.subtitle")}
           </p>
         </div>
         <div className="flex gap-3">
@@ -262,7 +274,7 @@ const Reports = () => {
             <PopoverTrigger asChild>
               <Button variant="outline">
                 <Calendar className="w-4 h-4 mr-2" />
-                From: {format(dateRange.from, "MMM d, yyyy")}
+                {t("reportsPage.from")}: {format(dateRange.from, "MMM d, yyyy")}
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="end">
@@ -278,7 +290,7 @@ const Reports = () => {
             <PopoverTrigger asChild>
               <Button variant="outline">
                 <Calendar className="w-4 h-4 mr-2" />
-                To: {format(dateRange.to, "MMM d, yyyy")}
+                {t("reportsPage.to")}: {format(dateRange.to, "MMM d, yyyy")}
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="end">
@@ -304,13 +316,13 @@ const Reports = () => {
               className="bg-gradient-to-br from-primary/20 via-primary/10 to-primary/5 rounded-xl p-4 shadow-lg border-2 border-primary/30"
             >
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                Total Employees
+                {t("reportsPage.totalEmployees")}
               </p>
               <p className="text-3xl font-bold text-primary">
                 {employeesLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : keyMetrics.totalEmployees}
               </p>
               <p className="text-xs text-muted-foreground mt-1">
-                {keyMetrics.activeEmployees} active
+                {t("reportsPage.activeCount", { count: keyMetrics.activeEmployees })}
               </p>
             </motion.div>
 
@@ -321,13 +333,13 @@ const Reports = () => {
               className="bg-gradient-to-br from-success/20 via-success/10 to-success/5 rounded-xl p-4 shadow-lg border-2 border-success/30"
             >
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                Attendance Rate
+                {t("reportsPage.attendanceRate")}
               </p>
               <p className="text-3xl font-bold text-success">
                 {keyMetrics.attendanceRate}%
               </p>
               <p className="text-xs text-muted-foreground mt-1">
-                Last 6 months average
+                {t("reportsPage.last6MonthsAvg")}
               </p>
             </motion.div>
 
@@ -340,13 +352,13 @@ const Reports = () => {
               className="bg-gradient-to-br from-warning/20 via-warning/10 to-warning/5 rounded-xl p-4 shadow-lg border-2 border-warning/30"
             >
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                Leave Requests
+                {t("reportsPage.leaveRequests")}
               </p>
               <p className="text-3xl font-bold text-warning">
                 {keyMetrics.approvedLeaves + keyMetrics.pendingLeaves}
               </p>
               <p className="text-xs text-muted-foreground mt-1">
-                {keyMetrics.pendingLeaves} pending approval
+                {t("reportsPage.pendingApproval", { count: keyMetrics.pendingLeaves })}
               </p>
             </motion.div>
           </div>
@@ -356,7 +368,7 @@ const Reports = () => {
             {/* Attendance Chart */}
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="text-lg">Attendance Trends</CardTitle>
+                <CardTitle className="text-lg">{t("reportsPage.attendanceTrends")}</CardTitle>
                 <Button 
                   variant="ghost" 
                   size="sm"
@@ -389,8 +401,8 @@ const Reports = () => {
                         }}
                       />
                       <Legend />
-                      <Bar dataKey="present" fill="#10b981" radius={[4, 4, 0, 0]} name="Present" />
-                      <Bar dataKey="absent" fill="#ef4444" radius={[4, 4, 0, 0]} name="Absent" />
+                      <Bar dataKey="present" fill="#10b981" radius={[4, 4, 0, 0]} name={t("reportsPage.present")} />
+                      <Bar dataKey="absent" fill="#ef4444" radius={[4, 4, 0, 0]} name={t("reportsPage.absent")} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -400,7 +412,7 @@ const Reports = () => {
             {/* Leave Trends */}
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="text-lg">Leave Trends</CardTitle>
+                <CardTitle className="text-lg">{t("reportsPage.leaveTrends")}</CardTitle>
                 <Button 
                   variant="ghost" 
                   size="sm"
@@ -439,7 +451,7 @@ const Reports = () => {
                         stroke="#10b981"
                         strokeWidth={3}
                         dot={{ fill: "#10b981", strokeWidth: 2 }}
-                        name="Approved Days"
+                        name={t("reportsPage.approvedDays")}
                       />
                       <Line
                         type="monotone"
@@ -447,7 +459,7 @@ const Reports = () => {
                         stroke="#f59e0b"
                         strokeWidth={3}
                         dot={{ fill: "#f59e0b", strokeWidth: 2 }}
-                        name="Pending Days"
+                        name={t("reportsPage.pendingDays")}
                       />
                     </LineChart>
                   </ResponsiveContainer>
@@ -461,14 +473,14 @@ const Reports = () => {
         {activeTab === "attendance" && (<div className="space-y-6">
           <Card className="shadow-lg border-2 border-border/50">
             <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-lg">Monthly Attendance Analysis</CardTitle>
+              <CardTitle className="text-lg">{t("reportsPage.monthlyAttendance")}</CardTitle>
               <Button 
                 variant="ghost" 
                 size="sm"
                 onClick={() => handleExport("attendance")}
               >
                 <Download className="w-4 h-4 mr-2" />
-                Export
+                {t("reportsPage.export")}
               </Button>
             </CardHeader>
             <CardContent>
@@ -495,8 +507,8 @@ const Reports = () => {
                       }}
                     />
                     <Legend />
-                    <Bar dataKey="present" fill="#10b981" radius={[4, 4, 0, 0]} name="Present Days" />
-                    <Bar dataKey="absent" fill="#ef4444" radius={[4, 4, 0, 0]} name="Absent Days" />
+                    <Bar dataKey="present" fill="#10b981" radius={[4, 4, 0, 0]} name={t("reportsPage.presentDays")} />
+                    <Bar dataKey="absent" fill="#ef4444" radius={[4, 4, 0, 0]} name={t("reportsPage.absentDays")} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -508,14 +520,14 @@ const Reports = () => {
         {false && activeTab === "expenses" && (<div className="space-y-6">
           <Card className="shadow-lg border-2 border-border/50">
             <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-lg">Monthly Expense Analysis</CardTitle>
+              <CardTitle className="text-lg">{t("reportsPage.monthlyExpenseAnalysis")}</CardTitle>
               <Button 
                 variant="ghost" 
                 size="sm"
                 onClick={() => handleExport("expenses")}
               >
                 <Download className="w-4 h-4 mr-2" />
-                Export
+                {t("reportsPage.export")}
               </Button>
             </CardHeader>
             <CardContent>
@@ -541,7 +553,7 @@ const Reports = () => {
                         border: "1px solid hsl(214 32% 91%)",
                         borderRadius: "8px",
                       }}
-                      formatter={(value: number) => [`৳${value.toLocaleString()}`, "Amount"]}
+                      formatter={(value: number) => [`৳${value.toLocaleString()}`, t("reportsPage.amount")]}
                     />
                     <Line
                       type="monotone"
@@ -561,7 +573,7 @@ const Reports = () => {
         {activeTab === "departments" && (<div className="space-y-6">
           <Card className="shadow-lg border-2 border-border/50">
             <CardHeader>
-              <CardTitle className="text-lg">Department Distribution</CardTitle>
+              <CardTitle className="text-lg">{t("reportsPage.departmentDistribution")}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-8">
@@ -598,7 +610,7 @@ const Reports = () => {
                       </div>
                       <div className="text-right">
                         <span className="text-sm font-bold text-foreground">{item.value}%</span>
-                        <p className="text-xs text-muted-foreground">{item.count} employees</p>
+                        <p className="text-xs text-muted-foreground">{t("reportsPage.employeesPercent", { count: item.count })}</p>
                       </div>
                     </div>
                   ))}

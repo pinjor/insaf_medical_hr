@@ -33,12 +33,14 @@ import { AddEmployeeDialog } from "@/components/employees/AddEmployeeDialog";
 import { EditEmployeeDialog } from "@/components/employees/EditEmployeeDialog";
 import { useRole } from "@/hooks/useRole";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
+import { useTranslation } from "react-i18next";
 
 type ViewMode = "grid" | "list";
 
 type SortOption = "alphabetical" | "recent";
 
 const Employees = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
   const [isListening, setIsListening] = useState(false);
@@ -179,7 +181,7 @@ const Employees = () => {
 
   const handleDelete = async (id: string, name: string) => {
     confirm(
-      `Are you sure you want to delete ${name}? This action cannot be undone and will permanently remove the employee from the system.`,
+      t("common.confirmDeleteEmployee", { name }),
       async () => {
         try {
           await deleteEmployee.mutateAsync(id);
@@ -188,9 +190,9 @@ const Employees = () => {
         }
       },
       {
-        title: "Delete Employee",
-        confirmText: "Delete",
-        cancelText: "Cancel",
+        title: t("common.confirmDeleteTitle"),
+        confirmText: t("common.delete"),
+        cancelText: t("confirm.cancel"),
         type: "delete",
         variant: "destructive",
       }
@@ -201,7 +203,7 @@ const Employees = () => {
     return (
       <>
         <div className="text-center py-12">
-          <p className="text-destructive">Error loading employees: {(error as Error).message}</p>
+          <p className="text-destructive">{t("common.errorLoading", { message: (error as Error).message })}</p>
         </div>
       </>
     );
@@ -217,9 +219,9 @@ const Employees = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Employees</h1>
+          <h1 className="text-2xl font-bold text-foreground">{t("employeesPage.title")}</h1>
           <p className="text-muted-foreground mt-1">
-            Manage your workforce directory and employee profiles
+            {t("employeesPage.subtitle")}
           </p>
         </div>
         <Button 
@@ -227,7 +229,7 @@ const Employees = () => {
           onClick={() => setAddDialogOpen(true)}
         >
           <Plus className="w-4 h-4 mr-2" />
-          Add Employee
+          {t("employeesPage.addEmployee")}
         </Button>
       </motion.div>
 
@@ -242,7 +244,7 @@ const Employees = () => {
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none z-10" />
           <Input
-            placeholder="Search employees..."
+            placeholder={t("employeesPage.searchPlaceholder")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-10"
@@ -251,7 +253,7 @@ const Employees = () => {
             <button
               type="button"
               onClick={toggleVoice}
-              aria-label={isListening ? "Stop voice search" : "Start voice search"}
+              aria-label={isListening ? t("common.voiceSearchStop") : t("common.voiceSearchStart")}
               className={`absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-md border flex items-center justify-center transition-colors ${isListening ? "bg-destructive text-destructive-foreground border-destructive" : "bg-muted/40 text-foreground border-border hover:bg-muted"}`}
             >
               {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -272,7 +274,7 @@ const Employees = () => {
                   onClick={() => setSelectedDepartment(dept)}
                   className="capitalize whitespace-nowrap flex-shrink-0"
                 >
-                  {dept === "all" ? "All" : dept}
+                  {dept === "all" ? t("common.all") : dept}
                 </Button>
               ))}
             </div>
@@ -289,20 +291,20 @@ const Employees = () => {
                   setNewlyAddedIds(new Set()); // Clear newly added when switching to alphabetical
                 }}
                 className="h-8 px-3 text-xs"
-                title="Sort Alphabetically"
+                title={t("common.sortAlphabetical")}
               >
                 <ArrowUpDown className="w-3 h-3 mr-1" />
-                A-Z
+                {t("common.sortAZ")}
               </Button>
               <Button
                 variant={sortOption === "recent" ? "default" : "ghost"}
                 size="sm"
                 onClick={() => setSortOption("recent")}
                 className="h-8 px-3 text-xs"
-                title="Sort by Recently Added"
+                title={t("common.sortRecent")}
               >
                 <ArrowUpDown className="w-3 h-3 mr-1" />
-                Recent
+                {t("common.recent")}
               </Button>
             </div>
             <div className="flex items-center gap-1 border rounded-lg p-1 bg-muted/30">
@@ -311,7 +313,7 @@ const Employees = () => {
                 size="sm"
                 onClick={() => setViewMode("grid")}
                 className="h-8 w-8 p-0"
-                title="Grid View"
+                title={t("common.gridView")}
               >
                 <Grid3x3 className="w-4 h-4" />
               </Button>
@@ -320,7 +322,7 @@ const Employees = () => {
                 size="sm"
                 onClick={() => setViewMode("list")}
                 className="h-8 w-8 p-0"
-                title="List View"
+                title={t("common.listView")}
               >
                 <List className="w-4 h-4" />
               </Button>
@@ -358,7 +360,7 @@ const Employees = () => {
                   {isNewlyAdded && (
                     <div className="mb-2">
                       <Badge className="bg-primary/10 text-primary border-primary/20">
-                        New
+                        {t("common.new")}
                       </Badge>
                     </div>
                   )}
@@ -401,7 +403,7 @@ const Employees = () => {
                         <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors">
                           {employee.full_name}
                         </h3>
-                        <p className="text-sm text-muted-foreground">{employee.designation || "Employee"}</p>
+                        <p className="text-sm text-muted-foreground">{employee.designation || t("common.designationFallback")}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -413,7 +415,7 @@ const Employees = () => {
                           e.stopPropagation();
                           navigate(`/employees/${employee.id}`);
                         }}
-                        title="View Profile"
+                        title={t("common.viewProfile")}
                       >
                         <User className="w-4 h-4" />
                       </Button>
@@ -428,7 +430,7 @@ const Employees = () => {
                               setSelectedEmployee(employee);
                               setEditDialogOpen(true);
                             }}
-                            title="Edit Employee"
+                            title={t("common.editEmployee")}
                           >
                             <Edit className="w-4 h-4" />
                           </Button>
@@ -438,9 +440,9 @@ const Employees = () => {
                             className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive"
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleDelete(employee.id, employee.full_name || "Employee");
+                              handleDelete(employee.id, employee.full_name || t("common.designationFallback"));
                             }}
-                            title="Delete Employee"
+                            title={t("common.deleteEmployee")}
                           >
                             <Trash2 className="w-4 h-4" />
                           </Button>
@@ -490,10 +492,10 @@ const Employees = () => {
                       }
                     >
                       {employee.status === "active"
-                        ? "Active"
+                        ? t("common.active")
                         : employee.status === "on-leave"
-                        ? "On Leave"
-                        : "Inactive"}
+                        ? t("common.onLeave")
+                        : t("common.inactive")}
                     </Badge>
                   </div>
                 </motion.div>
@@ -564,7 +566,7 @@ const Employees = () => {
                             </h3>
                             {isNewlyAdded && (
                               <Badge className="bg-primary/10 text-primary border-primary/20 text-xs">
-                                New
+                                {t("common.new")}
                               </Badge>
                             )}
                             {employee.department && (
@@ -589,10 +591,10 @@ const Employees = () => {
                               }
                             >
                               {employee.status === "active"
-                                ? "Active"
+                                ? t("common.active")
                                 : employee.status === "on-leave"
-                                ? "On Leave"
-                                : "Inactive"}
+                                ? t("common.onLeave")
+                                : t("common.inactive")}
                             </Badge>
                           </div>
                           <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -604,7 +606,7 @@ const Employees = () => {
                                 e.stopPropagation();
                                 navigate(`/employees/${employee.id}`);
                               }}
-                              title="View Profile"
+                              title={t("common.viewProfile")}
                             >
                               <User className="w-4 h-4" />
                             </Button>
@@ -619,7 +621,7 @@ const Employees = () => {
                                     setSelectedEmployee(employee);
                                     setEditDialogOpen(true);
                                   }}
-                                  title="Edit Employee"
+                                  title={t("common.editEmployee")}
                                 >
                                   <Edit className="w-4 h-4" />
                                 </Button>
@@ -629,9 +631,9 @@ const Employees = () => {
                                   className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleDelete(employee.id, employee.full_name || "Employee");
+                                    handleDelete(employee.id, employee.full_name || t("common.designationFallback"));
                                   }}
-                                  title="Delete Employee"
+                                  title={t("common.deleteEmployee")}
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </Button>
@@ -645,7 +647,7 @@ const Employees = () => {
                                 e.stopPropagation();
                                 navigate(`/shifts?employee=${employee.id}`);
                               }}
-                              title="View Schedule"
+                              title={t("common.viewSchedule")}
                             >
                               <Calendar className="w-4 h-4" />
                             </Button>
@@ -688,7 +690,7 @@ const Employees = () => {
           animate={{ opacity: 1 }}
           className="text-center py-12"
         >
-          <p className="text-muted-foreground">No employees found matching your criteria.</p>
+          <p className="text-muted-foreground">{t("common.noEmployeesMatch")}</p>
         </motion.div>
       )}
 
@@ -704,15 +706,16 @@ const Employees = () => {
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
             {/* Count Display */}
             <div className="text-sm text-muted-foreground">
-              Showing <span className="font-semibold text-foreground">{startIndex + 1}</span> to{" "}
-              <span className="font-semibold text-foreground">{Math.min(endIndex, totalEmployees)}</span> of{" "}
+              {t("common.showing")}{" "}
+              <span className="font-semibold text-foreground">{startIndex + 1}</span> {t("common.to")}{" "}
+              <span className="font-semibold text-foreground">{Math.min(endIndex, totalEmployees)}</span> {t("common.of")}{" "}
               <span className="font-semibold text-foreground">{totalEmployees}</span>{" "}
-              {totalEmployees === 1 ? "employee" : "employees"}
+              {totalEmployees === 1 ? t("common.employee_one") : t("common.employee_other")}
             </div>
 
             {/* Items Per Page Selector */}
             <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Show:</span>
+              <span className="text-sm text-muted-foreground">{t("common.show")}:</span>
               <Select
                 value={itemsPerPage.toString()}
                 onValueChange={(value) => {
@@ -724,10 +727,10 @@ const Employees = () => {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="6">6 per page</SelectItem>
-                  <SelectItem value="12">12 per page</SelectItem>
-                  <SelectItem value="24">24 per page</SelectItem>
-                  <SelectItem value="48">48 per page</SelectItem>
+                  <SelectItem value="6">{t("common.perPage", { n: 6 })}</SelectItem>
+                  <SelectItem value="12">{t("common.perPage", { n: 12 })}</SelectItem>
+                  <SelectItem value="24">{t("common.perPage", { n: 24 })}</SelectItem>
+                  <SelectItem value="48">{t("common.perPage", { n: 48 })}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -744,7 +747,7 @@ const Employees = () => {
                 className="gap-1"
               >
                 <ChevronLeft className="h-4 w-4" />
-                <span className="hidden sm:inline">Previous</span>
+                <span className="hidden sm:inline">{t("common.previous")}</span>
               </Button>
 
               {/* Page Numbers */}
@@ -816,7 +819,7 @@ const Employees = () => {
                 disabled={currentPage === totalPages}
                 className="gap-1"
               >
-                <span className="hidden sm:inline">Next</span>
+                <span className="hidden sm:inline">{t("common.next")}</span>
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </div>

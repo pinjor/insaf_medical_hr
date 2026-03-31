@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { employeeService, Employee } from "@/services/employees";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import i18n from "@/i18n/config";
 
 export const useEmployees = () => {
   const { user } = useAuth();
@@ -43,10 +44,10 @@ export const useCreateEmployee = () => {
     mutationFn: (employee: Partial<Employee>) => employeeService.create(employee),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["employees"] });
-      toast.success("Employee created successfully!");
+      toast.success(i18n.t("employeesPage.createdSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to create employee");
+      toast.error(error.message || i18n.t("employeesPage.createFailed"));
     },
   });
 };
@@ -60,10 +61,10 @@ export const useUpdateEmployee = () => {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["employees"] });
       queryClient.invalidateQueries({ queryKey: ["employee", variables.id] });
-      toast.success("Employee updated successfully!");
+      toast.success(i18n.t("employeesPage.updatedSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to update employee");
+      toast.error(error.message || i18n.t("employeesPage.updateFailed"));
     },
   });
 };
@@ -75,10 +76,10 @@ export const useDeleteEmployee = () => {
     mutationFn: (id: string) => employeeService.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["employees"] });
-      toast.success("Employee deleted successfully!");
+      toast.success(i18n.t("employeesPage.deletedSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to delete employee");
+      toast.error(error.message || i18n.t("employeesPage.deleteFailed"));
     },
   });
 };

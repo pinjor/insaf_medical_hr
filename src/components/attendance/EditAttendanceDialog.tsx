@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Loader2, Clock, Edit } from "lucide-react";
 import { useUpdateAttendance } from "@/hooks/useAttendance";
 import { Attendance } from "@/services/attendance";
+import { useTranslation } from "react-i18next";
 
 const attendanceSchema = z.object({
   clock_in: z.string().optional(),
@@ -50,6 +51,7 @@ interface EditAttendanceDialogProps {
 }
 
 export const EditAttendanceDialog = ({ open, onOpenChange, attendance }: EditAttendanceDialogProps) => {
+  const { t } = useTranslation();
   const updateAttendance = useUpdateAttendance();
   const {
     register,
@@ -128,10 +130,10 @@ export const EditAttendanceDialog = ({ open, onOpenChange, attendance }: EditAtt
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Edit className="w-5 h-5" />
-            Edit Attendance
+            {t("attendancePage.editAttendance")}
           </DialogTitle>
           <DialogDescription>
-            Update attendance record for {attendance && new Date(attendance.date).toLocaleDateString("en-US", {
+            {t("editAttendanceDialog.description")} {attendance && new Date(attendance.date).toLocaleDateString("en-US", {
               weekday: "long",
               year: "numeric",
               month: "long",
@@ -142,7 +144,7 @@ export const EditAttendanceDialog = ({ open, onOpenChange, attendance }: EditAtt
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="clock_in">Clock In</Label>
+              <Label htmlFor="clock_in">{t("attendancePage.clockIn")}</Label>
               <Input
                 id="clock_in"
                 type="datetime-local"
@@ -155,7 +157,7 @@ export const EditAttendanceDialog = ({ open, onOpenChange, attendance }: EditAtt
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="clock_out">Clock Out</Label>
+              <Label htmlFor="clock_out">{t("attendancePage.clockOut")}</Label>
               <Input
                 id="clock_out"
                 type="datetime-local"
@@ -169,21 +171,21 @@ export const EditAttendanceDialog = ({ open, onOpenChange, attendance }: EditAtt
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="status">Status *</Label>
+            <Label htmlFor="status">{t("common.status")} *</Label>
             <Select
               value={status}
               onValueChange={(value) => setValue("status", value as AttendanceFormData["status"])}
               disabled={updateAttendance.isPending}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select status" />
+                <SelectValue placeholder={t("common.selectStatus")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="present">Present</SelectItem>
-                <SelectItem value="absent">Absent</SelectItem>
-                <SelectItem value="late">Late</SelectItem>
-                <SelectItem value="leave">On Leave</SelectItem>
-                <SelectItem value="half-day">Half Day</SelectItem>
+                <SelectItem value="present">{t("common.present")}</SelectItem>
+                <SelectItem value="absent">{t("attendancePage.statusAbsent")}</SelectItem>
+                <SelectItem value="late">{t("attendancePage.statusLate")}</SelectItem>
+                <SelectItem value="leave">{t("common.onLeave")}</SelectItem>
+                <SelectItem value="half-day">{t("editAttendanceDialog.halfDay")}</SelectItem>
               </SelectContent>
             </Select>
             {errors.status && (
@@ -192,10 +194,10 @@ export const EditAttendanceDialog = ({ open, onOpenChange, attendance }: EditAtt
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="notes">Notes</Label>
+            <Label htmlFor="notes">{t("common.notes")}</Label>
             <Textarea
               id="notes"
-              placeholder="Add any notes or remarks..."
+              placeholder={t("editAttendanceDialog.notesPlaceholder")}
               {...register("notes")}
               disabled={updateAttendance.isPending}
               rows={3}
@@ -212,18 +214,18 @@ export const EditAttendanceDialog = ({ open, onOpenChange, attendance }: EditAtt
               }}
               disabled={updateAttendance.isPending}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={updateAttendance.isPending}>
               {updateAttendance.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Updating...
+                  {t("employeeForm.updating")}
                 </>
               ) : (
                 <>
                   <Clock className="w-4 h-4 mr-2" />
-                  Update Attendance
+                  {t("editAttendanceDialog.updateAttendance")}
                 </>
               )}
             </Button>

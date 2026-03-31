@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -34,21 +36,12 @@ import { useShiftTemplates, useBulkCreateShifts } from "@/hooks/useShifts";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 
-const assignShiftsSchema = z.object({
-  employee_ids: z.array(z.string()).min(1, "At least one employee must be selected"),
-  shift_template_id: z.string().min(1, "Shift template is required"),
-  start_date: z.date({
-    required_error: "Start date is required",
-  }),
-  end_date: z.date({
-    required_error: "End date is required",
-  }),
-}).refine((data) => data.end_date >= data.start_date, {
-  message: "End date must be after start date",
-  path: ["end_date"],
-});
-
-type AssignShiftsFormData = z.infer<typeof assignShiftsSchema>;
+type AssignShiftsFormData = {
+  employee_ids: string[];
+  shift_template_id: string;
+  start_date: Date;
+  end_date: Date;
+};
 
 interface AssignShiftsDialogProps {
   open: boolean;
@@ -56,6 +49,7 @@ interface AssignShiftsDialogProps {
 }
 
 export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogProps) => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const { data: employees = [], isLoading: employeesLoading } = useEmployees();
   const { data: shiftTemplates = [], isLoading: templatesLoading } = useShiftTemplates();
@@ -63,6 +57,21 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
   
   const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const assignShiftsSchema = useMemo(
+    () =>
+      z
+        .object({
+          employee_ids: z.array(z.string()).min(1, t("shiftsPage.fieldRequired")),
+          shift_template_id: z.string().min(1, t("shiftsPage.fieldRequired")),
+          start_date: z.date({ required_error: t("shiftsPage.fieldRequired") }),
+          end_date: z.date({ required_error: t("shiftsPage.fieldRequired") }),
+        })
+        .refine((data) => data.end_date >= data.start_date, {
+          message: t("shiftsPage.assignDateRangeInvalid"),
+          path: ["end_date"],
+        }),
+    [t]
+  );
   
   const {
     handleSubmit,
@@ -142,23 +151,23 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Plus className="w-5 h-5" />
-            Assign Shifts
+            {t("shiftsPage.assignShifts")}
           </DialogTitle>
           <DialogDescription>
-            Assign shift schedules to employees for a date range
+            {t("shiftsPage.subtitle")}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
           {/* Shift Template Selection */}
           <div className="space-y-2">
-            <Label htmlFor="shift_template">Shift Template *</Label>
+            <Label htmlFor="shift_template">{t("shiftsPage.assignShiftTemplate")} *</Label>
             <Select
               value={selectedTemplate}
               onValueChange={(value) => setValue("shift_template_id", value)}
               disabled={bulkCreateShifts.isPending || templatesLoading}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select a shift template" />
+                <SelectValue placeholder={t("shiftsPage.assignSelectTemplate")} />
               </SelectTrigger>
               <SelectContent>
                 {shiftTemplates.map((template) => (
@@ -176,7 +185,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
           {/* Date Range */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Start Date *</Label>
+              <Label>{t("attendancePage.from")} *</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -188,7 +197,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
                     disabled={bulkCreateShifts.isPending}
                   >
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {startDate ? format(startDate, "PPP") : <span>Pick a date</span>}
+                    {startDate ? format(startDate, "PPP") : <span>{t("shiftsPage.assignPickDate")}</span>}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -206,7 +215,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
             </div>
 
             <div className="space-y-2">
-              <Label>End Date *</Label>
+              <Label>{t("attendancePage.to")} *</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -218,7 +227,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
                     disabled={bulkCreateShifts.isPending}
                   >
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {endDate ? format(endDate, "PPP") : <span>Pick a date</span>}
+                    {endDate ? format(endDate, "PPP") : <span>{t("shiftsPage.assignPickDate")}</span>}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -239,7 +248,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
           {/* Employee Selection */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label>Select Employees *</Label>
+              <Label>{t("shiftsPage.assignEmployees")} *</Label>
               <div className="flex gap-2">
                 <Button
                   type="button"
@@ -248,7 +257,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
                   onClick={selectAllEmployees}
                   disabled={bulkCreateShifts.isPending || employeesLoading}
                 >
-                  Select All
+                  {t("common.all")}
                 </Button>
                 <Button
                   type="button"
@@ -257,7 +266,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
                   onClick={deselectAllEmployees}
                   disabled={bulkCreateShifts.isPending}
                 >
-                  Deselect All
+                  {t("common.clear")}
                 </Button>
               </div>
             </div>
@@ -267,7 +276,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
                 type="text"
-                placeholder="Search employees by name, email, department..."
+                placeholder={t("employeesPage.searchPlaceholder")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10"
@@ -282,7 +291,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
                 </div>
               ) : filteredEmployees.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-4">
-                  {searchQuery ? "No employees found matching your search" : "No employees found"}
+                  {searchQuery ? t("shiftsPage.assignNoSearchResults") : t("shiftsPage.assignNoEmployees")}
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -320,7 +329,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
             )}
             {selectedEmployees.length > 0 && (
               <p className="text-sm text-muted-foreground">
-                {selectedEmployees.length} employee{selectedEmployees.length !== 1 ? "s" : ""} selected
+                {t("shiftsPage.assignSelected", { count: selectedEmployees.length })}
               </p>
             )}
           </div>
@@ -337,18 +346,18 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
               }}
               disabled={bulkCreateShifts.isPending}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={bulkCreateShifts.isPending}>
               {bulkCreateShifts.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Assigning...
+                  {t("shiftsPage.assignSubmitting")}
                 </>
               ) : (
                 <>
                   <Users className="w-4 h-4 mr-2" />
-                  Assign Shifts
+                  {t("shiftsPage.assignShifts")}
                 </>
               )}
             </Button>

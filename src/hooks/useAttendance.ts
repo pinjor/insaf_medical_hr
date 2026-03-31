@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { attendanceService, Attendance, PunchRecord } from "@/services/attendance";
 import { toast } from "sonner";
+import i18n from "@/i18n/config";
 
 export const useAttendance = (date: string) => {
   return useQuery({
@@ -36,11 +37,11 @@ export const useClockIn = () => {
       queryClient.invalidateQueries({ queryKey: ["attendance", today] });
       queryClient.invalidateQueries({ queryKey: ["attendance", "employee", variables.employeeId] });
       queryClient.invalidateQueries({ queryKey: ["punch-records", variables.employeeId] });
-      toast.success("Clocked in successfully!");
+      toast.success(i18n.t("attendanceToast.clockInSuccess"));
     },
     onError: (error: any) => {
       console.error("Clock in error:", error);
-      const errorMessage = error.error || error.message || "Failed to clock in";
+      const errorMessage = error.error || error.message || i18n.t("attendanceToast.clockInFailed");
       toast.error(errorMessage);
     },
   });
@@ -57,11 +58,11 @@ export const useClockOut = () => {
       queryClient.invalidateQueries({ queryKey: ["attendance", today] });
       queryClient.invalidateQueries({ queryKey: ["attendance", "employee", variables.employeeId] });
       queryClient.invalidateQueries({ queryKey: ["punch-records", variables.employeeId] });
-      toast.success("Clocked out successfully!");
+      toast.success(i18n.t("attendanceToast.clockOutSuccess"));
     },
     onError: (error: any) => {
       console.error("Clock out error:", error);
-      const errorMessage = error.error || error.message || "Failed to clock out";
+      const errorMessage = error.error || error.message || i18n.t("attendanceToast.clockOutFailed");
       toast.error(errorMessage);
     },
   });
@@ -77,10 +78,10 @@ export const useUpdateAttendance = () => {
       const date = data.date || new Date().toISOString().split("T")[0];
       queryClient.invalidateQueries({ queryKey: ["attendance", date] });
       queryClient.invalidateQueries({ queryKey: ["attendance", "employee", data.employee_id] });
-      toast.success("Attendance updated successfully!");
+      toast.success(i18n.t("attendanceToast.updateSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to update attendance");
+      toast.error(error.message || i18n.t("attendanceToast.updateFailed"));
     },
   });
 };

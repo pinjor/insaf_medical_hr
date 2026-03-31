@@ -14,8 +14,10 @@ import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { format, subDays, startOfWeek } from "date-fns";
 import { useMemo } from "react";
 import { Loader2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 export const AttendanceChart = () => {
+  const { t } = useTranslation();
   const { isAdmin, isManagerOrAdmin } = useRole();
   const { data: currentEmployee } = useCurrentEmployee();
   
@@ -79,19 +81,19 @@ export const AttendanceChart = () => {
     >
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 className="text-lg font-semibold text-foreground">Attendance Overview</h3>
+          <h3 className="text-lg font-semibold text-foreground">{t("attendanceChart.title")}</h3>
           <p className="text-sm text-muted-foreground">
-            {isAdmin || isManagerOrAdmin ? "Weekly team attendance statistics" : "Your weekly attendance"}
+            {isAdmin || isManagerOrAdmin ? t("attendanceChart.subtitleTeam") : t("attendanceChart.subtitleSelf")}
           </p>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded-full bg-primary" />
-            <span className="text-sm text-muted-foreground">Present</span>
+            <span className="text-sm text-muted-foreground">{t("attendanceChart.present")}</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded-full bg-destructive/50" />
-            <span className="text-sm text-muted-foreground">Absent</span>
+            <span className="text-sm text-muted-foreground">{t("attendanceChart.absent")}</span>
           </div>
         </div>
       </div>

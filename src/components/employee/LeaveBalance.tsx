@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { useTranslation } from "react-i18next";
 import { Calendar, Briefcase, Heart, Baby, Clock, CheckCircle, XCircle, AlertCircle } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +37,7 @@ const getStatusIcon = (status: string) => {
 };
 
 export const LeaveBalance = ({ employeeId }: LeaveBalanceProps) => {
+  const { t } = useTranslation();
   return (
     <div className="space-y-6">
       {/* Leave Balance Cards */}
@@ -65,11 +67,11 @@ export const LeaveBalance = ({ employeeId }: LeaveBalanceProps) => {
                 <div className="flex justify-between items-end">
                   <div>
                     <p className="text-3xl font-bold text-foreground">{remaining}</p>
-                    <p className="text-xs text-muted-foreground">days remaining</p>
+                    <p className="text-xs text-muted-foreground">{t("profileComponents.leaveBalance.remainingDaysSuffix")}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm text-muted-foreground">{leave.used} used</p>
-                    <p className="text-xs text-muted-foreground">of {leave.total} total</p>
+                    <p className="text-sm text-muted-foreground">{leave.used} {t("leavePage.taken")}</p>
+                    <p className="text-xs text-muted-foreground">{t("profileComponents.leaveBalance.ofTotalDays", { total: leave.total })}</p>
                   </div>
                 </div>
                 
@@ -88,8 +90,8 @@ export const LeaveBalance = ({ employeeId }: LeaveBalanceProps) => {
         className="bg-card rounded-xl shadow-card border border-border/50 overflow-hidden"
       >
         <div className="p-4 border-b border-border">
-          <h3 className="text-lg font-semibold text-foreground">Leave History</h3>
-          <p className="text-sm text-muted-foreground">Your recent leave requests</p>
+          <h3 className="text-lg font-semibold text-foreground">{t("leavePage.takenLeavesHistory")}</h3>
+          <p className="text-sm text-muted-foreground">{t("leavePage.myRequestsDesc")}</p>
         </div>
         
         <div className="divide-y divide-border">
@@ -117,7 +119,7 @@ export const LeaveBalance = ({ employeeId }: LeaveBalanceProps) => {
                 
                 <div className="flex items-center gap-3 ml-13 md:ml-0">
                   <Badge variant="secondary" className="font-normal">
-                    {leave.days} {leave.days === 1 ? "day" : "days"}
+                    {leave.days} {leave.days === 1 ? t("profileComponents.leaveBalance.durationDay") : t("profileComponents.leaveBalance.durationDays")}
                   </Badge>
                   <Badge
                     className={

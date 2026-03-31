@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { notificationService, Notification } from "@/services/notifications";
 import { toast } from "sonner";
+import i18n from "@/i18n/config";
 
 export const useNotifications = (read?: boolean, limit?: number, types?: string[]) => {
   return useQuery({
@@ -58,10 +59,10 @@ export const useMarkAllNotificationsAsRead = () => {
     mutationFn: () => notificationService.markAllAsRead(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
-      toast.success("All notifications marked as read");
+      toast.success(i18n.t("notifications.markAllReadSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to mark notifications as read");
+      toast.error(error.message || i18n.t("notifications.markAllReadFailed"));
     },
   });
 };
@@ -75,7 +76,7 @@ export const useDeleteNotification = () => {
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to delete notification");
+      toast.error(error.message || i18n.t("notifications.deleteFailed"));
     },
   });
 };
@@ -87,10 +88,10 @@ export const useDeleteOldNotifications = () => {
     mutationFn: (days?: number) => notificationService.deleteOld(days),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
-      toast.success(result?.message || "Old notifications removed");
+      toast.success(result?.message || i18n.t("notifications.deleteOldSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to remove old notifications");
+      toast.error(error.message || i18n.t("notifications.deleteOldFailed"));
     },
   });
 };

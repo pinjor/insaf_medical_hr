@@ -22,14 +22,10 @@ import {
 } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { format } from "date-fns";
-
-const statusConfig = {
-  pending: { label: "Pending", color: "bg-warning/10 text-warning", icon: Clock },
-  approved: { label: "Approved", color: "bg-success/10 text-success", icon: CheckCircle },
-  rejected: { label: "Rejected", color: "bg-destructive/10 text-destructive", icon: XCircle },
-};
+import { useTranslation } from "react-i18next";
 
 const Leave = () => {
+  const { t } = useTranslation();
   const [leaveRequestDialogOpen, setLeaveRequestDialogOpen] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [historyEmployeeId, setHistoryEmployeeId] = useState<string>("all");
@@ -63,6 +59,15 @@ const Leave = () => {
   );
   const updateRequestStatus = useUpdateLeaveRequestStatus();
   const { confirm, Dialog } = useConfirmDialog();
+
+  const statusConfig = useMemo(
+    () => ({
+      pending: { label: t("leavePage.statusPending"), color: "bg-warning/10 text-warning", icon: Clock },
+      approved: { label: t("leavePage.statusApproved"), color: "bg-success/10 text-success", icon: CheckCircle },
+      rejected: { label: t("leavePage.statusRejected"), color: "bg-destructive/10 text-destructive", icon: XCircle },
+    }),
+    [t]
+  );
 
   const employeeMap = new Map(employees.map(emp => [emp.id, emp]));
 
@@ -156,9 +161,9 @@ const Leave = () => {
       // Show useful guidance on permission errors
       const name = (err?.error || "").toString();
       if (name === "not-allowed" || name === "permission-denied") {
-        toast.error("Microphone permission denied. Please allow mic access and try again.");
+        toast.error(t("leavePage.micDenied"));
       } else if (name === "no-speech") {
-        toast.error("No speech detected. Please try again.");
+        toast.error(t("leavePage.noSpeech"));
       }
     };
     recognitionRef.current = rec;
@@ -167,7 +172,7 @@ const Leave = () => {
   const toggleVoiceSearch = () => {
     const rec = ensureSpeechRecognition();
     if (!rec) {
-      toast.error("Voice search not supported in this browser.");
+      toast.error(t("leavePage.voiceNotSupported"));
       return;
     }
     if (isListening) {
@@ -183,12 +188,12 @@ const Leave = () => {
             rec.start();
           } catch (e: any) {
             setIsListening(false);
-            toast.error("Could not start voice search. Please try again.");
+            toast.error(t("leavePage.voiceStartFailed"));
           }
         }, 150);
       } catch (e: any) {
         setIsListening(false);
-        toast.error("Could not start voice search. Please try again.");
+        toast.error(t("leavePage.voiceStartFailed"));
       }
     }
   };
@@ -230,7 +235,7 @@ const Leave = () => {
       const jsPDF = await loadJsPDF();
       await loadAutoTable();
       const doc = new jsPDF({ unit: "pt", format: "a4" });
-      const title = "Leave History";
+      const title = t("leavePage.pdfTitle");
       const subtitle = format(new Date(), "PPP");
       const rows = filteredHistoryRequests
         .map((r: any, i: number) => {
@@ -253,7 +258,16 @@ const Leave = () => {
         else anyWin.jspdf.jsPDF.API.autoTable.call(docObj, opts);
       };
       runAuto(doc, {
-        head: [["Sl", "Employee", "Type", "Start", "End", "Days"]],
+        head: [
+          [
+            t("common.sl"),
+            t("common.employee"),
+            t("leavePage.pdfColType"),
+            t("leavePage.pdfColStart"),
+            t("leavePage.pdfColEnd"),
+            t("leavePage.pdfColDays"),
+          ],
+        ],
         body: rows,
         styles: { font: "helvetica", fontSize: 10, cellPadding: 6 },
         headStyles: { fillColor: [241, 245, 249], textColor: [30, 41, 59] },
@@ -261,13 +275,13 @@ const Leave = () => {
       });
       doc.setFontSize(9);
       doc.setTextColor(100, 116, 139);
-      doc.text("Powered by Inovasi Tech Pvt. Ltd.", 28, 820, { align: "left" });
-      doc.text(`Generated: ${new Date().toLocaleString()}`, 580, 820, { align: "right" });
+      doc.text(t("attendancePage.pdfFooter"), 28, 820, { align: "left" });
+      doc.text(`${t("attendancePage.pdfGenerated")}: ${new Date().toLocaleString()}`, 580, 820, { align: "right" });
       doc.save("leave-history.pdf");
-      toast.success("Leave history PDF downloaded");
+      toast.success(t("leavePage.pdfDownloaded"));
     } catch (e) {
       console.error(e);
-      toast.error("Failed to export PDF");
+      toast.error(t("leavePage.pdfFailed"));
     }
   };
 
@@ -292,23 +306,23 @@ const Leave = () => {
 
   const handleReject = async (requestId: string, approverId: string, employeeName: string) => {
     confirm(
-      `Are you sure you want to reject ${employeeName}'s leave request? This action cannot be undone.`,
+      t("leavePage.rejectConfirm", { name: employeeName }),
       async () => {
         try {
           await updateRequestStatus.mutateAsync({
             id: requestId,
             status: "rejected",
             approverId,
-            rejectionReason: "Rejected by manager",
+            rejectionReason: t("leavePage.rejectedByManager"),
           });
         } catch (error) {
           // Error handled by mutation
         }
       },
       {
-        title: "Reject Leave Request",
-        confirmText: "Reject",
-        cancelText: "Cancel",
+        title: t("leavePage.rejectTitle"),
+        confirmText: t("leavePage.reject"),
+        cancelText: t("common.cancel"),
         type: "reject",
         variant: "destructive",
       }
@@ -325,9 +339,9 @@ const Leave = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Leave Management</h1>
+          <h1 className="text-2xl font-bold text-foreground">{t("leavePage.title")}</h1>
           <p className="text-muted-foreground mt-1">
-            Track leave balances and manage requests
+            {t("leavePage.subtitle")}
           </p>
         </div>
         <Button 
@@ -335,7 +349,7 @@ const Leave = () => {
           onClick={() => setLeaveRequestDialogOpen(true)}
         >
           <Plus className="w-4 h-4 mr-2" />
-          Request Leave
+          {t("leavePage.requestLeave")}
         </Button>
       </motion.div>
 
@@ -356,16 +370,16 @@ const Leave = () => {
                 <div className="p-2 rounded-lg bg-success/20">
                   <TrendingUp className="w-5 h-5 text-success" />
                 </div>
-                <Badge className="bg-success/20 text-success text-xs">Available</Badge>
+                <Badge className="bg-success/20 text-success text-xs">{t("leavePage.badgeAvailable")}</Badge>
               </div>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                Remaining Leaves
+                {t("leavePage.remainingLeaves")}
               </p>
               <p className="text-3xl font-bold text-success mb-1">
                 {summaryStats.totalRemaining}
               </p>
               <p className="text-xs text-muted-foreground">
-                of {summaryStats.totalAllocated} total days
+                {t("leavePage.ofTotalDays", { count: summaryStats.totalAllocated })}
               </p>
             </motion.div>
 
@@ -380,16 +394,16 @@ const Leave = () => {
                 <div className="p-2 rounded-lg bg-primary/20">
                   <TrendingDown className="w-5 h-5 text-primary" />
                 </div>
-                <Badge className="bg-primary/20 text-primary text-xs">Used</Badge>
+                <Badge className="bg-primary/20 text-primary text-xs">{t("leavePage.badgeUsed")}</Badge>
               </div>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                Taken Leaves
+                {t("leavePage.takenLeaves")}
               </p>
               <p className="text-3xl font-bold text-primary mb-1">
                 {summaryStats.totalTaken}
               </p>
               <p className="text-xs text-muted-foreground">
-                {summaryStats.approvedRequestsCount} approved request{summaryStats.approvedRequestsCount !== 1 ? "s" : ""}
+                {t("leavePage.approvedRequestsCount", { count: summaryStats.approvedRequestsCount })}
               </p>
             </motion.div>
 
@@ -404,16 +418,16 @@ const Leave = () => {
                 <div className="p-2 rounded-lg bg-info/20">
                   <CalendarDays className="w-5 h-5 text-info" />
                 </div>
-                <Badge className="bg-info/20 text-info text-xs">Requests</Badge>
+                <Badge className="bg-info/20 text-info text-xs">{t("leavePage.badgeRequests")}</Badge>
               </div>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                Total Requests
+                {t("leavePage.totalRequests")}
               </p>
               <p className="text-3xl font-bold text-info mb-1">
                 {leaveRequests.length}
               </p>
               <p className="text-xs text-muted-foreground">
-                {leaveRequests.filter(r => r.status === "pending").length} pending
+                {t("leavePage.pendingCount", { count: leaveRequests.filter(r => r.status === "pending").length })}
               </p>
             </motion.div>
           </div>
@@ -425,10 +439,10 @@ const Leave = () => {
             <div>
               <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
                 <CalendarDays className="w-5 h-5 text-primary" />
-                Leave Balance by Type
+                {t("leavePage.balanceTitle")}
               </h3>
               <p className="text-sm text-muted-foreground mt-1">
-                Track your available and used leave days for each leave type - {new Date().getFullYear()}
+                {t("leavePage.balanceSubtitle", { year: new Date().getFullYear() })}
               </p>
             </div>
           </div>
@@ -439,8 +453,8 @@ const Leave = () => {
           ) : leaveBalance.length === 0 ? (
             <div className="bg-muted/30 rounded-xl p-8 text-center border-2 border-dashed border-border">
               <CalendarDays className="w-10 h-10 mx-auto text-muted-foreground mb-3" />
-              <p className="text-muted-foreground">No leave balances found for this year</p>
-              <p className="text-sm text-muted-foreground mt-1">Contact HR to set up your leave entitlements</p>
+              <p className="text-muted-foreground">{t("leavePage.noBalances")}</p>
+              <p className="text-sm text-muted-foreground mt-1">{t("leavePage.contactHr")}</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -517,16 +531,16 @@ const Leave = () => {
                         <span className={cn("text-3xl font-bold", colors.remaining)}>
                           {balance.remaining_days}
                         </span>
-                        <span className="text-xs text-muted-foreground">days</span>
+                        <span className="text-xs text-muted-foreground">{t("leavePage.daysShort")}</span>
                       </div>
                       <p className="text-xs font-medium text-success/80 uppercase tracking-wide">
-                        Remaining
+                        {t("leavePage.remaining")}
                       </p>
                     </div>
 
                     <div className="mb-3 pb-3 border-b border-border/30">
                       <div className="flex items-center justify-between">
-                        <p className="text-xs text-muted-foreground">Taken</p>
+                        <p className="text-xs text-muted-foreground">{t("leavePage.taken")}</p>
                         <span className={cn("text-lg font-bold", colors.taken)}>
                           {balance.used_days}
                         </span>
@@ -535,12 +549,12 @@ const Leave = () => {
 
                     <div className="space-y-2">
                       <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>Usage</span>
+                        <span>{t("leavePage.usage")}</span>
                         <span className="font-semibold">{usagePercentage.toFixed(0)}%</span>
                       </div>
                       <Progress value={usagePercentage} className="h-1.5" />
                       <p className="text-xs text-muted-foreground text-center">
-                        {balance.total_days} total days
+                        {t("leavePage.totalDaysInCard", { count: balance.total_days })}
                       </p>
                     </div>
                   </motion.div>
@@ -566,10 +580,10 @@ const Leave = () => {
                   </div>
                   <div>
                     <h4 className="font-semibold text-foreground">
-                      {pendingApprovals.length} Pending Approval{pendingApprovals.length !== 1 ? "s" : ""}
+                      {t("leavePage.pendingApprovals", { count: pendingApprovals.length })}
                     </h4>
                     <p className="text-sm text-muted-foreground">
-                      You have leave requests from your team members awaiting your approval
+                      {t("leavePage.pendingApprovalsDesc")}
                     </p>
                   </div>
                 </div>
@@ -579,7 +593,7 @@ const Leave = () => {
                   onClick={() => setFilterStatus("pending")}
                   className="gradient-primary text-primary-foreground shadow-glow"
                 >
-                  Review Now
+                  {t("leavePage.reviewNow")}
                 </Button>
               </div>
             </motion.div>
@@ -589,12 +603,12 @@ const Leave = () => {
             <div className="p-4 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-foreground">
-                  {isManagerOrAdmin ? "Team Leave Requests" : "My Leave Requests"}
+                  {isManagerOrAdmin ? t("leavePage.teamRequestsTitle") : t("leavePage.myRequestsTitle")}
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   {isManagerOrAdmin 
-                    ? "Manage and track leave requests from your team members"
-                    : "Track your leave request status"}
+                    ? t("leavePage.teamRequestsDesc")
+                    : t("leavePage.myRequestsDesc")}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -602,12 +616,12 @@ const Leave = () => {
                   <PopoverTrigger asChild>
                     <Button variant="ghost" size="sm">
                       <Filter className="w-4 h-4 mr-2" />
-                      Filter
+                      {t("leavePage.filter")}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-56">
                     <div className="space-y-2">
-                      <p className="text-sm font-medium">Filter by Status</p>
+                      <p className="text-sm font-medium">{t("leavePage.filterByStatus")}</p>
                       <div className="space-y-1">
                         <Button
                           variant={filterStatus === "all" ? "default" : "ghost"}
@@ -615,7 +629,7 @@ const Leave = () => {
                           className="w-full justify-start"
                           onClick={() => setFilterStatus("all")}
                         >
-                          All
+                          {t("common.all")}
                         </Button>
                         <Button
                           variant={filterStatus === "pending" ? "default" : "ghost"}
@@ -623,7 +637,7 @@ const Leave = () => {
                           className="w-full justify-start"
                           onClick={() => setFilterStatus("pending")}
                         >
-                          Pending
+                          {t("leavePage.statusPending")}
                         </Button>
                         <Button
                           variant={filterStatus === "approved" ? "default" : "ghost"}
@@ -631,7 +645,7 @@ const Leave = () => {
                           className="w-full justify-start"
                           onClick={() => setFilterStatus("approved")}
                         >
-                          Approved
+                          {t("leavePage.statusApproved")}
                         </Button>
                         <Button
                           variant={filterStatus === "rejected" ? "default" : "ghost"}
@@ -639,7 +653,7 @@ const Leave = () => {
                           className="w-full justify-start"
                           onClick={() => setFilterStatus("rejected")}
                         >
-                          Rejected
+                          {t("leavePage.statusRejected")}
                         </Button>
                       </div>
                     </div>
@@ -649,7 +663,7 @@ const Leave = () => {
                   <PopoverTrigger asChild>
                     <Button variant="ghost" size="sm">
                       <Calendar className="w-4 h-4 mr-2" />
-                      Calendar
+                      {t("leavePage.calendar")}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="end">
@@ -681,7 +695,7 @@ const Leave = () => {
                 </div>
               ) : leaveRequests.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
-                  No leave requests found
+                  {t("leavePage.noRequestsFound")}
                 </div>
               ) : (
                 leaveRequests.map((request, index) => {
@@ -691,7 +705,7 @@ const Leave = () => {
                   const StatusIcon = status.icon;
                   
                   // Use employee_name from request (from backend join) or fallback to employee map
-                  const employeeName = request.employee_name || employee?.full_name || "Unknown";
+                  const employeeName = request.employee_name || employee?.full_name || t("common.unknown");
                   const avatarUrl = (employee?.avatar && typeof employee?.avatar === "string" && employee.avatar.trim())
                     ? employee.avatar
                     : null;
@@ -731,7 +745,7 @@ const Leave = () => {
                           <div className="flex-1 min-w-0" style={{ flex: '1 1 auto', overflow: 'visible' }}>
                             <div className="flex items-start gap-2 mb-2 flex-wrap">
                               <h4 className="font-semibold text-base" style={{ fontSize: '16px', fontWeight: '600', color: '#1a1a1a', lineHeight: '1.5', marginBottom: '4px' }}>
-                                {employeeName || "Unknown Employee"}
+                                {employeeName || t("leavePage.unknownEmployee")}
                               </h4>
                               <Badge 
                                 variant="secondary" 
@@ -744,7 +758,7 @@ const Leave = () => {
                                 )}
                                 style={{ display: 'inline-block' }}
                               >
-                                {request.leave_type_name || leaveType?.name || "Leave"}
+                                {request.leave_type_name || leaveType?.name || t("leavePage.leaveTypeFallback")}
                               </Badge>
                             </div>
                             <div className="flex items-center gap-2 text-sm mb-1 flex-wrap" style={{ fontSize: '14px', color: '#718096' }}>
@@ -753,7 +767,7 @@ const Leave = () => {
                               </span>
                               <span style={{ color: '#718096' }}>•</span>
                               <span style={{ color: '#718096' }}>
-                                {request.days} day{request.days !== 1 ? "s" : ""}
+                                {t("leavePage.dayCount", { count: request.days })}
                               </span>
                             </div>
                             {request.reason && (
@@ -802,7 +816,7 @@ const Leave = () => {
                                 });
                                 if (!currentEmployee?.id) {
                                   console.error("[Leave] Cannot approve: currentEmployee.id is missing");
-                                  toast.error("Cannot approve: Employee ID not found");
+                                  toast.error(t("leavePage.cannotApprove"));
                                   return;
                                 }
                                 e.preventDefault();
@@ -812,7 +826,7 @@ const Leave = () => {
                               disabled={processingRequestId === request.id || !currentEmployee?.id}
                             >
                               <CheckCircle className="w-3.5 h-3.5 mr-1" />
-                              Approve
+                              {t("leavePage.approve")}
                             </Button>
                             <Button 
                               size="sm" 
@@ -826,7 +840,7 @@ const Leave = () => {
                               disabled={processingRequestId === request.id}
                             >
                               <XCircle className="w-3.5 h-3.5 mr-1" />
-                              Reject
+                              {t("leavePage.reject")}
                             </Button>
                           </div>
                         )
@@ -848,7 +862,7 @@ const Leave = () => {
               <div className="flex items-center gap-2">
                 <div className="relative">
                   <Input
-                    placeholder="Search employee name/email"
+                    placeholder={t("leavePage.searchEmployeePlaceholder")}
                     value={historyEmployeeQuery}
                     onChange={(e) => setHistoryEmployeeQuery(e.target.value)}
                     className="min-w-[220px] pr-8 rounded-xl border-2"
@@ -860,7 +874,7 @@ const Leave = () => {
                   variant={isListening ? "destructive" : "outline"}
                   className="h-9 w-9 p-0"
                   onClick={toggleVoiceSearch}
-                  title={isListening ? "Stop voice search" : "Voice search"}
+                  title={isListening ? t("leavePage.voiceStop") : t("leavePage.voiceSearch")}
                 >
                   {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                 </Button>
@@ -868,33 +882,33 @@ const Leave = () => {
                   className="h-9 rounded-xl border-2 border-primary/40 bg-primary/5 px-3 text-sm font-medium"
                   value={historyEmployeeId}
                   onChange={(e) => setHistoryEmployeeId(e.target.value)}
-                  title="Filter by employee"
+                  title={t("leavePage.filterByEmployee")}
                 >
-                  <option value="all">All</option>
+                  <option value="all">{t("common.all")}</option>
                   {filteredEmployeesForHistory.map((e: any) => (
                     <option key={e.id} value={e.id}>{e.full_name}</option>
                   ))}
                 </select>
               </div>
             )}
-            <Button variant="default" className="gradient-primary text-primary-foreground" onClick={handleExportHistoryPdf} title="Export Leave History as PDF">
-              <FileText className="w-4 h-4 mr-2" /> Export PDF
+            <Button variant="default" className="gradient-primary text-primary-foreground" onClick={handleExportHistoryPdf} title={t("leavePage.exportHistoryPdf")}>
+              <FileText className="w-4 h-4 mr-2" /> {t("leavePage.exportPdf")}
             </Button>
           </div>
           {filteredHistoryRequests.length === 0 ? (
             <div className="bg-muted/30 rounded-xl p-8 text-center border-2 border-dashed border-border">
               <CheckCircle className="w-10 h-10 mx-auto text-muted-foreground mb-3" />
-              <p className="text-muted-foreground">No approved leave requests found</p>
+              <p className="text-muted-foreground">{t("leavePage.noApprovedHistory")}</p>
             </div>
           ) : (
             <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50 overflow-hidden">
               <div className="p-4 border-b border-border/50 bg-gradient-to-r from-success/5 to-transparent">
                 <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
                   <CheckCircle className="w-5 h-5 text-success" />
-                  Taken Leaves History
+                  {t("leavePage.takenLeavesHistory")}
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Your approved leave requests ({summaryStats.approvedRequestsCount} request{summaryStats.approvedRequestsCount !== 1 ? "s" : ""})
+                  {t("leavePage.approvedRequestsSubtitle", { count: summaryStats.approvedRequestsCount })}
                 </p>
               </div>
               <div className="divide-y divide-border/50">
@@ -920,10 +934,10 @@ const Leave = () => {
                               <div className="flex items-center gap-2 mb-1">
                                 <h4 className="font-semibold text-foreground text-sm">
                                   {(isAdmin || isManagerOrAdmin) && (employee?.full_name ? `${employee.full_name} • ` : "")}
-                                  {leaveType?.name || "Leave"}
+                                  {leaveType?.name || t("leavePage.leaveTypeFallback")}
                                 </h4>
                                 <Badge className="bg-success/10 text-success hover:bg-success/20 text-xs">
-                                  {request.days} day{request.days !== 1 ? "s" : ""}
+                                  {t("leavePage.dayCount", { count: request.days })}
                                 </Badge>
                               </div>
                               <p className="text-xs text-muted-foreground mb-1">
@@ -937,7 +951,7 @@ const Leave = () => {
                             </div>
                           </div>
                           <div className="text-right">
-                            <p className="text-xs text-muted-foreground">Approved on</p>
+                            <p className="text-xs text-muted-foreground">{t("leavePage.approvedOn")}</p>
                             <p className="text-sm font-medium text-foreground">
                               {format(new Date(request.updated_at), "MMM d, yyyy")}
                             </p>

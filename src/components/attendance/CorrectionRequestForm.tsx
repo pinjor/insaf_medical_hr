@@ -25,19 +25,20 @@ import { useCreateCorrectionRequest } from "@/hooks/useAttendanceCorrections";
 import { useEmployeeAttendance } from "@/hooks/useAttendance";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { Attendance } from "@/services/attendance";
-
-const statusOptions = [
-  { value: "present", label: "Present" },
-  { value: "on-time", label: "On Time" },
-  { value: "late", label: "Late" },
-  { value: "absent", label: "Absent" },
-];
+import { useTranslation } from "react-i18next";
 
 interface CorrectionRequestFormProps {
   onSuccess?: () => void;
 }
 
 export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps) => {
+  const { t } = useTranslation();
+  const statusOptions = [
+    { value: "present", label: t("common.present") },
+    { value: "on-time", label: t("attendanceCorrections.onTime") },
+    { value: "late", label: t("attendancePage.statusLate") },
+    { value: "absent", label: t("attendancePage.statusAbsent") },
+  ];
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
   const [correctionType, setCorrectionType] = useState<"in_time" | "out_time" | "status">("in_time");
   const [correctedTime, setCorrectedTime] = useState<string>("");
@@ -174,16 +175,16 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
       className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 overflow-hidden"
     >
       <div className="p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent">
-        <h3 className="text-lg font-bold text-foreground">Request Attendance Correction</h3>
+        <h3 className="text-lg font-bold text-foreground">{t("attendanceCorrections.requestTitle")}</h3>
         <p className="text-sm text-muted-foreground mt-1">
-          Submit a request to correct your attendance record
+          {t("attendanceCorrections.requestSubtitle")}
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="p-6 space-y-6">
         {/* Date Selection */}
         <div className="space-y-2">
-          <Label htmlFor="date">Select Date</Label>
+          <Label htmlFor="date">{t("attendanceCorrections.selectDate")}</Label>
           <Popover>
             <PopoverTrigger asChild>
               <Button
@@ -194,7 +195,7 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
                 )}
               >
                 <Calendar className="mr-2 h-4 w-4" />
-                {selectedDate ? format(selectedDate, "PPP") : "Pick a date"}
+                {selectedDate ? format(selectedDate, "PPP") : t("attendanceCorrections.pickDate")}
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="start">
@@ -210,14 +211,14 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
           {selectedDate && selectedDate > today && (
             <p className="text-sm text-destructive flex items-center gap-1">
               <AlertCircle className="w-4 h-4" />
-              Cannot select future dates
+              {t("attendanceCorrections.noFutureDates")}
             </p>
           )}
         </div>
 
         {/* Correction Type Selection */}
         <div className="space-y-3">
-          <Label>What do you want to correct? *</Label>
+          <Label>{t("attendanceCorrections.whatToCorrect")} *</Label>
           <RadioGroup value={correctionType} onValueChange={(value) => {
             setCorrectionType(value as "in_time" | "out_time" | "status");
             setCorrectedTime("");
@@ -227,10 +228,10 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
               <RadioGroupItem value="in_time" id="in_time" />
               <Label htmlFor="in_time" className="cursor-pointer flex-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-medium">In Time</span>
+                  <span className="font-medium">{t("attendanceCorrections.inTime")}</span>
                   {currentClockIn && (
                     <span className="text-sm text-muted-foreground">
-                      Current: {formatTimeForDisplay(currentClockIn)}
+                      {t("attendanceCorrections.current")}: {formatTimeForDisplay(currentClockIn)}
                     </span>
                   )}
                 </div>
@@ -240,10 +241,10 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
               <RadioGroupItem value="out_time" id="out_time" />
               <Label htmlFor="out_time" className="cursor-pointer flex-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-medium">Out Time</span>
+                  <span className="font-medium">{t("attendanceCorrections.outTime")}</span>
                   {currentClockOut && (
                     <span className="text-sm text-muted-foreground">
-                      Current: {formatTimeForDisplay(currentClockOut)}
+                      {t("attendanceCorrections.current")}: {formatTimeForDisplay(currentClockOut)}
                     </span>
                   )}
                 </div>
@@ -253,10 +254,10 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
               <RadioGroupItem value="status" id="status" />
               <Label htmlFor="status" className="cursor-pointer flex-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-medium">Status</span>
+                  <span className="font-medium">{t("common.status")}</span>
                   {currentStatus && (
                     <span className="text-sm text-muted-foreground">
-                      Current: {statusOptions.find(s => s.value === currentStatus)?.label || currentStatus}
+                      {t("attendanceCorrections.current")}: {statusOptions.find(s => s.value === currentStatus)?.label || currentStatus}
                     </span>
                   )}
                 </div>
@@ -269,7 +270,9 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
         {(correctionType === "in_time" || correctionType === "out_time") && (
           <div className="space-y-2">
             <Label htmlFor="corrected-time">
-              Corrected {correctionType === "in_time" ? "In" : "Out"} Time *
+              {t("attendanceCorrections.correctedTimeLabel", {
+                type: correctionType === "in_time" ? t("attendanceCorrections.inTimeShort") : t("attendanceCorrections.outTimeShort"),
+              })} *
             </Label>
             <div className="flex items-center gap-2">
               <Input
@@ -283,7 +286,9 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
               <Clock className="w-4 h-4 text-muted-foreground" />
             </div>
             <p className="text-xs text-muted-foreground">
-              Select the correct {correctionType === "in_time" ? "clock-in" : "clock-out"} time
+              {t("attendanceCorrections.selectCorrectTime", {
+                type: correctionType === "in_time" ? t("attendanceCorrections.clockIn") : t("attendanceCorrections.clockOut"),
+              })}
             </p>
           </div>
         )}
@@ -293,30 +298,30 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
           <>
             {/* Current Status (Read-only) */}
             <div className="space-y-2">
-              <Label>Current Status</Label>
+              <Label>{t("attendanceCorrections.currentStatus")}</Label>
               <Input
-                value={currentStatus ? statusOptions.find(s => s.value === currentStatus)?.label || currentStatus : "No record found"}
+                value={currentStatus ? statusOptions.find(s => s.value === currentStatus)?.label || currentStatus : t("attendanceCorrections.noRecordFound")}
                 readOnly
                 className="bg-muted"
               />
               {attendanceRecord && (
                 <p className="text-xs text-muted-foreground">
-                  Based on your attendance record for this date
+                  {t("attendanceCorrections.statusBasedOnRecord")}
                 </p>
               )}
               {!attendanceRecord && (
                 <p className="text-xs text-muted-foreground">
-                  No attendance record found - will be marked as absent
+                  {t("attendanceCorrections.noAttendanceMarkedAbsent")}
                 </p>
               )}
             </div>
 
             {/* Requested Status */}
             <div className="space-y-2">
-              <Label htmlFor="requested-status">Requested Status *</Label>
+              <Label htmlFor="requested-status">{t("attendanceCorrections.requestedStatus")} *</Label>
               <Select value={requestedStatus} onValueChange={setRequestedStatus}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select the status you want" />
+                  <SelectValue placeholder={t("attendanceCorrections.selectRequestedStatus")} />
                 </SelectTrigger>
                 <SelectContent>
                   {statusOptions
@@ -331,7 +336,7 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
               {currentStatus === requestedStatus && requestedStatus && (
                 <p className="text-sm text-destructive flex items-center gap-1">
                   <AlertCircle className="w-4 h-4" />
-                  Requested status must be different from current status
+                  {t("attendanceCorrections.requestedStatusDifferent")}
                 </p>
               )}
             </div>
@@ -340,17 +345,17 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
 
         {/* Reason */}
         <div className="space-y-2">
-          <Label htmlFor="reason">Reason *</Label>
+          <Label htmlFor="reason">{t("leaveRequestDialog.reason")} *</Label>
           <Textarea
             id="reason"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Explain why you need this correction (e.g., I was late due to traffic, medical emergency, etc.)"
+            placeholder={t("attendanceCorrections.reasonPlaceholder")}
             className="min-h-[100px]"
             required
           />
           <p className="text-xs text-muted-foreground">
-            Please provide a clear explanation for the correction request
+            {t("attendanceCorrections.reasonHelp")}
           </p>
         </div>
 
@@ -363,19 +368,19 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
           {createRequest.isPending ? (
             <>
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              Submitting...
+              {t("leaveRequestDialog.submitting")}
             </>
           ) : (
             <>
               <Send className="w-4 h-4 mr-2" />
-              Submit Request
+              {t("leaveRequestDialog.submitRequest")}
             </>
           )}
         </Button>
 
         {!isValid() && (
           <p className="text-sm text-muted-foreground text-center">
-            Please fill in all required fields
+            {t("attendanceCorrections.fillRequired")}
           </p>
         )}
       </form>

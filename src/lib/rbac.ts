@@ -67,83 +67,84 @@ export const rolePermissions: Record<UserRole, Permission[]> = {
 // Menu items with required roles
 export interface MenuItem {
   path: string;
-  label: string;
+  /** i18n key under `nav.*` (see locales/en.json) */
+  labelKey: string;
   icon: any;
   roles: UserRole[]; // Roles that can access this menu
   children?: Array<{
     path: string;
-    label: string;
+    labelKey: string;
     icon?: any;
     roles?: UserRole[];
   }>;
 }
 
 export const menuItemsWithRoles: MenuItem[] = [
-  { path: "/", label: "Dashboard", icon: "LayoutDashboard", roles: ["admin", "manager", "employee"] },
-  { path: "/employees", label: "Employees", icon: "Users", roles: ["admin", "manager"] },
+  { path: "/", labelKey: "nav.dashboard", icon: "LayoutDashboard", roles: ["admin", "manager", "employee"] },
+  { path: "/employees", labelKey: "nav.employees", icon: "Users", roles: ["admin", "manager"] },
   // Shifts hidden by request
   {
     path: "/attendance",
-    label: "Attendance",
+    labelKey: "nav.attendance",
     icon: "Clock",
     roles: ["admin", "manager", "employee"],
     children: [
-      { path: "/attendance/my-attendance", label: "My Attendance", icon: "User" },
-      { path: "/attendance/punch-clock", label: "Punch Clock", icon: "Clock" },
-      { path: "/attendance/request-correction", label: "Request Correction", icon: "AlertCircle" },
-      { path: "/attendance/pending-corrections", label: "Pending Requests", icon: "Clock" },
-      { path: "/attendance/team-attendance", label: "All Attendance", icon: "Users" },
+      { path: "/attendance/my-attendance", labelKey: "nav.attendanceMy", icon: "User" },
+      { path: "/attendance/punch-clock", labelKey: "nav.attendancePunch", icon: "Clock" },
+      { path: "/attendance/request-correction", labelKey: "nav.attendanceRequestCorrection", icon: "AlertCircle" },
+      { path: "/attendance/pending-corrections", labelKey: "nav.attendancePending", icon: "Clock" },
+      { path: "/attendance/team-attendance", labelKey: "nav.attendanceTeam", icon: "Users" },
     ],
   },
   {
     path: "/leave",
-    label: "Leave",
+    labelKey: "nav.leave",
     icon: "Plane",
     roles: ["admin", "manager", "employee"],
     children: [
-      { path: "/leave/overview", label: "Overview", icon: "BarChart3" },
-      { path: "/leave/balance", label: "Balance", icon: "CalendarDays" },
-      { path: "/leave/requests", label: "Requests", icon: "FileText" },
-      { path: "/leave/history", label: "History", icon: "CheckCircle" },
+      { path: "/leave/overview", labelKey: "nav.leaveOverview", icon: "BarChart3" },
+      { path: "/leave/balance", labelKey: "nav.leaveBalance", icon: "CalendarDays" },
+      { path: "/leave/requests", labelKey: "nav.leaveRequests", icon: "FileText" },
+      { path: "/leave/history", labelKey: "nav.leaveHistory", icon: "CheckCircle" },
     ],
   },
   // Expenses hidden by request
   {
     path: "/reports",
-    label: "Reports",
+    labelKey: "nav.reports",
     icon: "BarChart3",
     roles: ["admin", "manager"],
     children: [
-      { path: "/reports/overview", label: "Overview", icon: "BarChart3" },
+      { path: "/reports/overview", labelKey: "nav.reportsOverview", icon: "BarChart3" },
       // Attendance submenu hidden by request
       // Expenses submenu hidden by request
-      { path: "/reports/departments", label: "Departments", icon: "PieChart" },
+      { path: "/reports/departments", labelKey: "nav.reportsDepartments", icon: "PieChart" },
     ],
   },
   {
     path: "/payroll",
-    label: "Payroll Management",
+    labelKey: "nav.payroll",
     icon: "Banknote",
     roles: ["admin", "manager"],
     children: [
-      { path: "/payroll/components", label: "Salary Components", icon: "FlaskConical" },
-      { path: "/payroll/employee-salaries", label: "Employee Salaries", icon: "ClipboardList" },
-      { path: "/payroll/runs", label: "Payroll Runs", icon: "ListChecks" },
-      { path: "/payroll/payslips", label: "Payslips", icon: "FileText" },
+      { path: "/payroll/components", labelKey: "nav.payrollComponents", icon: "FlaskConical" },
+      { path: "/payroll/employee-salaries", labelKey: "nav.payrollEmployeeSalaries", icon: "ClipboardList" },
+      { path: "/payroll/runs", labelKey: "nav.payrollRuns", icon: "ListChecks" },
+      { path: "/payroll/payslips", labelKey: "nav.payrollPayslips", icon: "FileText" },
     ],
   },
-  { path: "/machine-integration", label: "Machine Integration", icon: "Fingerprint", roles: ["admin"] },
+  { path: "/machine-integration", labelKey: "nav.machineIntegration", icon: "Fingerprint", roles: ["admin"] },
   {
     path: "/settings",
-    label: "Settings",
+    labelKey: "nav.settings",
     icon: "Settings",
     roles: ["admin"],
     children: [
-      { path: "/settings/organization", label: "Organization", icon: "Building2" },
-      { path: "/settings/work-hours", label: "Work Hours", icon: "Clock" },
-      { path: "/settings/leave", label: "Leave", icon: "CalendarDays" },
-      { path: "/settings/weekend", label: "Weekend", icon: "CalendarDays" },
-      { path: "/settings/notifications", label: "Notifications", icon: "Bell" },
+      { path: "/settings/organization", labelKey: "nav.settingsOrganization", icon: "Building2" },
+      { path: "/settings/work-hours", labelKey: "nav.settingsWorkHours", icon: "Clock" },
+      { path: "/settings/leave", labelKey: "nav.settingsLeave", icon: "CalendarDays" },
+      { path: "/settings/weekend", labelKey: "nav.settingsWeekend", icon: "CalendarDays" },
+      { path: "/settings/notifications", labelKey: "nav.settingsNotifications", icon: "Bell" },
     ],
   },
 ];

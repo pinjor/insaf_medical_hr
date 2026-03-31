@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import { Lock, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { useChangePassword } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
 export const ChangePassword = () => {
+  const { t } = useTranslation();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -15,34 +17,33 @@ export const ChangePassword = () => {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
-  
+
   const changePassword = useChangePassword();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Validation
     if (!currentPassword || !newPassword || !confirmPassword) {
       setSuccessMessage("");
-      toast.error("All fields are required");
+      toast.error(t("profileComponents.allFieldsRequired"));
       return;
     }
 
     if (newPassword !== confirmPassword) {
       setSuccessMessage("");
-      toast.error("New passwords do not match");
+      toast.error(t("profileComponents.passwordsNoMatch"));
       return;
     }
 
     if (newPassword.length < 8) {
       setSuccessMessage("");
-      toast.error("New password must be at least 8 characters long");
+      toast.error(t("profileComponents.passwordMin8"));
       return;
     }
 
     if (currentPassword === newPassword) {
       setSuccessMessage("");
-      toast.error("New password must be different from current password");
+      toast.error(t("profileComponents.passwordMustDiffer"));
       return;
     }
 
@@ -51,13 +52,11 @@ export const ChangePassword = () => {
         currentPassword,
         newPassword,
       });
-      // Clear form on success
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setSuccessMessage("Password changed successfully.");
+      setSuccessMessage(t("profileComponents.passwordSuccess"));
     } catch (error) {
-      // Error is handled by the mutation
       setSuccessMessage("");
     }
   };
@@ -73,8 +72,8 @@ export const ChangePassword = () => {
           <Lock className="w-5 h-5 text-primary" />
         </div>
         <div>
-          <h3 className="text-lg font-semibold text-foreground">Change Password</h3>
-          <p className="text-sm text-muted-foreground">Update your account password</p>
+          <h3 className="text-lg font-semibold text-foreground">{t("profileComponents.changePasswordTitle")}</h3>
+          <p className="text-sm text-muted-foreground">{t("profileComponents.changePasswordSubtitle")}</p>
         </div>
       </div>
 
@@ -84,16 +83,15 @@ export const ChangePassword = () => {
             {successMessage}
           </div>
         ) : null}
-        {/* Current Password */}
         <div className="space-y-2">
-          <Label htmlFor="currentPassword">Current Password</Label>
+          <Label htmlFor="currentPassword">{t("profileComponents.currentPassword")}</Label>
           <div className="relative">
             <Input
               id="currentPassword"
               type={showCurrentPassword ? "text" : "password"}
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Enter your current password"
+              placeholder={t("profileComponents.currentPasswordPh")}
               className="pr-10"
               disabled={changePassword.isPending}
             />
@@ -113,16 +111,15 @@ export const ChangePassword = () => {
           </div>
         </div>
 
-        {/* New Password */}
         <div className="space-y-2">
-          <Label htmlFor="newPassword">New Password</Label>
+          <Label htmlFor="newPassword">{t("profileComponents.newPassword")}</Label>
           <div className="relative">
             <Input
               id="newPassword"
               type={showNewPassword ? "text" : "password"}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Enter your new password"
+              placeholder={t("profileComponents.newPasswordPh")}
               className="pr-10"
               disabled={changePassword.isPending}
             />
@@ -140,21 +137,18 @@ export const ChangePassword = () => {
               )}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Password must be at least 8 characters long
-          </p>
+          <p className="text-xs text-muted-foreground">{t("profileComponents.passwordHint")}</p>
         </div>
 
-        {/* Confirm New Password */}
         <div className="space-y-2">
-          <Label htmlFor="confirmPassword">Confirm New Password</Label>
+          <Label htmlFor="confirmPassword">{t("profileComponents.confirmPassword")}</Label>
           <div className="relative">
             <Input
               id="confirmPassword"
               type={showConfirmPassword ? "text" : "password"}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Confirm your new password"
+              placeholder={t("profileComponents.confirmPasswordPh")}
               className="pr-10"
               disabled={changePassword.isPending}
             />
@@ -174,7 +168,6 @@ export const ChangePassword = () => {
           </div>
         </div>
 
-        {/* Submit Button */}
         <Button
           type="submit"
           className="w-full gradient-primary text-primary-foreground shadow-glow"
@@ -183,12 +176,12 @@ export const ChangePassword = () => {
           {changePassword.isPending ? (
             <>
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              Changing Password...
+              {t("profileComponents.updating")}
             </>
           ) : (
             <>
               <Lock className="w-4 h-4 mr-2" />
-              Change Password
+              {t("profileComponents.changePasswordTitle")}
             </>
           )}
         </Button>

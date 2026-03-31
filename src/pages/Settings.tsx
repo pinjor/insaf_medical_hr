@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Save, Building2, Clock, Calendar, Shield, Bell, Users, Mail, Lock, Globe, Loader2 } from "lucide-react";
@@ -25,65 +27,104 @@ import { authService } from "@/services/auth";
 import { Eye, EyeOff } from "lucide-react";
 import { useRole } from "@/hooks/useRole";
 
-const organizationSchema = z.object({
-  orgName: z.string().min(1, "Organization name is required"),
-  timezone: z.string().min(1, "Timezone is required"),
-  address: z.string().min(1, "Address is required"),
-  phone: z.string().optional(),
-  email: z.string().email("Invalid email").optional(),
-});
+function buildSettingsSchemas(t: TFunction) {
+  const passwordSchema = z
+    .object({
+      currentPassword: z.string().min(1, t("settingsPage.validation.currentPasswordRequired")),
+      newPassword: z.string().min(8, t("settingsPage.validation.newPasswordMin")),
+      confirmPassword: z.string().min(1, t("settingsPage.validation.confirmPasswordRequired")),
+    })
+    .refine((data) => data.newPassword === data.confirmPassword, {
+      message: t("settingsPage.validation.passwordsMismatch"),
+      path: ["confirmPassword"],
+    });
 
-const workHoursSchema = z.object({
-  workStart: z.string().min(1, "Work start time is required"),
-  workEnd: z.string().min(1, "Work end time is required"),
-  lateGracePeriod: z.number().min(0, "Grace period must be positive"),
-  requireLocation: z.boolean(),
-  autoClockOut: z.boolean(),
-  saturdayWork: z.boolean(),
-  sundayWork: z.boolean(),
-});
+  return {
+    organization: z.object({
+      orgName: z.string().min(1, t("settingsPage.validation.orgNameRequired")),
+      timezone: z.string().min(1, t("settingsPage.validation.timezoneRequired")),
+      address: z.string().min(1, t("settingsPage.validation.addressRequired")),
+      phone: z.string().optional(),
+      email: z.string().email(t("settingsPage.validation.invalidEmail")).optional(),
+    }),
+    workHours: z.object({
+      workStart: z.string().min(1, t("settingsPage.validation.workStartRequired")),
+      workEnd: z.string().min(1, t("settingsPage.validation.workEndRequired")),
+      lateGracePeriod: z.number().min(0, t("settingsPage.validation.gracePositive")),
+      requireLocation: z.boolean(),
+      autoClockOut: z.boolean(),
+      saturdayWork: z.boolean(),
+      sundayWork: z.boolean(),
+    }),
+    weekend: z.object({
+      days: z.array(z.number().min(0).max(6)),
+      description: z.string().optional(),
+    }),
+    notification: z.object({
+      email_enabled: z.boolean().default(true),
+      sms_enabled: z.boolean().default(false),
+      push_enabled: z.boolean().default(false),
+      leave_alerts: z.boolean().default(true),
+      expense_approval_alerts: z.boolean().default(true),
+      attendance_reminders: z.boolean().default(false),
+      weekly_reports: z.boolean().default(true),
+    }),
+    leave: z.object({
+      annualLeaveDays: z.number().min(0, t("settingsPage.validation.daysPositive")),
+      sickLeaveDays: z.number().min(0, t("settingsPage.validation.daysPositive")),
+      personalLeaveDays: z.number().min(0, t("settingsPage.validation.daysPositive")),
+      maxCarryForward: z.number().min(0, t("settingsPage.validation.daysPositive")),
+      multiLevelApproval: z.boolean(),
+    }),
+    password: passwordSchema,
+  };
+}
 
-const weekendSchema = z.object({
-  days: z.array(z.number().min(0).max(6)),
-  description: z.string().optional(),
-});
-
-const notificationSchema = z.object({
-  email_enabled: z.boolean().default(true),
-  sms_enabled: z.boolean().default(false),
-  push_enabled: z.boolean().default(false),
-  // Granular toggles (optional)
-  leave_alerts: z.boolean().default(true),
-  expense_approval_alerts: z.boolean().default(true),
-  attendance_reminders: z.boolean().default(false),
-  weekly_reports: z.boolean().default(true),
-});
-
-const leaveSchema = z.object({
-  annualLeaveDays: z.number().min(0, "Days must be positive"),
-  sickLeaveDays: z.number().min(0, "Days must be positive"),
-  personalLeaveDays: z.number().min(0, "Days must be positive"),
-  maxCarryForward: z.number().min(0, "Days must be positive"),
-  multiLevelApproval: z.boolean(),
-});
-
-const passwordSchema = z.object({
-  currentPassword: z.string().min(1, "Current password is required"),
-  newPassword: z.string().min(8, "Password must be at least 8 characters"),
-  confirmPassword: z.string().min(1, "Please confirm your password"),
-}).refine((data) => data.newPassword === data.confirmPassword, {
-  message: "Passwords do not match",
-  path: ["confirmPassword"],
-});
-
-type OrganizationFormData = z.infer<typeof organizationSchema>;
-type WorkHoursFormData = z.infer<typeof workHoursSchema>;
-type LeaveFormData = z.infer<typeof leaveSchema>;
-type WeekendFormData = z.infer<typeof weekendSchema>;
-type PasswordFormData = z.infer<typeof passwordSchema>;
-type NotificationFormData = z.infer<typeof notificationSchema>;
+interface OrganizationFormData {
+  orgName: string;
+  timezone: string;
+  address: string;
+  phone?: string;
+  email?: string;
+}
+interface WorkHoursFormData {
+  workStart: string;
+  workEnd: string;
+  lateGracePeriod: number;
+  requireLocation: boolean;
+  autoClockOut: boolean;
+  saturdayWork: boolean;
+  sundayWork: boolean;
+}
+interface LeaveFormData {
+  annualLeaveDays: number;
+  sickLeaveDays: number;
+  personalLeaveDays: number;
+  maxCarryForward: number;
+  multiLevelApproval: boolean;
+}
+interface WeekendFormData {
+  days: number[];
+  description?: string;
+}
+interface NotificationFormData {
+  email_enabled: boolean;
+  sms_enabled: boolean;
+  push_enabled: boolean;
+  leave_alerts: boolean;
+  expense_approval_alerts: boolean;
+  attendance_reminders: boolean;
+  weekly_reports: boolean;
+}
+interface PasswordFormData {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}
 
 const Settings = () => {
+  const { t } = useTranslation();
+  const schemas = useMemo(() => buildSettingsSchemas(t), [t]);
   const { isAdmin } = useRole();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -102,7 +143,7 @@ const Settings = () => {
   const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   const orgForm = useForm<OrganizationFormData>({
-    resolver: zodResolver(organizationSchema),
+    resolver: zodResolver(schemas.organization),
     defaultValues: {
       orgName: settings?.organization?.name || "Innovasi Hrm",
       timezone: settings?.organization?.timezone || "Asia/Dhaka",
@@ -113,7 +154,7 @@ const Settings = () => {
   });
 
   const workHoursForm = useForm<WorkHoursFormData>({
-    resolver: zodResolver(workHoursSchema),
+    resolver: zodResolver(schemas.workHours),
     defaultValues: {
       workStart: settings?.work_hours?.workStart || "09:00",
       workEnd: settings?.work_hours?.workEnd || "17:00",
@@ -126,7 +167,7 @@ const Settings = () => {
   });
 
   const leaveForm = useForm<LeaveFormData>({
-    resolver: zodResolver(leaveSchema),
+    resolver: zodResolver(schemas.leave),
     defaultValues: {
       annualLeaveDays: settings?.leave?.annualLeaveDays || 20,
       sickLeaveDays: settings?.leave?.sickLeaveDays || 10,
@@ -137,7 +178,7 @@ const Settings = () => {
   });
 
   const weekendForm = useForm<WeekendFormData>({
-    resolver: zodResolver(weekendSchema),
+    resolver: zodResolver(schemas.weekend),
     defaultValues: {
       days: (settings?.weekend_days?.days as number[]) || [0, 6], // Default: Sunday, Saturday
       description: settings?.weekend_days?.description || "",
@@ -145,7 +186,7 @@ const Settings = () => {
   });
 
   const notificationForm = useForm<NotificationFormData>({
-    resolver: zodResolver(notificationSchema),
+    resolver: zodResolver(schemas.notification),
     defaultValues: {
       email_enabled: settings?.notifications?.email_enabled ?? true,
       sms_enabled: settings?.notifications?.sms_enabled ?? false,
@@ -158,7 +199,7 @@ const Settings = () => {
   });
 
   const passwordForm = useForm<PasswordFormData>({
-    resolver: zodResolver(passwordSchema),
+    resolver: zodResolver(schemas.password),
     defaultValues: {
       currentPassword: "",
       newPassword: "",
@@ -247,12 +288,12 @@ const Settings = () => {
         await updateSettings.mutateAsync(updates);
         // Extra confirmation toast (in addition to hook's onSuccess)
         const pretty =
-          s === "organization" ? "Organization" :
-          s === "work-hours" ? "Work Hours" :
-          s === "leave" ? "Leave" :
-          s === "weekend" ? "Weekend" :
-          s === "notifications" ? "Notifications" : "Settings";
-        toast.success(`${pretty} saved successfully`);
+          s === "organization" ? t("settingsPage.sectionOrganization") :
+          s === "work-hours" ? t("settingsPage.sectionWorkHours") :
+          s === "leave" ? t("settingsPage.sectionLeave") :
+          s === "weekend" ? t("settingsPage.sectionWeekend") :
+          s === "notifications" ? t("settingsPage.sectionNotifications") : t("settingsPage.sectionSettings");
+        toast.success(t("settingsPage.saved", { section: pretty }));
       }
     } catch (error) {
       // Error handled by mutation
@@ -266,10 +307,10 @@ const Settings = () => {
         currentPassword: data.currentPassword,
         newPassword: data.newPassword,
       });
-      toast.success("Password changed successfully");
+      toast.success(t("settingsPage.passwordChanged"));
       passwordForm.reset();
     } catch (error: any) {
-      toast.error(error.message || "Failed to change password");
+      toast.error(error.message || t("settingsPage.passwordChangeFailed"));
     } finally {
       setIsChangingPassword(false);
     }
@@ -278,16 +319,29 @@ const Settings = () => {
   // Only show admin sections for admins, employees only see Security
   const settingsSections = isAdmin
     ? [
-        { icon: Building2, label: "organization", title: "Organization" },
-        { icon: Clock, label: "work-hours", title: "Work Hours" },
-        { icon: Calendar, label: "leave", title: "Leave" },
-        { icon: Calendar, label: "weekend", title: "Weekend" },
-        { icon: Bell, label: "notifications", title: "Notifications" },
+        { icon: Building2, label: "organization", title: t("settingsPage.navOrganization") },
+        { icon: Clock, label: "work-hours", title: t("settingsPage.navWorkHours") },
+        { icon: Calendar, label: "leave", title: t("settingsPage.navLeave") },
+        { icon: Calendar, label: "weekend", title: t("settingsPage.navWeekend") },
+        { icon: Bell, label: "notifications", title: t("settingsPage.navNotifications") },
       ]
     : [
-        // For non-admins, hide Security and Roles & Permissions as requested
-        { icon: Building2, label: "organization", title: "Organization" },
+        { icon: Building2, label: "organization", title: t("settingsPage.navOrganization") },
       ];
+
+  const weekendDayLabels = useMemo(
+    () =>
+      [
+        { label: t("settingsPage.daySun"), value: 0 },
+        { label: t("settingsPage.dayMon"), value: 1 },
+        { label: t("settingsPage.dayTue"), value: 2 },
+        { label: t("settingsPage.dayWed"), value: 3 },
+        { label: t("settingsPage.dayThu"), value: 4 },
+        { label: t("settingsPage.dayFri"), value: 5 },
+        { label: t("settingsPage.daySat"), value: 6 },
+      ] as const,
+    [t]
+  );
 
   return (
     <>
@@ -298,12 +352,9 @@ const Settings = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Settings</h1>
+          <h1 className="text-2xl font-bold text-foreground">{t("settingsPage.title")}</h1>
           <p className="text-muted-foreground mt-1">
-            {isAdmin 
-              ? "Configure Innovasi Hrm"
-              : "Manage your account security settings"
-            }
+            {isAdmin ? t("settingsPage.subtitleAdmin") : t("settingsPage.subtitleUser")}
           </p>
         </div>
         {isAdmin && (
@@ -315,12 +366,12 @@ const Settings = () => {
           {updateSettings.isPending ? (
             <>
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              Saving...
+              {t("settingsPage.saving")}
             </>
           ) : (
             <>
               <Save className="w-4 h-4 mr-2" />
-              Save Changes
+              {t("settingsPage.saveChanges")}
             </>
           )}
           </Button>
@@ -340,40 +391,40 @@ const Settings = () => {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Building2 className="w-5 h-5 text-primary" />
-                  Organization Settings
+                  {t("settingsPage.orgCardTitle")}
                 </CardTitle>
                 <CardDescription>
-                  Configure your organization's basic information
+                  {t("settingsPage.orgCardDesc")}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 <form onSubmit={orgForm.handleSubmit(() => handleSave("Organization"))} className="space-y-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="orgName">Organization Name *</Label>
+                      <Label htmlFor="orgName">{t("settingsPage.orgName")}</Label>
                       <Input 
                         id="orgName" 
                         {...orgForm.register("orgName")}
-                        placeholder="Enter organization name"
+                        placeholder={t("settingsPage.orgNamePlaceholder")}
                       />
                       {orgForm.formState.errors.orgName && (
                         <p className="text-sm text-destructive">{orgForm.formState.errors.orgName.message}</p>
                       )}
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="timezone">Timezone *</Label>
+                      <Label htmlFor="timezone">{t("settingsPage.timezone")}</Label>
                       <Select
                         value={orgForm.watch("timezone")}
                         onValueChange={(value) => orgForm.setValue("timezone", value)}
                       >
                         <SelectTrigger>
-                          <SelectValue placeholder="Select timezone" />
+                          <SelectValue placeholder={t("settingsPage.timezonePlaceholder")} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="asia/dhaka">Asia/Dhaka (BST)</SelectItem>
-                          <SelectItem value="asia/kolkata">Asia/Kolkata (IST)</SelectItem>
-                          <SelectItem value="asia/dubai">Asia/Dubai (GST)</SelectItem>
-                          <SelectItem value="utc">UTC</SelectItem>
+                          <SelectItem value="asia/dhaka">{t("settingsPage.timezoneDhaka")}</SelectItem>
+                          <SelectItem value="asia/kolkata">{t("settingsPage.timezoneKolkata")}</SelectItem>
+                          <SelectItem value="asia/dubai">{t("settingsPage.timezoneDubai")}</SelectItem>
+                          <SelectItem value="utc">{t("settingsPage.timezoneUtc")}</SelectItem>
                         </SelectContent>
                       </Select>
                       {orgForm.formState.errors.timezone && (
@@ -382,11 +433,11 @@ const Settings = () => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="address">Address *</Label>
+                    <Label htmlFor="address">{t("settingsPage.address")}</Label>
                     <Textarea 
                       id="address" 
                       {...orgForm.register("address")}
-                      placeholder="Enter organization address"
+                      placeholder={t("settingsPage.addressPlaceholder")}
                       rows={3}
                     />
                     {orgForm.formState.errors.address && (
@@ -395,20 +446,20 @@ const Settings = () => {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="phone">Phone Number</Label>
+                      <Label htmlFor="phone">{t("settingsPage.phone")}</Label>
                       <Input 
                         id="phone" 
                         {...orgForm.register("phone")}
-                        placeholder="+880-1712-345678"
+                        placeholder={t("settingsPage.phonePlaceholder")}
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="email">Email</Label>
+                      <Label htmlFor="email">{t("settingsPage.email")}</Label>
                       <Input 
                         id="email" 
                         type="email"
                         {...orgForm.register("email")}
-                        placeholder="admin@workforce.com"
+                        placeholder={t("settingsPage.emailPlaceholder")}
                       />
                       {orgForm.formState.errors.email && (
                         <p className="text-sm text-destructive">{orgForm.formState.errors.email.message}</p>
@@ -426,17 +477,17 @@ const Settings = () => {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Clock className="w-5 h-5 text-primary" />
-                  Work Hours & Attendance
+                  {t("settingsPage.workHoursTitle")}
                 </CardTitle>
                 <CardDescription>
-                  Configure default work hours and attendance rules
+                  {t("settingsPage.workHoursDesc")}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 <form onSubmit={workHoursForm.handleSubmit(() => handleSave("Work Hours"))} className="space-y-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label>Default Work Start *</Label>
+                      <Label>{t("settingsPage.workStart")}</Label>
                       <Input 
                         type="time" 
                         {...workHoursForm.register("workStart")}
@@ -446,7 +497,7 @@ const Settings = () => {
                       )}
                     </div>
                     <div className="space-y-2">
-                      <Label>Default Work End *</Label>
+                      <Label>{t("settingsPage.workEnd")}</Label>
                       <Input 
                         type="time" 
                         {...workHoursForm.register("workEnd")}
@@ -460,18 +511,18 @@ const Settings = () => {
                   <Separator />
 
                   <div className="space-y-4">
-                    <h4 className="text-sm font-semibold text-foreground">Weekend Work Settings</h4>
-                    <p className="text-xs text-muted-foreground">Configure whether work happens on weekends</p>
+                    <h4 className="text-sm font-semibold text-foreground">{t("settingsPage.weekendWorkTitle")}</h4>
+                    <p className="text-xs text-muted-foreground">{t("settingsPage.weekendWorkDesc")}</p>
                     <div className="grid grid-cols-2 gap-4">
                       <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                        <span className="text-sm font-medium">Saturday</span>
+                        <span className="text-sm font-medium">{t("settingsPage.saturday")}</span>
                         <Switch 
                           checked={workHoursForm.watch("saturdayWork")}
                           onCheckedChange={(checked) => workHoursForm.setValue("saturdayWork", checked)}
                         />
                       </div>
                       <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                        <span className="text-sm font-medium">Sunday</span>
+                        <span className="text-sm font-medium">{t("settingsPage.sunday")}</span>
                         <Switch 
                           checked={workHoursForm.watch("sundayWork")}
                           onCheckedChange={(checked) => workHoursForm.setValue("sundayWork", checked)}
@@ -483,13 +534,13 @@ const Settings = () => {
                   <Separator />
 
                   <div className="space-y-4">
-                    <h4 className="text-sm font-semibold text-foreground">Attendance Rules</h4>
+                    <h4 className="text-sm font-semibold text-foreground">{t("settingsPage.attendanceRules")}</h4>
                     <div className="space-y-3">
                       <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                         <div>
-                          <p className="text-sm font-medium">Allow Late Clock-in</p>
+                          <p className="text-sm font-medium">{t("settingsPage.allowLateClockIn")}</p>
                           <p className="text-xs text-muted-foreground">
-                            Grace period before marking as late
+                            {t("settingsPage.allowLateClockInDesc")}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -499,14 +550,14 @@ const Settings = () => {
                             className="w-20"
                             min="0"
                           />
-                          <span className="text-sm text-muted-foreground">minutes</span>
+                          <span className="text-sm text-muted-foreground">{t("settingsPage.minutes")}</span>
                         </div>
                       </div>
                       <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                         <div>
-                          <p className="text-sm font-medium">Require Location</p>
+                          <p className="text-sm font-medium">{t("settingsPage.requireLocation")}</p>
                           <p className="text-xs text-muted-foreground">
-                            Require GPS location for clock-in
+                            {t("settingsPage.requireLocationDesc")}
                           </p>
                         </div>
                         <Switch 
@@ -516,9 +567,9 @@ const Settings = () => {
                       </div>
                       <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                         <div>
-                          <p className="text-sm font-medium">Auto Clock-out</p>
+                          <p className="text-sm font-medium">{t("settingsPage.autoClockOut")}</p>
                           <p className="text-xs text-muted-foreground">
-                            Automatically clock out at shift end
+                            {t("settingsPage.autoClockOutDesc")}
                           </p>
                         </div>
                         <Switch 
@@ -539,28 +590,20 @@ const Settings = () => {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Calendar className="w-5 h-5 text-primary" />
-                  Weekend Configuration
+                  {t("settingsPage.weekendCardTitle")}
                 </CardTitle>
-                <CardDescription>Configure which days are considered weekends</CardDescription>
+                <CardDescription>{t("settingsPage.weekendCardDesc")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 <form onSubmit={weekendForm.handleSubmit(() => handleSave("Weekend"))} className="space-y-6">
                   <div className="space-y-4">
                     <div>
-                      <Label>Weekend Days *</Label>
+                      <Label>{t("settingsPage.weekendDays")}</Label>
                       <p className="text-xs text-muted-foreground mb-3">
-                        Select the days that are considered weekends (employees will be marked as weekly-off on these days)
+                        {t("settingsPage.weekendDaysHint")}
                       </p>
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                        {[
-                          { label: "Sunday", value: 0 },
-                          { label: "Monday", value: 1 },
-                          { label: "Tuesday", value: 2 },
-                          { label: "Wednesday", value: 3 },
-                          { label: "Thursday", value: 4 },
-                          { label: "Friday", value: 5 },
-                          { label: "Saturday", value: 6 },
-                        ].map((day) => {
+                        {weekendDayLabels.map((day) => {
                           const isSelected = weekendForm.watch("days")?.includes(day.value) || false;
                           return (
                             <div
@@ -616,14 +659,14 @@ const Settings = () => {
                     </div>
 
                     <div className="space-y-2">
-                      <Label>Description</Label>
+                      <Label>{t("settingsPage.description")}</Label>
                       <Textarea
                         {...weekendForm.register("description")}
-                        placeholder="Enter description for weekend configuration (e.g., 'Friday and Saturday are weekends')"
+                        placeholder={t("settingsPage.weekendDescriptionPlaceholder")}
                         rows={3}
                       />
                       <p className="text-xs text-muted-foreground">
-                        Optional description for this weekend configuration
+                        {t("settingsPage.weekendDescriptionHint")}
                       </p>
                     </div>
                   </div>
@@ -638,15 +681,15 @@ const Settings = () => {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Calendar className="w-5 h-5 text-primary" />
-                  Leave Settings
+                  {t("settingsPage.leaveCardTitle")}
                 </CardTitle>
-                <CardDescription>Configure leave types and policies</CardDescription>
+                <CardDescription>{t("settingsPage.leaveCardDesc")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 <form onSubmit={leaveForm.handleSubmit(() => handleSave("Leave"))} className="space-y-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label>Annual Leave Days *</Label>
+                      <Label>{t("settingsPage.annualLeaveDays")}</Label>
                       <Input 
                         type="number" 
                         {...leaveForm.register("annualLeaveDays", { valueAsNumber: true })}
@@ -657,7 +700,7 @@ const Settings = () => {
                       )}
                     </div>
                     <div className="space-y-2">
-                      <Label>Sick Leave Days *</Label>
+                      <Label>{t("settingsPage.sickLeaveDays")}</Label>
                       <Input 
                         type="number" 
                         {...leaveForm.register("sickLeaveDays", { valueAsNumber: true })}
@@ -668,7 +711,7 @@ const Settings = () => {
                       )}
                     </div>
                     <div className="space-y-2">
-                      <Label>Personal Leave Days *</Label>
+                      <Label>{t("settingsPage.personalLeaveDays")}</Label>
                       <Input 
                         type="number" 
                         {...leaveForm.register("personalLeaveDays", { valueAsNumber: true })}
@@ -679,7 +722,7 @@ const Settings = () => {
                       )}
                     </div>
                     <div className="space-y-2">
-                      <Label>Max Carry Forward Days *</Label>
+                      <Label>{t("settingsPage.maxCarryForward")}</Label>
                       <Input 
                         type="number" 
                         {...leaveForm.register("maxCarryForward", { valueAsNumber: true })}
@@ -695,9 +738,9 @@ const Settings = () => {
 
                   <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                     <div>
-                      <p className="text-sm font-medium">Multi-level Approval</p>
+                      <p className="text-sm font-medium">{t("settingsPage.multiLevelApproval")}</p>
                       <p className="text-xs text-muted-foreground">
-                        Require multiple approvers for leave requests
+                        {t("settingsPage.multiLevelApprovalDesc")}
                       </p>
                     </div>
                     <Switch 
@@ -766,17 +809,17 @@ const Settings = () => {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Bell className="w-5 h-5 text-primary" />
-                  Notification Settings
+                  {t("settingsPage.notificationsCardTitle")}
                 </CardTitle>
-                <CardDescription>Configure notification preferences</CardDescription>
+                <CardDescription>{t("settingsPage.notificationsCardDesc")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <form onSubmit={notificationForm.handleSubmit(() => handleSave("Notifications"))} className="space-y-3">
                   <Separator />
                   <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                     <div>
-                      <p className="text-sm font-medium">Leave Request Alerts</p>
-                      <p className="text-xs text-muted-foreground">Notify when leave requests are submitted</p>
+                      <p className="text-sm font-medium">{t("settingsPage.leaveRequestAlerts")}</p>
+                      <p className="text-xs text-muted-foreground">{t("settingsPage.leaveRequestAlertsDesc")}</p>
                     </div>
                     <Switch
                       checked={notificationForm.watch("leave_alerts")}
@@ -785,8 +828,8 @@ const Settings = () => {
                   </div>
                   <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                     <div>
-                      <p className="text-sm font-medium">Attendance Reminders</p>
-                      <p className="text-xs text-muted-foreground">Reminders for clock in/out</p>
+                      <p className="text-sm font-medium">{t("settingsPage.attendanceReminders")}</p>
+                      <p className="text-xs text-muted-foreground">{t("settingsPage.attendanceRemindersDesc")}</p>
                     </div>
                     <Switch
                       checked={notificationForm.watch("attendance_reminders")}
@@ -795,8 +838,8 @@ const Settings = () => {
                   </div>
                   <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                     <div>
-                      <p className="text-sm font-medium">Weekly Reports</p>
-                      <p className="text-xs text-muted-foreground">Receive weekly summary reports</p>
+                      <p className="text-sm font-medium">{t("settingsPage.weeklyReports")}</p>
+                      <p className="text-xs text-muted-foreground">{t("settingsPage.weeklyReportsDesc")}</p>
                     </div>
                     <Switch
                       checked={notificationForm.watch("weekly_reports")}
@@ -814,28 +857,28 @@ const Settings = () => {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Shield className="w-5 h-5 text-primary" />
-                  Security Settings
+                  {t("settingsPage.securityCardTitle")}
                 </CardTitle>
-                <CardDescription>Manage security and authentication settings</CardDescription>
+                <CardDescription>{t("settingsPage.securityCardDesc")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 {/* Change Password Form */}
                 <div className="space-y-4 p-4 rounded-lg bg-muted/30 border border-border/50">
                   <div>
-                    <h4 className="text-sm font-semibold text-foreground mb-1">Change Password</h4>
+                    <h4 className="text-sm font-semibold text-foreground mb-1">{t("settingsPage.changePasswordTitle")}</h4>
                     <p className="text-xs text-muted-foreground">
-                      Update your account password. Use a strong password for better security.
+                      {t("settingsPage.changePasswordDesc")}
                     </p>
                   </div>
                   <form onSubmit={passwordForm.handleSubmit(handlePasswordChange)} className="space-y-4">
                     <div className="space-y-2">
-                      <Label htmlFor="currentPassword">Current Password</Label>
+                      <Label htmlFor="currentPassword">{t("settingsPage.currentPassword")}</Label>
                       <div className="relative">
                         <Input
                           id="currentPassword"
                           type={showCurrentPassword ? "text" : "password"}
                           {...passwordForm.register("currentPassword")}
-                          placeholder="Enter current password"
+                          placeholder={t("settingsPage.currentPasswordPlaceholder")}
                           className="pr-10"
                         />
                         <Button
@@ -859,13 +902,13 @@ const Settings = () => {
                       )}
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="newPassword">New Password</Label>
+                      <Label htmlFor="newPassword">{t("settingsPage.newPassword")}</Label>
                       <div className="relative">
                         <Input
                           id="newPassword"
                           type={showNewPassword ? "text" : "password"}
                           {...passwordForm.register("newPassword")}
-                          placeholder="Enter new password (min 8 characters)"
+                          placeholder={t("settingsPage.newPasswordPlaceholder")}
                           className="pr-10"
                         />
                         <Button
@@ -889,13 +932,13 @@ const Settings = () => {
                       )}
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="confirmPassword">Confirm New Password</Label>
+                      <Label htmlFor="confirmPassword">{t("settingsPage.confirmNewPassword")}</Label>
                       <div className="relative">
                         <Input
                           id="confirmPassword"
                           type={showConfirmPassword ? "text" : "password"}
                           {...passwordForm.register("confirmPassword")}
-                          placeholder="Confirm new password"
+                          placeholder={t("settingsPage.confirmNewPasswordPlaceholder")}
                           className="pr-10"
                         />
                         <Button
@@ -926,12 +969,12 @@ const Settings = () => {
                       {isChangingPassword ? (
                         <>
                           <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          Changing Password...
+                          {t("settingsPage.changingPassword")}
                         </>
                       ) : (
                         <>
                           <Lock className="w-4 h-4 mr-2" />
-                          Change Password
+                          {t("settingsPage.changePasswordBtn")}
                         </>
                       )}
                     </Button>
@@ -944,33 +987,33 @@ const Settings = () => {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                     <div>
-                      <p className="text-sm font-medium">Two-Factor Authentication</p>
+                      <p className="text-sm font-medium">{t("settingsPage.twoFactor")}</p>
                       <p className="text-xs text-muted-foreground">
-                        Require 2FA for all users
+                        {t("settingsPage.twoFactorDesc")}
                       </p>
                     </div>
                     <Switch />
                   </div>
                   <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                     <div>
-                      <p className="text-sm font-medium">Password Policy</p>
+                      <p className="text-sm font-medium">{t("settingsPage.passwordPolicy")}</p>
                       <p className="text-xs text-muted-foreground">
-                        Enforce strong password requirements
+                        {t("settingsPage.passwordPolicyDesc")}
                       </p>
                     </div>
                     <Switch defaultChecked />
                   </div>
                   <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
                     <div>
-                      <p className="text-sm font-medium">Session Timeout</p>
+                      <p className="text-sm font-medium">{t("settingsPage.sessionTimeout")}</p>
                       <p className="text-xs text-muted-foreground">
-                        Auto-logout after inactivity
+                        {t("settingsPage.sessionTimeoutDesc")}
                       </p>
                     </div>
                     <Switch defaultChecked />
                   </div>
                   <div className="p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <Label className="text-sm font-medium mb-2 block">Session Timeout (minutes)</Label>
+                    <Label className="text-sm font-medium mb-2 block">{t("settingsPage.sessionTimeoutMinutes")}</Label>
                     <Input type="number" defaultValue="30" min="5" max="480" className="w-32" />
                   </div>
                 </div>

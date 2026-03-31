@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import { Mail, Phone, MapPin, Calendar, Edit } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ interface ProfileHeaderProps {
 }
 
 export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
+  const { t } = useTranslation();
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const { user } = useAuth();
   const updateEmployee = useUpdateEmployee();
@@ -32,7 +34,7 @@ export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
 
   const handleImageChange = async (imageData: string | null) => {
     if (!canEdit) {
-      toast.error("You don't have permission to edit this profile");
+      toast.error(t("profileComponents.profileHeader.noPermission"));
       return;
     }
 
@@ -41,9 +43,9 @@ export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
         id: employee.id,
         updates: { avatar: imageData },
       });
-      toast.success("Profile picture updated successfully");
+      toast.success(t("profileComponents.profileHeader.avatarUpdated"));
     } catch (error: any) {
-      toast.error(error.message || "Failed to update profile picture");
+      toast.error(error.message || t("profileComponents.profileHeader.avatarUpdateFailed"));
     }
   };
 
@@ -88,10 +90,10 @@ export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
                   }
                 >
                   {employee.status === "active"
-                    ? "Active"
+                    ? t("profileComponents.profileHeader.statusActive")
                     : employee.status === "on-leave"
-                    ? "On Leave"
-                    : "Inactive"}
+                    ? t("profileComponents.profileHeader.statusOnLeave")
+                    : t("profileComponents.profileHeader.statusInactive")}
                 </Badge>
               </div>
               <p className="text-lg text-muted-foreground">{employee.designation}</p>
@@ -103,7 +105,7 @@ export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
               onClick={() => setEditDialogOpen(true)}
             >
               <Edit className="w-4 h-4 mr-2" />
-              Edit Profile
+              {t("profileComponents.profileHeader.editProfile")}
             </Button>
           </div>
 
@@ -131,7 +133,7 @@ export const ProfileHeader = ({ employee }: ProfileHeaderProps) => {
               <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
                 <Calendar className="w-4 h-4 text-primary" />
               </div>
-              <span className="text-muted-foreground">Joined {formatDate(employee.join_date)}</span>
+              <span className="text-muted-foreground">{t("profileComponents.profileHeader.joinedOn")} {formatDate(employee.join_date)}</span>
             </div>
           </div>
         </div>

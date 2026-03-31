@@ -1,4 +1,5 @@
 import { useParams, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { useEmployee } from "@/hooks/useEmployees";
 import { Employee } from "@/services/employees";
 
 const EmployeeProfile = () => {
+  const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -36,16 +38,16 @@ const EmployeeProfile = () => {
       <>
         <div className="flex flex-col items-center justify-center h-[60vh]">
           <h2 className="text-xl font-semibold text-foreground mb-2">
-            {isMeRoute ? "Employee Profile Not Available" : "Employee Not Found"}
+            {isMeRoute ? t("employeeProfile.notAvailableTitle") : t("employeeProfile.notFoundTitle")}
           </h2>
           <p className="text-muted-foreground mb-4">
             {isMeRoute 
-              ? "You don't have an employee record. Please contact your administrator to set up your employee profile."
-              : "The employee you're looking for doesn't exist."}
+              ? t("employeeProfile.notAvailableDesc")
+              : t("employeeProfile.notFoundDesc")}
           </p>
           <Button onClick={() => navigate("/employees")}>
             <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Employees
+            {t("employeeProfile.backToEmployees")}
           </Button>
         </div>
       </>
@@ -62,7 +64,7 @@ const EmployeeProfile = () => {
       >
         <Button variant="ghost" onClick={() => navigate("/employees")} className="gap-2">
           <ArrowLeft className="w-4 h-4" />
-          Back to Employees
+          {t("employeeProfile.backToEmployees")}
         </Button>
       </motion.div>
 
@@ -78,10 +80,10 @@ const EmployeeProfile = () => {
       >
         <Tabs defaultValue="personal" className="w-full">
           <TabsList className={`grid w-full ${isOwnProfile ? "grid-cols-4" : "grid-cols-3"} lg:w-auto lg:inline-grid`}>
-            <TabsTrigger value="personal">Personal Info</TabsTrigger>
-            {isOwnProfile && <TabsTrigger value="password">Password</TabsTrigger>}
-            <TabsTrigger value="attendance">Attendance</TabsTrigger>
-            <TabsTrigger value="leave">Leave Balance</TabsTrigger>
+            <TabsTrigger value="personal">{t("employeeProfile.tabPersonal")}</TabsTrigger>
+            {isOwnProfile && <TabsTrigger value="password">{t("employeeProfile.tabPassword")}</TabsTrigger>}
+            <TabsTrigger value="attendance">{t("employeeProfile.tabAttendance")}</TabsTrigger>
+            <TabsTrigger value="leave">{t("employeeProfile.tabLeave")}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="personal" className="mt-6">

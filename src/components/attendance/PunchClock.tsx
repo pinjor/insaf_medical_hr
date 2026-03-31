@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { useClockIn, useClockOut, usePunchRecords } from "@/hooks/useAttendance";
 import { 
@@ -32,6 +33,7 @@ interface ShiftInfo {
 // Real shift data from API
 
 export const PunchClock = () => {
+  const { t } = useTranslation();
   const { data: currentEmployee } = useCurrentEmployee();
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isPunchedIn, setIsPunchedIn] = useState(false);
@@ -123,7 +125,7 @@ export const PunchClock = () => {
       setCurrentTime(new Date());
     }, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [t]);
 
   // Detect current shift from real data
   useEffect(() => {
@@ -149,7 +151,7 @@ export const PunchClock = () => {
     setLocationError(null);
 
     if (!navigator.geolocation) {
-      setLocationError("Geolocation is not supported by your browser");
+      setLocationError(t("punchClock.geoNotSupported"));
       setLocationLoading(false);
       return;
     }
@@ -162,16 +164,16 @@ export const PunchClock = () => {
       (error) => {
         switch (error.code) {
           case error.PERMISSION_DENIED:
-            setLocationError("Location permission denied");
+            setLocationError(t("punchClock.locationPermissionDenied"));
             break;
           case error.POSITION_UNAVAILABLE:
-            setLocationError("Location unavailable");
+            setLocationError(t("punchClock.locationUnavailable"));
             break;
           case error.TIMEOUT:
-            setLocationError("Location request timed out");
+            setLocationError(t("punchClock.locationTimedOut"));
             break;
           default:
-            setLocationError("An unknown error occurred");
+            setLocationError(t("punchClock.unknownLocationError"));
         }
         setLocationLoading(false);
       },
@@ -255,13 +257,13 @@ export const PunchClock = () => {
 
   const handlePunch = async () => {
     if (!currentEmployee?.id) {
-      toast.error("Employee record not found. Please contact administrator.");
+      toast.error(t("attendanceToast.employeeRecordNotFound"));
       return;
     }
 
     // Check if employee is active
     if (currentEmployee.status !== "active") {
-      toast.error("Cannot clock in/out. Your employee account is not active. Please contact administrator.");
+      toast.error(t("attendanceToast.employeeInactive"));
       return;
     }
 
@@ -325,7 +327,7 @@ export const PunchClock = () => {
       <div className="bg-gradient-to-r from-primary to-primary/80 p-6 text-primary-foreground">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-semibold">Punch Clock</h3>
+            <h3 className="text-lg font-semibold">{t("punchClock.title")}</h3>
             <p className="text-primary-foreground/80 text-sm mt-1">
               {formatDate(currentTime)}
             </p>
@@ -340,7 +342,7 @@ export const PunchClock = () => {
                   : "bg-muted/20 text-primary-foreground/70"
               )}
             >
-              {isPunchedIn ? "Clocked In" : "Clocked Out"}
+              {isPunchedIn ? t("punchClock.clockedIn") : t("punchClock.clockedOut")}
             </Badge>
           </div>
         </div>
@@ -388,10 +390,10 @@ export const PunchClock = () => {
                   )}
                 >
                   {currentShift.status === "active"
-                    ? "Active"
+                    ? t("punchClock.shiftActive")
                     : currentShift.status === "upcoming"
-                    ? "Upcoming"
-                    : "Ended"}
+                    ? t("punchClock.shiftUpcoming")
+                    : t("punchClock.shiftEnded")}
                 </Badge>
               </div>
             </motion.div>
@@ -403,18 +405,18 @@ export const PunchClock = () => {
           <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
             <div className="flex items-center gap-2">
               <MapPin className="w-4 h-4 text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">Location:</span>
+              <span className="text-sm text-muted-foreground">{t("punchClock.location")}:</span>
             </div>
             {locationLoading ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Detecting...
+                {t("punchClock.detecting")}
               </div>
             ) : locationError ? (
               <div className="flex items-center gap-2">
                 <span className="text-sm text-destructive">{locationError}</span>
                 <Button variant="ghost" size="sm" onClick={getLocation}>
-                  Retry
+                  {t("common.retry")}
                 </Button>
               </div>
             ) : location ? (
@@ -444,7 +446,7 @@ export const PunchClock = () => {
               className="mb-6"
             >
               <div className="p-4 rounded-lg bg-success/5 border border-success/20 text-center">
-                <p className="text-sm text-muted-foreground mb-1">Time Worked Today</p>
+                <p className="text-sm text-muted-foreground mb-1">{t("punchClock.timeWorkedToday")}</p>
                 <p className="text-2xl font-bold text-foreground">
                   {workedHours}h {workedMinutes}m
                 </p>
@@ -473,10 +475,10 @@ export const PunchClock = () => {
               <LogIn className="w-5 h-5 mr-2" />
             )}
             {(clockInMutation.isPending || clockOutMutation.isPending)
-              ? "Processing..."
+              ? t("punchClock.processing")
               : isPunchedIn
-              ? "Punch Out"
-              : "Punch In"}
+              ? t("punchClock.punchOut")
+              : t("punchClock.punchIn")}
           </Button>
         </motion.div>
 
@@ -488,7 +490,7 @@ export const PunchClock = () => {
             className="mt-6"
           >
             <h4 className="text-sm font-medium text-foreground mb-3">
-              Today's Records
+              {t("punchClock.todaysRecords")}
             </h4>
             <div className="space-y-2">
               {punchRecords.map((record) => (
@@ -505,7 +507,7 @@ export const PunchClock = () => {
                       <LogOut className="w-4 h-4 text-destructive" />
                     )}
                     <span className="text-sm font-medium text-foreground">
-                      {record.punch_type === "in" ? "Punch In" : "Punch Out"}
+                      {record.punch_type === "in" ? t("punchClock.punchIn") : t("punchClock.punchOut")}
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
@@ -535,8 +537,7 @@ export const PunchClock = () => {
           >
             <AlertCircle className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
             <p className="text-xs text-muted-foreground">
-              Location tracking is recommended for accurate attendance records.
-              Please enable location access for full functionality.
+              {t("punchClock.locationWarning")}
             </p>
           </motion.div>
         )}

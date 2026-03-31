@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { useTranslation } from "react-i18next";
 import { Clock, Sun, Moon, Sunrise, Calendar, MapPin, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
@@ -55,6 +56,7 @@ const getShiftColor = (shift: string) => {
 };
 
 export const AssignedShifts = ({ employeeId }: AssignedShiftsProps) => {
+  const { t } = useTranslation();
   return (
     <div className="space-y-6">
       {/* Weekly Schedule */}
@@ -64,8 +66,8 @@ export const AssignedShifts = ({ employeeId }: AssignedShiftsProps) => {
         className="bg-card rounded-xl shadow-card border border-border/50 overflow-hidden"
       >
         <div className="p-4 border-b border-border">
-          <h3 className="text-lg font-semibold text-foreground">Weekly Schedule</h3>
-          <p className="text-sm text-muted-foreground">Your regular shift pattern</p>
+          <h3 className="text-lg font-semibold text-foreground">{t("shiftsPage.myShifts")}</h3>
+          <p className="text-sm text-muted-foreground">{t("shiftsPage.subtitle")}</p>
         </div>
         
         <div className="grid grid-cols-7 gap-px bg-border">
@@ -93,9 +95,9 @@ export const AssignedShifts = ({ employeeId }: AssignedShiftsProps) => {
       {/* Shift Stats */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
-          { label: "Weekly Hours", value: "40h", sublabel: "Standard schedule", icon: Clock, color: "primary" },
-          { label: "Work Days", value: "5", sublabel: "Mon - Fri", icon: Calendar, color: "success" },
-          { label: "Remote Days", value: "1", sublabel: "Wednesday", icon: MapPin, color: "info" },
+          { label: t("profileComponents.assignedShifts.weeklyHours"), value: "40h", sublabel: t("shiftsPage.week"), icon: Clock, color: "primary" },
+          { label: t("profileComponents.assignedShifts.workDays"), value: "5", sublabel: t("profileComponents.assignedShifts.monToFri"), icon: Calendar, color: "success" },
+          { label: t("profileComponents.assignedShifts.remoteDays"), value: "1", sublabel: t("profileComponents.leaveBalance.durationDay"), icon: MapPin, color: "info" },
         ].map((stat, index) => (
           <motion.div
             key={stat.label}
@@ -126,8 +128,8 @@ export const AssignedShifts = ({ employeeId }: AssignedShiftsProps) => {
         className="bg-card rounded-xl shadow-card border border-border/50 overflow-hidden"
       >
         <div className="p-4 border-b border-border">
-          <h3 className="text-lg font-semibold text-foreground">Upcoming Shifts</h3>
-          <p className="text-sm text-muted-foreground">Your schedule for the next 5 days</p>
+          <h3 className="text-lg font-semibold text-foreground">{t("shiftsPage.teamShifts")}</h3>
+          <p className="text-sm text-muted-foreground">{t("profileComponents.assignedShifts.upcomingNextDays", { count: 5 })}</p>
         </div>
         
         <div className="divide-y divide-border">
@@ -160,7 +162,7 @@ export const AssignedShifts = ({ employeeId }: AssignedShiftsProps) => {
                     {shift.team}
                   </Badge>
                   <Badge className="bg-success/10 text-success hover:bg-success/20">
-                    Scheduled
+                    {t("profileComponents.assignedShifts.scheduled")}
                   </Badge>
                 </div>
               </div>

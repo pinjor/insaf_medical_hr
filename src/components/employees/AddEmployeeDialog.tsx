@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   Dialog,
   DialogContent,
@@ -25,21 +27,23 @@ import { useCreateEmployee, useEmployees } from "@/hooks/useEmployees";
 import { Loader2 } from "lucide-react";
 import { ImageUpload } from "@/components/employee/ImageUpload";
 
-const employeeSchema = z.object({
-  full_name: z.string().min(1, "Name is required"),
-  email: z.string().email("Invalid email address"),
-  phone: z.string().optional(),
-  department: z.string().optional(),
-  designation: z.string().optional(),
-  location: z.string().optional(),
-  address: z.string().optional(),
-  emergency_contact: z.string().optional(),
-  join_date: z.string().optional(),
-  status: z.enum(["active", "inactive", "on-leave"]).default("active"),
-  manager_id: z.string().optional(),
-});
+function buildEmployeeSchema(t: TFunction) {
+  return z.object({
+    full_name: z.string().min(1, t("employeeForm.nameRequired")),
+    email: z.string().email(t("employeeForm.invalidEmail")),
+    phone: z.string().optional(),
+    department: z.string().optional(),
+    designation: z.string().optional(),
+    location: z.string().optional(),
+    address: z.string().optional(),
+    emergency_contact: z.string().optional(),
+    join_date: z.string().optional(),
+    status: z.enum(["active", "inactive", "on-leave"]).default("active"),
+    manager_id: z.string().optional(),
+  });
+}
 
-type EmployeeFormData = z.infer<typeof employeeSchema>;
+type EmployeeFormData = z.infer<ReturnType<typeof buildEmployeeSchema>>;
 
 interface AddEmployeeDialogProps {
   open: boolean;
@@ -48,6 +52,8 @@ interface AddEmployeeDialogProps {
 }
 
 export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEmployeeDialogProps) => {
+  const { t } = useTranslation();
+  const employeeSchema = useMemo(() => buildEmployeeSchema(t), [t]);
   const createEmployee = useCreateEmployee();
   const { data: employees = [], isLoading: employeesLoading } = useEmployees();
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -63,7 +69,7 @@ export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEm
     setValue,
     watch,
   } = useForm<EmployeeFormData>({
-    resolver: zodResolver(employeeSchema),
+    resolver: zodResolver(employeeSchema as any),
     defaultValues: {
       status: "active",
       join_date: new Date().toISOString().split("T")[0],
@@ -104,7 +110,7 @@ export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEm
       setAvatar(null); // Reset avatar state
       onOpenChange(false);
     } catch (error: any) {
-      toast.error(error.message || "Failed to add employee");
+      toast.error(error.message || t("employeeForm.failedAdd"));
     }
   };
 
@@ -112,15 +118,15 @@ export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEm
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Add New Employee</DialogTitle>
+          <DialogTitle>{t("employeeForm.titleAdd")}</DialogTitle>
           <DialogDescription>
-            Fill in the employee details to add them to the system.
+            {t("employeeForm.descAdd")}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {/* Profile Picture Upload */}
           <div className="flex flex-col items-center gap-4 pb-4 border-b">
-            <Label>Profile Picture</Label>
+            <Label>{t("employeeForm.profilePicture")}</Label>
             <ImageUpload
               currentImage={avatar}
               onImageChange={setAvatar}
@@ -129,29 +135,29 @@ export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEm
               name={watch("full_name") || ""}
             />
             <p className="text-xs text-muted-foreground text-center">
-              Click on the image to upload a new picture (max 5MB)
+              {t("employeeForm.imageHint")}
             </p>
           </div>
           
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="full_name">Full Name *</Label>
+              <Label htmlFor="full_name">{t("employeeForm.fullNameReq")}</Label>
               <Input
                 id="full_name"
                 {...register("full_name")}
-                placeholder="Employee full name"
+                placeholder={t("employeeForm.placeholderFullName")}
               />
               {errors.full_name && (
                 <p className="text-sm text-destructive">{errors.full_name.message}</p>
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="email">Email *</Label>
+              <Label htmlFor="email">{t("employeeForm.emailReq")}</Label>
               <Input
                 id="email"
                 type="email"
                 {...register("email")}
-                placeholder="employee@workforce.com"
+                placeholder={t("employeeForm.placeholderEmailWork")}
               />
               {errors.email && (
                 <p className="text-sm text-destructive">{errors.email.message}</p>
@@ -161,62 +167,62 @@ export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEm
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="phone">Phone</Label>
+              <Label htmlFor="phone">{t("employeeForm.phone")}</Label>
               <Input
                 id="phone"
                 {...register("phone")}
-                placeholder="+880-1712-345678"
+                placeholder={t("employeeForm.placeholderPhone")}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="department">Department</Label>
+              <Label htmlFor="department">{t("employeeForm.department")}</Label>
               <Input
                 id="department"
                 {...register("department")}
-                placeholder="Department name"
+                placeholder={t("employeeForm.placeholderDept")}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="designation">Designation</Label>
+              <Label htmlFor="designation">{t("employeeForm.designation")}</Label>
               <Input
                 id="designation"
                 {...register("designation")}
-                placeholder="Job title"
+                placeholder={t("employeeForm.placeholderJob")}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="location">Location</Label>
+              <Label htmlFor="location">{t("employeeForm.location")}</Label>
               <Input
                 id="location"
                 {...register("location")}
-                placeholder="City name"
+                placeholder={t("employeeForm.placeholderCity")}
               />
             </div>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="address">Address</Label>
+            <Label htmlFor="address">{t("employeeForm.address")}</Label>
             <Input
               id="address"
               {...register("address")}
-              placeholder="Full address"
+              placeholder={t("employeeForm.placeholderAddress")}
             />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="emergency_contact">Emergency Contact</Label>
+              <Label htmlFor="emergency_contact">{t("employeeForm.emergencyContact")}</Label>
               <Input
                 id="emergency_contact"
                 {...register("emergency_contact")}
-                placeholder="+880-1712-345679"
+                placeholder={t("employeeForm.placeholderEmergency")}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="join_date">Join Date</Label>
+              <Label htmlFor="join_date">{t("employeeForm.joinDate")}</Label>
               <Input
                 id="join_date"
                 type="date"
@@ -227,33 +233,33 @@ export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEm
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="status">Status</Label>
+              <Label htmlFor="status">{t("common.status")}</Label>
               <Select
                 value={watch("status")}
                 onValueChange={(value) => setValue("status", value as "active" | "inactive" | "on-leave")}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select status" />
+                  <SelectValue placeholder={t("common.selectStatus")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                  <SelectItem value="on-leave">On Leave</SelectItem>
+                  <SelectItem value="active">{t("common.active")}</SelectItem>
+                  <SelectItem value="inactive">{t("common.inactive")}</SelectItem>
+                  <SelectItem value="on-leave">{t("common.onLeave")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="manager_id">Reporting Manager</Label>
+              <Label htmlFor="manager_id">{t("employeeForm.reportingManager")}</Label>
               <Select
                 value={watch("manager_id") || "none"}
                 onValueChange={(value) => setValue("manager_id", value === "none" ? undefined : value)}
                 disabled={employeesLoading}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder={employeesLoading ? "Loading..." : "Select manager (optional)"} />
+                  <SelectValue placeholder={employeesLoading ? t("common.loadingEllipsis") : t("employeeForm.selectManagerOptional")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">No Manager</SelectItem>
+                  <SelectItem value="none">{t("employeeForm.noManager")}</SelectItem>
                   {activeEmployees.map((emp) => (
                     <SelectItem key={emp.id} value={emp.id}>
                       {emp.full_name} {emp.department ? `(${emp.department})` : ""}
@@ -262,7 +268,7 @@ export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEm
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                Leave requests and expense claims will be routed to this manager for approval
+                {t("employeeForm.managerHint")}
               </p>
             </div>
           </div>
@@ -274,16 +280,16 @@ export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEm
               onClick={() => onOpenChange(false)}
               disabled={createEmployee.isPending}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createEmployee.isPending}>
               {createEmployee.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Adding...
+                  {t("employeeForm.adding")}
                 </>
               ) : (
-                "Add Employee"
+                t("employeesPage.addEmployee")
               )}
             </Button>
           </DialogFooter>

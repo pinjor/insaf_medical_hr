@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import { Plus, Receipt, TrendingUp, Clock, CheckCircle, XCircle, FileText, Loader2, BarChart3, List, FolderOpen, Download, Filter } from "lucide-react";
 import { TakaIcon } from "@/components/icons/TakaIcon";
@@ -26,14 +27,8 @@ import {
 } from "@/components/ui/popover";
 import { format } from "date-fns";
 
-const statusConfig = {
-  pending: { label: "Pending", color: "bg-warning/10 text-warning", icon: Clock },
-  approved: { label: "Approved", color: "bg-success/10 text-success", icon: CheckCircle },
-  rejected: { label: "Rejected", color: "bg-destructive/10 text-destructive", icon: XCircle },
-  paid: { label: "Paid", color: "bg-info/10 text-info", icon: CheckCircle },
-};
-
 const Expenses = () => {
+  const { t } = useTranslation();
   const [expenseDialogOpen, setExpenseDialogOpen] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string>("all");
   // Default to "my" tab for employees without subordinates
@@ -56,8 +51,18 @@ const Expenses = () => {
   const { isAdmin, isManagerOrAdmin, hasPermission } = useRole();
   const queryClient = useQueryClient();
 
+  const statusConfig = useMemo(
+    () => ({
+      pending: { label: t("expensesPage.statusPending"), color: "bg-warning/10 text-warning", icon: Clock },
+      approved: { label: t("expensesPage.statusApproved"), color: "bg-success/10 text-success", icon: CheckCircle },
+      rejected: { label: t("expensesPage.statusRejected"), color: "bg-destructive/10 text-destructive", icon: XCircle },
+      paid: { label: t("expensesPage.statusPaid"), color: "bg-info/10 text-info", icon: CheckCircle },
+    }),
+    [t]
+  );
+
   // Get subordinates for managers/admins only - to determine if they can see "All Expenses"
-  const { data: subordinates = [], error: subordinatesError } = useQuery({
+  const { data: subordinates = [] } = useQuery<Employee[]>({
     queryKey: ["subordinates", currentEmployee?.id],
     queryFn: () => {
       if (!currentEmployee?.id) return [];
@@ -65,11 +70,6 @@ const Expenses = () => {
     },
     enabled: !!currentEmployee?.id && (isAdmin || isManagerOrAdmin),
     retry: false,
-    onError: (error: any) => {
-      if (error?.status !== 403 && error?.status !== 401) {
-        console.error("Error fetching subordinates:", error);
-      }
-    },
   });
 
   // Determine if user should see "All Expenses" tab
@@ -225,33 +225,36 @@ const Expenses = () => {
 
   const handleReject = async (expenseId: string, approverId: string, employeeName: string) => {
     confirm(
-      `Are you sure you want to reject ${employeeName}'s expense claim? This action cannot be undone.`,
+      t("expensesPage.rejectConfirm", { name: employeeName }),
       async () => {
         try {
           await updateExpenseStatus.mutateAsync({
             id: expenseId,
             status: "rejected",
             approverId,
-            rejectionReason: "Rejected by manager",
+            rejectionReason: t("expensesPage.rejectedByManager"),
           });
         } catch (error) {
           // Error handled by mutation
         }
       },
       {
-        title: "Reject Expense Claim",
-        confirmText: "Reject",
+        title: t("expensesPage.rejectTitle"),
+        confirmText: t("expensesPage.reject"),
+        cancelText: t("common.cancel"),
+        type: "reject",
+        variant: "destructive",
       }
     );
   };
 
   const handleClaim = async (expenseId: string, employeeId: string) => {
     if (!currentEmployee?.id) {
-      toast.error("Unable to claim expense. Please try again.");
+      toast.error(t("expensesPage.claimError"));
       return;
     }
     confirm(
-      "Are you sure you want to claim this approved expense? This will mark it as paid and you will receive reimbursement.",
+      t("expensesPage.claimConfirm"),
       async () => {
         try {
           await updateExpenseStatus.mutateAsync({
@@ -270,15 +273,15 @@ const Expenses = () => {
             queryKey: ["expenses", currentEmployee.id],
             exact: false 
           });
-          toast.success("Expense claimed successfully! Status updated to paid.");
+          toast.success(t("expensesPage.claimSuccess"));
         } catch (error) {
           // Error handled by mutation
         }
       },
       {
-        title: "Claim Expense",
-        confirmText: "Claim",
-        cancelText: "Cancel",
+        title: t("expensesPage.claimTitle"),
+        confirmText: t("expensesPage.claim"),
+        cancelText: t("common.cancel"),
         type: "default",
         variant: "default",
       }
@@ -287,13 +290,21 @@ const Expenses = () => {
 
   const handleExport = () => {
     try {
-      const headers = ["Employee", "Category", "Title", "Amount", "Date", "Status", "Description"];
+      const headers = [
+        t("expensesPage.csvEmployee"),
+        t("expensesPage.csvCategory"),
+        t("expensesPage.csvTitle"),
+        t("expensesPage.csvAmount"),
+        t("expensesPage.csvDate"),
+        t("expensesPage.csvStatus"),
+        t("expensesPage.csvDescription"),
+      ];
       const rows = expenses.map((expense) => {
         const employee = getEmployee(expense.employee_id);
         const category = categories.find(c => c.id === expense.category_id);
         return [
-          employee?.full_name || "Unknown",
-          category?.name || "Unknown",
+          employee?.full_name || t("common.unknown"),
+          category?.name || t("common.unknown"),
           expense.title,
           `৳${toNumber(expense.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
           format(new Date(expense.expense_date), "MMM d, yyyy"),
@@ -317,9 +328,9 @@ const Expenses = () => {
       link.click();
       document.body.removeChild(link);
 
-      toast.success("Expenses data exported successfully!");
+      toast.success(t("expensesPage.exportSuccess"));
     } catch (error) {
-      toast.error("Failed to export expenses data");
+      toast.error(t("expensesPage.exportFailed"));
       console.error("Export error:", error);
     }
   };
@@ -334,9 +345,9 @@ const Expenses = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Expense Management</h1>
+          <h1 className="text-2xl font-bold text-foreground">{t("expensesPage.title")}</h1>
           <p className="text-muted-foreground mt-1">
-            Track expenses and manage reimbursement claims
+            {t("expensesPage.subtitle")}
           </p>
         </div>
         <Button 
@@ -344,7 +355,7 @@ const Expenses = () => {
           onClick={() => setExpenseDialogOpen(true)}
         >
           <Plus className="w-4 h-4 mr-2" />
-          New Expense Claim
+          {t("expensesPage.newClaim")}
         </Button>
       </motion.div>
 
@@ -367,22 +378,22 @@ const Expenses = () => {
           {shouldShowAllExpenses && (
             <TabsTrigger value="overview" className="flex items-center gap-2">
               <BarChart3 className="w-4 h-4" />
-              Overview
+              {t("expensesPage.tabOverview")}
             </TabsTrigger>
           )}
           {shouldShowAllExpenses && (
             <TabsTrigger value="all" className="flex items-center gap-2">
               <List className="w-4 h-4" />
-              All Expenses
+              {t("expensesPage.tabAll")}
             </TabsTrigger>
           )}
           <TabsTrigger value="my" className="flex items-center gap-2">
             <Receipt className="w-4 h-4" />
-            My Expenses
+            {t("expensesPage.tabMy")}
           </TabsTrigger>
           <TabsTrigger value="categories" className="flex items-center gap-2">
             <FolderOpen className="w-4 h-4" />
-            Categories
+            {t("expensesPage.tabCategories")}
           </TabsTrigger>
         </TabsList>
 
@@ -402,16 +413,16 @@ const Expenses = () => {
                 <div className="p-2 rounded-lg bg-warning/20">
                   <Receipt className="w-5 h-5 text-warning" />
                 </div>
-                <Badge className="bg-warning/20 text-warning text-xs border border-warning/30">Pending</Badge>
+                <Badge className="bg-warning/20 text-warning text-xs border border-warning/30">{t("expensesPage.pendingBadge")}</Badge>
               </div>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                Pending Claims
+                {t("expensesPage.pendingClaims")}
               </p>
               <p className="text-3xl font-bold text-warning mb-2">
                 ৳{summaryStats.pendingAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
               <p className="text-xs text-muted-foreground">
-                {summaryStats.pendingCount} claim{summaryStats.pendingCount !== 1 ? "s" : ""} awaiting approval
+                {t("expensesPage.claimsAwaiting", { count: summaryStats.pendingCount })}
               </p>
             </motion.div>
 
@@ -426,10 +437,10 @@ const Expenses = () => {
                 <div className="p-2 rounded-lg bg-success/20">
                   <TrendingUp className="w-5 h-5 text-success" />
                 </div>
-                <Badge className="bg-success/20 text-success text-xs border border-success/30">This Month</Badge>
+                <Badge className="bg-success/20 text-success text-xs border border-success/30">{t("expensesPage.thisMonthBadge")}</Badge>
               </div>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                This Month
+                {t("expensesPage.thisMonth")}
               </p>
               <p className="text-3xl font-bold text-success mb-2">
                 ৳{summaryStats.thisMonthExpenses.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -437,10 +448,13 @@ const Expenses = () => {
               <p className={cn("text-xs", summaryStats.monthChange < 0 ? "text-success" : summaryStats.monthChange > 0 ? "text-destructive" : "text-muted-foreground")}>
                 {summaryStats.monthChange !== 0 && (
                   <>
-                    {summaryStats.monthChange > 0 ? "↑" : "↓"} {Math.abs(Math.round(summaryStats.monthChange))}% vs last month
+                    {t("expensesPage.vsLastMonth", {
+                      arrow: summaryStats.monthChange > 0 ? "↑" : "↓",
+                      pct: Math.abs(Math.round(summaryStats.monthChange)),
+                    })}
                   </>
                 )}
-                {summaryStats.monthChange === 0 && "No change from last month"}
+                {summaryStats.monthChange === 0 && t("expensesPage.noChangeMonth")}
               </p>
             </motion.div>
           </div>
@@ -462,10 +476,10 @@ const Expenses = () => {
                   </div>
                   <div>
                     <h4 className="font-semibold text-foreground">
-                      {pendingApprovals.length} Pending Approval{pendingApprovals.length !== 1 ? "s" : ""}
+                      {t("expensesPage.pendingApprovals", { count: pendingApprovals.length })}
                     </h4>
                     <p className="text-sm text-muted-foreground">
-                      You have expense claims from your team members awaiting your approval
+                      {t("expensesPage.pendingExpenseDesc")}
                     </p>
                   </div>
                 </div>
@@ -475,7 +489,7 @@ const Expenses = () => {
                   onClick={() => setFilterStatus("pending")}
                   className="gradient-primary text-primary-foreground shadow-glow"
                 >
-                  Review Now
+                  {t("expensesPage.reviewNow")}
                 </Button>
               </div>
             </motion.div>
@@ -485,12 +499,12 @@ const Expenses = () => {
             <div className="p-4 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-foreground">
-                  {isManagerOrAdmin ? "Team Expense Claims" : "My Expense Claims"}
+                  {isManagerOrAdmin ? t("expensesPage.teamClaims") : t("expensesPage.myClaims")}
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   {isManagerOrAdmin 
-                    ? "View and manage expense claims from your team members"
-                    : "View and manage your expense claims"}
+                    ? t("expensesPage.teamClaimsDesc")
+                    : t("expensesPage.myClaimsDesc")}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -498,12 +512,12 @@ const Expenses = () => {
                   <PopoverTrigger asChild>
                     <Button variant="ghost" size="sm">
                       <Filter className="w-4 h-4 mr-2" />
-                      Filter
+                      {t("expensesPage.filter")}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-56">
                     <div className="space-y-2">
-                      <p className="text-sm font-medium">Filter by Status</p>
+                      <p className="text-sm font-medium">{t("expensesPage.filterByStatus")}</p>
                       <div className="space-y-1">
                         <Button
                           variant={filterStatus === "all" ? "default" : "ghost"}
@@ -511,7 +525,7 @@ const Expenses = () => {
                           className="w-full justify-start"
                           onClick={() => setFilterStatus("all")}
                         >
-                          All
+                          {t("common.all")}
                         </Button>
                         <Button
                           variant={filterStatus === "pending" ? "default" : "ghost"}
@@ -519,7 +533,7 @@ const Expenses = () => {
                           className="w-full justify-start"
                           onClick={() => setFilterStatus("pending")}
                         >
-                          Pending
+                          {t("expensesPage.statusPending")}
                         </Button>
                         <Button
                           variant={filterStatus === "approved" ? "default" : "ghost"}
@@ -527,7 +541,7 @@ const Expenses = () => {
                           className="w-full justify-start"
                           onClick={() => setFilterStatus("approved")}
                         >
-                          Approved
+                          {t("expensesPage.statusApproved")}
                         </Button>
                         <Button
                           variant={filterStatus === "rejected" ? "default" : "ghost"}
@@ -535,7 +549,7 @@ const Expenses = () => {
                           className="w-full justify-start"
                           onClick={() => setFilterStatus("rejected")}
                         >
-                          Rejected
+                          {t("expensesPage.statusRejected")}
                         </Button>
                         <Button
                           variant={filterStatus === "paid" ? "default" : "ghost"}
@@ -543,7 +557,7 @@ const Expenses = () => {
                           className="w-full justify-start"
                           onClick={() => setFilterStatus("paid")}
                         >
-                          Paid
+                          {t("expensesPage.statusPaid")}
                         </Button>
                       </div>
                     </div>
@@ -551,7 +565,7 @@ const Expenses = () => {
                 </Popover>
                 <Button variant="ghost" size="sm" onClick={handleExport} disabled={expenses.length === 0}>
                   <Download className="w-4 h-4 mr-2" />
-                  Export
+                  {t("expensesPage.export")}
                 </Button>
               </div>
             </div>
@@ -563,7 +577,7 @@ const Expenses = () => {
                 </div>
               ) : expenses.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
-                  No expense claims found
+                  {t("expensesPage.noClaims")}
                 </div>
               ) : (
                 expenses.map((expense, index) => {
@@ -583,14 +597,15 @@ const Expenses = () => {
                       employeeMap_has_key: employeeMap.has(expense.employee_id)
                     });
                   }
-                  const employeeName = expense.employee_name || employee?.full_name || "Unknown Employee";
-                  const avatar = employee?.avatar || (employeeName !== "Unknown Employee" ? employeeName.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) : "U");
+                  const unknownEmp = t("expensesPage.unknownEmployee");
+                  const employeeName = expense.employee_name || employee?.full_name || unknownEmp;
+                  const avatar = employee?.avatar || (employeeName !== unknownEmp ? employeeName.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) : "U");
                   
                   // Ensure we have the basic data
-                  const expenseTitle = expense.title || "Untitled Expense";
+                  const expenseTitle = expense.title || t("expensesPage.untitled");
                   const expenseAmount = expense.amount || 0;
                   const expenseDate = expense.expense_date || new Date().toISOString();
-                  const categoryName = category?.name || "Unknown Category";
+                  const categoryName = category?.name || t("expensesPage.unknownCategory");
 
                   return (
                     <motion.div
@@ -611,7 +626,7 @@ const Expenses = () => {
                           {/* Title and Category */}
                           <div className="flex items-start gap-2 mb-2 flex-wrap">
                             <h4 className="font-semibold text-base text-foreground" style={{ fontSize: '16px', fontWeight: '600', color: '#1a1a1a', lineHeight: '1.5', marginBottom: '4px' }}>
-                              {expenseTitle || "Untitled Expense"}
+                              {expenseTitle || t("expensesPage.untitled")}
                             </h4>
                             <Badge
                               variant="secondary" 
@@ -624,14 +639,14 @@ const Expenses = () => {
                               )}
                               style={{ display: 'inline-block' }}
                             >
-                              {categoryName || "Uncategorized"}
+                              {categoryName || t("expensesPage.uncategorized")}
                             </Badge>
                           </div>
                           
                           {/* Employee Name and Date */}
                           <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1 flex-wrap" style={{ fontSize: '14px', color: '#718096' }}>
                             <span className="font-medium" style={{ color: '#2d3748', fontWeight: '500' }}>
-                              {employeeName || "Unknown Employee"}
+                              {employeeName || unknownEmp}
                             </span>
                             <span style={{ color: '#718096' }}>•</span>
                             <span style={{ color: '#718096' }}>
@@ -642,7 +657,7 @@ const Expenses = () => {
                                 <span style={{ color: '#718096' }}>•</span>
                                 <span className="flex items-center gap-1" style={{ color: '#718096' }}>
                                   <FileText className="w-3 h-3" />
-                                  {expense.receipt_urls.length} receipt{expense.receipt_urls.length > 1 ? "s" : ""}
+                                  {t("expensesPage.receiptCount", { count: expense.receipt_urls.length })}
                                 </span>
                               </>
                             )}
@@ -697,7 +712,7 @@ const Expenses = () => {
                                 disabled={updateExpenseStatus.isPending}
                               >
                                 <CheckCircle className="w-3.5 h-3.5 mr-1" />
-                                Approve
+                                {t("expensesPage.approve")}
                               </Button>
                               <Button 
                                 size="sm" 
@@ -707,11 +722,11 @@ const Expenses = () => {
                                   "text-white border-2 border-red-400 hover:border-red-500",
                                   "hover:scale-105 active:scale-95"
                                 )}
-                                onClick={() => handleReject(expense.id, currentEmployee.id, employeeName || "Employee")}
+                                onClick={() => handleReject(expense.id, currentEmployee.id, employeeName || t("common.employee"))}
                                 disabled={updateExpenseStatus.isPending}
                               >
                                 <XCircle className="w-3.5 h-3.5 mr-1" />
-                                Reject
+                                {t("expensesPage.reject")}
                               </Button>
                             </div>
                           )}
@@ -729,7 +744,7 @@ const Expenses = () => {
                               disabled={updateExpenseStatus.isPending}
                             >
                               <CheckCircle className="w-3.5 h-3.5 mr-1" />
-                              Claim
+                              {t("expensesPage.claim")}
                             </Button>
                           )}
                         </div>
@@ -747,9 +762,9 @@ const Expenses = () => {
           <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50">
             <div className="p-4 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-foreground">My Expense Claims</h3>
+                <h3 className="text-lg font-bold text-foreground">{t("expensesPage.myExpenseClaimsHeading")}</h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Track your submitted expense claims
+                  {t("expensesPage.trackSubmitted")}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -763,11 +778,11 @@ const Expenses = () => {
                   disabled={!currentEmployee?.id}
                 >
                   <Loader2 className="w-4 h-4 mr-2" />
-                  Refresh
+                  {t("expensesPage.refresh")}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={handleExport} disabled={myExpenses.length === 0}>
                   <Download className="w-4 h-4 mr-2" />
-                  Export
+                  {t("expensesPage.export")}
                 </Button>
               </div>
             </div>
@@ -779,13 +794,21 @@ const Expenses = () => {
                 </div>
               ) : myExpensesError ? (
                 <div className="text-center py-8">
-                  <p className="text-destructive mb-2">Error loading expenses: {myExpensesError.message || "Unknown error"}</p>
-                  <p className="text-sm text-muted-foreground">Please refresh the page or contact support.</p>
+                  <p className="text-destructive mb-2">
+                    {t("expensesPage.myExpensesErrorTitle", {
+                      message: myExpensesError.message || t("common.unknown"),
+                    })}
+                  </p>
+                  <p className="text-sm text-muted-foreground">{t("expensesPage.myExpensesErrorHelp")}</p>
                 </div>
               ) : myExpenses.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
-                  <p className="mb-2">No expense claims found.</p>
-                  <p className="text-xs mb-4">Employee ID: {currentEmployee?.id || "Not loaded"}</p>
+                  <p className="mb-2">{t("expensesPage.myExpensesEmpty")}</p>
+                  <p className="text-xs mb-4">
+                    {t("expensesPage.myExpensesEmployeeId", {
+                      id: currentEmployee?.id || t("expensesPage.myExpensesEmployeeIdNotLoaded"),
+                    })}
+                  </p>
                   <Button 
                     variant="outline" 
                     size="sm"
@@ -794,7 +817,7 @@ const Expenses = () => {
                       queryClient.refetchQueries({ queryKey: ["expenses", currentEmployee?.id] });
                     }}
                   >
-                    Refresh Data
+                    {t("expensesPage.refreshData")}
                   </Button>
                 </div>
               ) : (
@@ -830,7 +853,7 @@ const Expenses = () => {
                                   category?.name?.includes('Meal') && "bg-orange-100 text-orange-700 border-orange-300"
                                 )}
                               >
-                                {category?.name || "Unknown"}
+                                {category?.name || t("common.unknown")}
                               </Badge>
                             </div>
                             <div className="flex items-center gap-3 text-xs text-muted-foreground mb-1">
@@ -840,7 +863,7 @@ const Expenses = () => {
                                   <span>•</span>
                                   <span className="flex items-center gap-1">
                                     <FileText className="w-3 h-3" />
-                                    {expense.receipt_urls.length} receipt{expense.receipt_urls.length > 1 ? "s" : ""}
+                                    {t("expensesPage.receiptCount", { count: expense.receipt_urls.length })}
                                   </span>
                                 </>
                               )}
@@ -852,7 +875,7 @@ const Expenses = () => {
                             )}
                             {expense.rejection_reason && (
                               <p className="text-xs text-destructive mt-1 italic">
-                                Rejection reason: {expense.rejection_reason}
+                                {t("expensesPage.rejectionReasonLabel")}: {expense.rejection_reason}
                               </p>
                             )}
                           </div>
@@ -887,12 +910,12 @@ const Expenses = () => {
                               {updateExpenseStatus.isPending ? (
                                 <>
                                   <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                                  Claiming...
+                                  {t("expensesPage.claiming")}
                                 </>
                               ) : (
                                 <>
                                   <CheckCircle className="w-3 h-3 mr-1" />
-                                  Claim
+                                  {t("expensesPage.claim")}
                                 </>
                               )}
                             </Button>
@@ -913,12 +936,12 @@ const Expenses = () => {
           <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50 p-6">
             <h3 className="text-lg font-bold text-foreground mb-6 flex items-center gap-2">
               <FolderOpen className="w-5 h-5 text-primary" />
-              Budget by Category
+              {t("expensesPage.categoriesTitle")}
             </h3>
             <div className="space-y-4">
               {categories.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
-                  No expense categories found
+                  {t("expensesPage.noCategories")}
                 </div>
               ) : (
                 categories.map((category, index) => {
@@ -946,8 +969,10 @@ const Expenses = () => {
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>{categoryCount} expense{categoryCount !== 1 ? "s" : ""}</span>
-                        <span className="font-semibold">{categoryUsed > 0 ? "Active" : "No expenses"}</span>
+                        <span>{t("expensesPage.categoryExpenseCount", { count: categoryCount })}</span>
+                        <span className="font-semibold">
+                          {categoryUsed > 0 ? t("expensesPage.categoryStatusActive") : t("expensesPage.categoryStatusNoExpenses")}
+                        </span>
                       </div>
                     </motion.div>
                   );

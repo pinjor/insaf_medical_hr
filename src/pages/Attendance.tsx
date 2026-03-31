@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Clock, CheckCircle, XCircle, AlertCircle, Filter, Loader2, Edit, Calendar, User, Mic, MicOff } from "lucide-react";
@@ -44,14 +45,8 @@ import { API_BASE_URL } from "@/lib/api-endpoints";
 // Removed mock data - using real API data
 // Version: 2.0 - Removed totalHours card
 
-const statusConfig = {
-  present: { label: "Present", color: "bg-success/10 text-success", icon: CheckCircle },
-  absent: { label: "Absent", color: "bg-destructive/10 text-destructive", icon: XCircle },
-  leave: { label: "On Leave", color: "bg-info/10 text-info", icon: AlertCircle },
-  late: { label: "Late", color: "bg-warning/10 text-warning", icon: Clock },
-};
-
 const Attendance = () => {
+  const { t } = useTranslation();
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [myAttendanceStartDate, setMyAttendanceStartDate] = useState(startOfMonth(subDays(new Date(), 30)));
   const [myAttendanceEndDate, setMyAttendanceEndDate] = useState(endOfMonth(new Date()));
@@ -71,6 +66,16 @@ const Attendance = () => {
   const { user } = useAuth();
   const { isAdmin, isManagerOrAdmin } = useRole();
   const { data: currentEmployee } = useCurrentEmployee();
+
+  const statusConfig = useMemo(
+    () => ({
+      present: { label: t("attendancePage.statusPresent"), color: "bg-success/10 text-success", icon: CheckCircle },
+      absent: { label: t("attendancePage.statusAbsent"), color: "bg-destructive/10 text-destructive", icon: XCircle },
+      leave: { label: t("attendancePage.statusLeave"), color: "bg-info/10 text-info", icon: AlertCircle },
+      late: { label: t("attendancePage.statusLate"), color: "bg-warning/10 text-warning", icon: Clock },
+    }),
+    [t]
+  );
   
   const dateString = selectedDate.toISOString().split("T")[0];
   const { data: allAttendanceData = [], isLoading: isLoadingAll } = useAttendance(dateString);
@@ -251,10 +256,10 @@ const Attendance = () => {
   };
 
   const sanitizeName = (value?: string) => {
-    if (!value) return "Employee";
+    if (!value) return t("common.employee");
     let v = String(value);
     // If it contains obvious token/url chars, drop entirely and let caller fallback
-    if (/[+\/=]/.test(v)) return "Employee";
+    if (/[+\/=]/.test(v)) return t("common.employee");
     // Strip any URL-like or token-like segments just in case
     v = v.replace(/[A-Za-z0-9+/=]{24,}/g, "");
     v = v.replace(/https?:\/\/\S+/g, "");
@@ -263,7 +268,7 @@ const Attendance = () => {
     v = v.replace(/\s+/g, " ").trim();
     // Limit to first 5 words
     v = v.split(" ").slice(0, 5).join(" ");
-    if (v.length === 0) return "Employee";
+    if (v.length === 0) return t("common.employee");
     return v;
   };
   // Stats for team/all attendance tab (calculate from unfiltered data)
@@ -451,7 +456,7 @@ const Attendance = () => {
   const toggleVoiceSearch = () => {
     const rec = ensureSpeechRecognition();
     if (!rec) {
-      toast.error("Voice search not supported in this browser.");
+      toast.error(t("attendancePage.voiceNotSupported"));
       return;
     }
     if (isListening) {
@@ -611,7 +616,7 @@ const Attendance = () => {
       await loadAutoTable();
       const doc = new jsPDF({ unit: "pt", format: "a4" });
       const appTitle = "Innovasi Hrm";
-      const docTitle = "My Attendance";
+      const docTitle = t("attendancePage.pdfTitleMy");
       const period = `${format(myAttendanceStartDate, "MMM d, yyyy")} – ${format(myAttendanceEndDate, "MMM d, yyyy")}`;
       const generatedAt = new Date().toLocaleString();
       const rows = (filteredMyAttendance.length ? filteredMyAttendance : myAttendanceData).map((r: any) => [
@@ -635,29 +640,38 @@ const Attendance = () => {
       doc.text(docTitle, 300, 58, { align: "center" });
       doc.setTextColor(15, 23, 42);
       // Employee name on top-left
-      const employeeNameForPdf = sanitizeName(currentEmployee?.full_name) || "Employee";
-      doc.text(`Employee: ${employeeNameForPdf}`, 28, 58, { align: "left" });
-      doc.text(`Reporting Period: ${period}`, 580, 58, { align: "right" });
+      const employeeNameForPdf = sanitizeName(currentEmployee?.full_name) || t("common.employee");
+      doc.text(`${t("common.employee")}: ${employeeNameForPdf}`, 28, 58, { align: "left" });
+      doc.text(`${t("attendancePage.pdfReportingPeriod")}: ${period}`, 580, 58, { align: "right" });
 
       // Table (autoTable for proper layout) with widths: SL 8%, others spread
       drawAutoTable(
         doc,
-        [["Sl", "Date", "Clock In", "Clock Out", "Hours", "Status"]],
+        [
+          [
+            t("common.sl"),
+            t("common.date"),
+            t("attendancePage.clockIn"),
+            t("attendancePage.clockOut"),
+            t("attendancePage.hours"),
+            t("common.status"),
+          ],
+        ],
         rows,
         [0.08, 0.22, 0.16, 0.16, 0.14, 0.24],
-        "Attendance"
+        t("attendancePage.pdfBandAttendance")
       );
 
       // Footer
       doc.setFontSize(9);
       doc.setTextColor(100, 116, 139);
-      doc.text("Powered by Inovasi Tech Pvt. Ltd.", 28, 820, { align: "left" });
-      doc.text(`Generated: ${generatedAt}`, 580, 820, { align: "right" });
+      doc.text(t("attendancePage.pdfFooter"), 28, 820, { align: "left" });
+      doc.text(`${t("attendancePage.pdfGenerated")}: ${generatedAt}`, 580, 820, { align: "right" });
 
       doc.save(`my-attendance-${myAttendanceStart}-${myAttendanceEnd}.pdf`);
-      toast.success("PDF downloaded");
+      toast.success(t("attendancePage.pdfDownloaded"));
     } catch (e) {
-      toast.error("Failed to generate PDF");
+      toast.error(t("attendancePage.pdfFailed"));
       console.error(e);
     }
   };
@@ -668,7 +682,7 @@ const Attendance = () => {
       await loadAutoTable();
       const doc = new jsPDF({ unit: "pt", format: "a4" });
       const appTitle = "Innovasi Hrm";
-      const docTitle = "Team Attendance";
+      const docTitle = t("attendancePage.pdfTitleTeam");
       const period = (teamStartDate && teamEndDate && teamStartDate.toDateString() !== teamEndDate.toDateString())
         ? `${format(teamStartDate, "PPP")} – ${format(teamEndDate, "PPP")}`
         : format(selectedDate, "PPP");
@@ -696,27 +710,37 @@ const Attendance = () => {
       doc.setTextColor(100, 116, 139);
       doc.text(docTitle, 300, 58, { align: "center" });
       doc.setTextColor(15, 23, 42);
-      doc.text(`Date: ${period}`, 580, 58, { align: "right" });
+      doc.text(`${t("common.date")}: ${period}`, 580, 58, { align: "right" });
 
       // Table with structured widths and top band to mimic sample
       drawAutoTable(
         doc,
-        [["Sl", "Employee", "Department", "Clock In", "Clock Out", "Hours", "Status"]],
+        [
+          [
+            t("common.sl"),
+            t("attendancePage.pdfColEmployee"),
+            t("attendancePage.pdfColDepartment"),
+            t("attendancePage.clockIn"),
+            t("attendancePage.clockOut"),
+            t("attendancePage.hours"),
+            t("attendancePage.pdfColStatus"),
+          ],
+        ],
         rows,
-        [0.06, 0.30, 0.18, 0.14, 0.14, 0.10, 0.08],
-        "Team Attendance"
+        [0.06, 0.3, 0.18, 0.14, 0.14, 0.1, 0.08],
+        t("attendancePage.pdfBandTeamAttendance")
       );
 
       // Footer
       doc.setFontSize(9);
       doc.setTextColor(100, 116, 139);
-      doc.text("Powered by Inovasi Tech Pvt. Ltd.", 28, 820, { align: "left" });
-      doc.text(`Generated: ${generatedAt}`, 580, 820, { align: "right" });
+      doc.text(t("attendancePage.pdfFooter"), 28, 820, { align: "left" });
+      doc.text(`${t("attendancePage.pdfGenerated")}: ${generatedAt}`, 580, 820, { align: "right" });
 
       doc.save(`team-attendance-${format(selectedDate, "yyyy-MM-dd")}.pdf`);
-      toast.success("PDF downloaded");
+      toast.success(t("attendancePage.pdfDownloaded"));
     } catch (e) {
-      toast.error("Failed to generate PDF");
+      toast.error(t("attendancePage.pdfFailed"));
       console.error(e);
     }
   };
@@ -730,9 +754,9 @@ const Attendance = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Attendance Management</h1>
+          <h1 className="text-2xl font-bold text-foreground">{t("attendancePage.title")}</h1>
           <p className="text-muted-foreground mt-1">
-            Track daily attendance and manage working hours
+            {t("attendancePage.subtitle")}
           </p>
         </div>
       </motion.div>
@@ -752,7 +776,7 @@ const Attendance = () => {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="gap-2">
                     <Calendar className="w-4 h-4" />
-                    From: {format(myAttendanceStartDate, "MMM d, yyyy")}
+                    {t("attendancePage.from")}: {format(myAttendanceStartDate, "MMM d, yyyy")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -768,7 +792,7 @@ const Attendance = () => {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="gap-2">
                     <Calendar className="w-4 h-4" />
-                    To: {format(myAttendanceEndDate, "MMM d, yyyy")}
+                    {t("attendancePage.to")}: {format(myAttendanceEndDate, "MMM d, yyyy")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -785,10 +809,10 @@ const Attendance = () => {
                 onClick={handleMyAttendanceExportPdf}
                 disabled={myAttendanceData.length === 0}
                 className="gradient-primary text-primary-foreground"
-                title="Export My Attendance as PDF"
+                title={t("attendancePage.exportMyPdfTitle")}
               >
                 <FileDown className="w-4 h-4 mr-2" />
-                Export PDF
+                {t("attendancePage.exportPdf")}
               </Button>
             </div>
           </motion.div>
@@ -864,12 +888,12 @@ const Attendance = () => {
           >
             <div className="p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-foreground">My Attendance History</h3>
+                <h3 className="text-lg font-bold text-foreground">{t("attendancePage.historyTitle")}</h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  {filteredMyAttendance.length} record{filteredMyAttendance.length !== 1 ? "s" : ""} found
+                  {t("attendancePage.recordsFound", { count: filteredMyAttendance.length })}
                   {selectedStatusFilter && (
                     <span className="ml-2">
-                      (Filtered: {statusConfig[selectedStatusFilter as keyof typeof statusConfig]?.label})
+                      ({t("attendancePage.filtered", { label: statusConfig[selectedStatusFilter as keyof typeof statusConfig]?.label })})
                     </span>
                   )}
                 </p>
@@ -881,18 +905,18 @@ const Attendance = () => {
                   onClick={() => setSelectedStatusFilter(null)}
                   className="gap-2"
                 >
-                  Clear Filter
+                  {t("attendancePage.clearFilter")}
                 </Button>
               )}
             </div>
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>Date</TableHead>
-                  <TableHead>Clock In</TableHead>
-                  <TableHead>Clock Out</TableHead>
-                  <TableHead>Hours</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>{t("common.date")}</TableHead>
+                  <TableHead>{t("attendancePage.clockIn")}</TableHead>
+                  <TableHead>{t("attendancePage.clockOut")}</TableHead>
+                  <TableHead>{t("attendancePage.hours")}</TableHead>
+                  <TableHead>{t("common.status")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -906,8 +930,10 @@ const Attendance = () => {
                   <TableRow>
                     <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
                       {selectedStatusFilter
-                        ? `No ${statusConfig[selectedStatusFilter as keyof typeof statusConfig]?.label.toLowerCase()} records found for the selected date range`
-                        : "No attendance records found for the selected date range"}
+                        ? t("attendancePage.noRecordsFiltered", {
+                            status: statusConfig[selectedStatusFilter as keyof typeof statusConfig]?.label ?? "",
+                          })
+                        : t("attendancePage.noRecordsRange")}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -953,7 +979,7 @@ const Attendance = () => {
                             {record.is_adjusted && (
                               <Badge variant="outline" className="text-xs border-primary/50 text-primary bg-primary/5">
                                 <AlertCircle className="w-3 h-3 mr-1" />
-                                Adjusted
+                                {t("attendancePage.adjusted")}
                               </Badge>
                             )}
                           </div>
@@ -1003,7 +1029,7 @@ const Attendance = () => {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="gap-2">
                     <Calendar className="w-4 h-4" />
-                    From: {format(teamStartDate, "MMM d, yyyy")}
+                    {t("attendancePage.from")}: {format(teamStartDate, "MMM d, yyyy")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -1020,7 +1046,7 @@ const Attendance = () => {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="gap-2">
                     <Calendar className="w-4 h-4" />
-                    To: {format(teamEndDate, "MMM d, yyyy")}
+                    {t("attendancePage.to")}: {format(teamEndDate, "MMM d, yyyy")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -1034,7 +1060,7 @@ const Attendance = () => {
               </Popover>
               <div className="relative">
                 <Input
-                  placeholder="Search by employee name/email"
+                  placeholder={t("attendancePage.searchPlaceholder")}
                   value={teamEmployeeQuery}
                   onChange={(e) => setTeamEmployeeQuery(e.target.value)}
                   className="min-w-[240px] pr-10"
@@ -1047,7 +1073,7 @@ const Attendance = () => {
                 variant={isListening ? "destructive" : "outline"}
                 className="h-10 w-10 p-0"
                 onClick={toggleVoiceSearch}
-                title={isListening ? "Stop voice search" : "Voice search"}
+                title={isListening ? t("attendancePage.voiceStop") : t("attendancePage.voiceSearch")}
               >
                 {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
               </Button>
@@ -1057,9 +1083,9 @@ const Attendance = () => {
                   value={teamDepartment}
                   onChange={(e) => setTeamDepartment(e.target.value)}
                   className="h-10 rounded-xl border-2 border-primary/40 bg-primary/5 px-4 text-sm font-medium text-foreground shadow-sm hover:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/40"
-                  title="Filter by department"
+                  title={t("attendancePage.filterByDepartment")}
                 >
-                  <option value="all">All Departments</option>
+                  <option value="all">{t("attendancePage.allDepartments")}</option>
                   {uniqueDepartments.map((d) => (
                     <option key={d} value={d}>{d}</option>
                   ))}
@@ -1069,10 +1095,10 @@ const Attendance = () => {
                 variant="default"
                 onClick={handleTeamAttendanceExportPdf}
                 className="gradient-primary text-primary-foreground"
-                title="Export Team Attendance as PDF"
+                title={t("attendancePage.exportTeamPdfTitle")}
               >
                 <FileDown className="w-4 h-4 mr-2" />
-                Export PDF
+                {t("attendancePage.exportPdf")}
               </Button>
               <Button
                 variant="ghost"
@@ -1082,9 +1108,9 @@ const Attendance = () => {
                   setTeamStartDate(new Date());
                   setTeamEndDate(new Date());
                 }}
-                title="Clear filters"
+                title={t("attendancePage.clearFilters")}
               >
-                Clear
+                {t("common.clear")}
               </Button>
             </div>
           </motion.div>
@@ -1161,15 +1187,17 @@ const Attendance = () => {
           >
             <div className="p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-foreground">All Attendance</h3>
+                <h3 className="text-lg font-bold text-foreground">{t("attendancePage.allAttendance")}</h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  {attendanceData.length} employee{attendanceData.length !== 1 ? "s" : ""} recorded
+                  {t("attendancePage.employeesRecorded", { count: attendanceData.length })}
                   {isManagerOrAdmin && !isAdmin && subordinates.length > 0 && (
-                    <span className="ml-2">({subordinates.length} subordinate{subordinates.length !== 1 ? "s" : ""})</span>
+                    <span className="ml-2">
+                      {t("attendancePage.subordinates", { count: subordinates.length })}
+                    </span>
                   )}
                   {selectedStatusFilter && (
                     <span className="ml-2">
-                      (Filtered: {statusConfig[selectedStatusFilter as keyof typeof statusConfig]?.label})
+                      ({t("attendancePage.filtered", { label: statusConfig[selectedStatusFilter as keyof typeof statusConfig]?.label })})
                     </span>
                   )}
                 </p>
@@ -1182,7 +1210,7 @@ const Attendance = () => {
                     onClick={() => setSelectedStatusFilter(null)}
                     className="hover:bg-primary/10"
                   >
-                    Clear Filter
+                    {t("attendancePage.clearFilter")}
                   </Button>
                 )}
                 {/* More Filters removed by request */}
@@ -1191,14 +1219,14 @@ const Attendance = () => {
             <Table className="table-fixed">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="w-[22%]">Employee</TableHead>
-                  <TableHead className="w-[16%]">Department</TableHead>
-                  <TableHead className="w-[14%]">Shift</TableHead>
-                  <TableHead className="w-[12%]">Clock In</TableHead>
-                  <TableHead className="w-[12%]">Clock Out</TableHead>
-                  <TableHead className="w-[10%]">Hours</TableHead>
-                  <TableHead className="w-[14%]">Status</TableHead>
-                  {(isAdmin || isManagerOrAdmin) && <TableHead>Actions</TableHead>}
+                  <TableHead className="w-[22%]">{t("common.employee")}</TableHead>
+                  <TableHead className="w-[16%]">{t("attendancePage.department")}</TableHead>
+                  <TableHead className="w-[14%]">{t("attendancePage.shift")}</TableHead>
+                  <TableHead className="w-[12%]">{t("attendancePage.clockIn")}</TableHead>
+                  <TableHead className="w-[12%]">{t("attendancePage.clockOut")}</TableHead>
+                  <TableHead className="w-[10%]">{t("attendancePage.hours")}</TableHead>
+                  <TableHead className="w-[14%]">{t("common.status")}</TableHead>
+                  {(isAdmin || isManagerOrAdmin) && <TableHead>{t("common.actions")}</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1212,22 +1240,24 @@ const Attendance = () => {
                   <TableRow>
                     <TableCell colSpan={isAdmin || isManagerOrAdmin ? 8 : 7} className="text-center py-8 text-muted-foreground">
                       {selectedStatusFilter
-                        ? `No ${statusConfig[selectedStatusFilter as keyof typeof statusConfig]?.label.toLowerCase()} records found for this date`
+                        ? t("attendancePage.noRecordsFilteredDate", {
+                            status: statusConfig[selectedStatusFilter as keyof typeof statusConfig]?.label ?? "",
+                          })
                         : isManagerOrAdmin && !isAdmin && subordinates.length === 0
-                        ? "No subordinates assigned. You can view your own attendance in the 'My Attendance' tab."
-                        : "No attendance records for this date"}
+                        ? t("attendancePage.noSubordinates")
+                        : t("attendancePage.noRecordsDate")}
                     </TableCell>
                   </TableRow>
                 ) : (
                   attendanceData.map((record, index) => {
                     // Use backend fields if present; normalize to avoid overflowing tokens
                     // Prefer canonical employee master data; ignore possibly corrupted fields from listing payload
-                    const rawName = employeeMap.get(record.employee_id)?.full_name || "Employee";
+                    const rawName = employeeMap.get(record.employee_id)?.full_name || t("common.employee");
                     const rawDept = employeeMap.get(record.employee_id)?.department || "-";
                     const fallbackEmail = employeeMap.get(record.employee_id)?.email || (record as any).email;
-                    let chosenNameRaw = employeeMap.get(record.employee_id)?.full_name || rawName || fallbackEmail || "Employee";
+                    let chosenNameRaw = employeeMap.get(record.employee_id)?.full_name || rawName || fallbackEmail || t("common.employee");
                     if (!isReadableName(chosenNameRaw)) {
-                      chosenNameRaw = employeeMap.get(record.employee_id)?.full_name || fallbackEmail || "Employee";
+                      chosenNameRaw = employeeMap.get(record.employee_id)?.full_name || fallbackEmail || t("common.employee");
                     }
                     const chosenName = sanitizeName(chosenNameRaw);
                     const safeDept = sanitizeBlob(rawDept);
@@ -1328,7 +1358,7 @@ const Attendance = () => {
                         <TableCell>
                           <Badge className={cn("gap-1", (effectiveStatus?.color || "bg-muted/30 text-muted-foreground"))}>
                             <EffectiveStatusIcon className="w-3 h-3" />
-                            {(isLateDisplay ? statusConfig["late"].label : (status?.label || "Unknown"))}
+                            {(isLateDisplay ? statusConfig["late"].label : (status?.label || t("common.unknown")))}
                           </Badge>
                         </TableCell>
                         {(isAdmin || isManagerOrAdmin) && (
@@ -1338,7 +1368,7 @@ const Attendance = () => {
                               size="icon"
                               className="h-8 w-8 hover:bg-primary/10 hover:text-primary transition-colors"
                               onClick={() => handleEdit(record)}
-                              title="Edit attendance"
+                              title={t("attendancePage.editAttendance")}
                             >
                               <Edit className="w-4 h-4" />
                             </Button>

@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { settingsService, Settings, OrganizationSettings, WorkHoursSettings, LeaveSettings } from "@/services/settings";
 import { toast } from "sonner";
+import i18n from "@/i18n/config";
 
 export const useSettings = () => {
   return useQuery({
@@ -32,10 +33,10 @@ export const useUpdateSetting = () => {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["settings"] });
       queryClient.invalidateQueries({ queryKey: ["settings", variables.key] });
-      toast.success("Setting updated successfully!");
+      toast.success(i18n.t("settingsPage.settingUpdatedSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to update setting");
+      toast.error(error.message || i18n.t("settingsPage.settingUpdatedFailed"));
     },
   });
 };
@@ -47,10 +48,10 @@ export const useUpdateSettings = () => {
     mutationFn: (updates: Partial<Settings>) => settingsService.updateMultiple(updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["settings"] });
-      toast.success("Settings updated successfully!");
+      toast.success(i18n.t("settingsPage.settingsUpdatedSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to update settings");
+      toast.error(error.message || i18n.t("settingsPage.settingsUpdatedFailed"));
     },
   });
 };

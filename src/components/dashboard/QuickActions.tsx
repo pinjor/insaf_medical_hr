@@ -1,81 +1,80 @@
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Plus, UserPlus, CalendarPlus, Clock, FileText, Receipt, Calendar, Plane } from "lucide-react";
+import { Plus, UserPlus, Clock, FileText, Plane } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRole } from "@/hooks/useRole";
+import { useTranslation } from "react-i18next";
+import type { LucideIcon } from "lucide-react";
 
-// Admin/Manager actions
-const adminActions = [
+type ActionId = "addEmployee" | "logAttendance" | "newReport" | "requestLeave" | "myReports";
+
+type ActionDef = {
+  id: ActionId;
+  icon: LucideIcon;
+  color: string;
+};
+
+const adminActions: ActionDef[] = [
   {
+    id: "addEmployee",
     icon: UserPlus,
-    label: "Add Employee",
-    description: "Create new employee profile",
     color: "bg-primary/10 text-primary hover:bg-primary/20",
   },
-  // Create Shift hidden by request
   {
+    id: "logAttendance",
     icon: Clock,
-    label: "Log Attendance",
-    description: "Manual attendance entry",
     color: "bg-success/10 text-success hover:bg-success/20",
   },
   {
+    id: "newReport",
     icon: FileText,
-    label: "New Report",
-    description: "Generate custom report",
     color: "bg-info/10 text-info hover:bg-info/20",
   },
 ];
 
-// Employee actions
-const employeeActions = [
+const employeeActions: ActionDef[] = [
   {
+    id: "requestLeave",
     icon: Plane,
-    label: "Request Leave",
-    description: "Apply for leave",
     color: "bg-info/10 text-info hover:bg-info/20",
   },
   {
+    id: "myReports",
     icon: FileText,
-    label: "My Reports",
-    description: "View your reports",
     color: "bg-secondary/10 text-secondary hover:bg-secondary/20",
   },
 ];
 
 export const QuickActions = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { isAdmin, isManagerOrAdmin } = useRole();
   const actions = isAdmin || isManagerOrAdmin ? adminActions : employeeActions;
 
-  const handleAction = (label: string) => {
-    switch (label) {
-      case "Add Employee":
+  const handleAction = (id: ActionId) => {
+    switch (id) {
+      case "addEmployee":
         navigate("/employees");
         setTimeout(() => {
           const addButton = document.querySelector('[data-action="add-employee"]') as HTMLElement;
           if (addButton) addButton.click();
         }, 100);
         break;
-      case "Create Shift":
-        navigate("/shifts");
-        break;
-      case "Log Attendance":
+      case "logAttendance":
         navigate("/attendance");
         break;
-      case "New Report":
+      case "newReport":
         navigate("/reports");
         break;
-      // New Expense hidden
-      case "Request Leave":
+      case "requestLeave":
         navigate("/leave");
         break;
-      case "My Reports":
+      case "myReports":
         navigate("/reports");
         break;
       default:
-        toast.info(`${label} feature`);
+        toast.info(t("dashboard.toastFeature", { label: id }));
     }
   };
 
@@ -87,12 +86,13 @@ export const QuickActions = () => {
       className="bg-card rounded-xl p-6 shadow-card border border-border/50"
     >
       <div className="flex items-center justify-between mb-6">
-        <h3 className="text-lg font-semibold text-foreground">Quick Actions</h3>
+        <h3 className="text-lg font-semibold text-foreground">{t("dashboard.quickActions")}</h3>
         {isAdmin || isManagerOrAdmin ? (
-          <button 
+          <button
+            type="button"
             className="p-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
             onClick={() => navigate("/employees")}
-            title="Go to Employees"
+            title={t("dashboard.goToEmployees")}
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -101,13 +101,14 @@ export const QuickActions = () => {
       <div className="grid grid-cols-2 gap-3">
         {actions.map((action, index) => (
           <motion.button
-            key={action.label}
+            key={action.id}
+            type="button"
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.2, delay: 0.3 + index * 0.1 }}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
-            onClick={() => handleAction(action.label)}
+            onClick={() => handleAction(action.id)}
             className={cn(
               "flex flex-col items-start gap-2 p-4 rounded-xl transition-all duration-200",
               action.color
@@ -115,8 +116,8 @@ export const QuickActions = () => {
           >
             <action.icon className="w-5 h-5" />
             <div className="text-left">
-              <p className="text-sm font-medium">{action.label}</p>
-              <p className="text-xs opacity-70">{action.description}</p>
+              <p className="text-sm font-medium">{t(`dashboard.actions.${action.id}`)}</p>
+              <p className="text-xs opacity-70">{t(`dashboard.actions.${action.id}Desc`)}</p>
             </div>
           </motion.button>
         ))}

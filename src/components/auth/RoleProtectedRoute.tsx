@@ -3,6 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { UserRole, hasPermission } from "@/lib/rbac";
 import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
 
 interface RoleProtectedRouteProps {
   children: React.ReactNode;
@@ -17,6 +18,7 @@ export const RoleProtectedRoute = ({
 }: RoleProtectedRouteProps) => {
   const { user, loading } = useAuth();
   const location = useLocation();
+  const { t } = useTranslation();
 
   if (loading) {
     return (
@@ -41,7 +43,7 @@ export const RoleProtectedRoute = ({
   if (requiredRole) {
     const allowedRoles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];
     if (!allowedRoles.includes(userRole)) {
-      toast.error("You don't have permission to access this page");
+      toast.error(t("auth.noAccessPermission"));
       return <Navigate to="/" replace />;
     }
   }
@@ -49,7 +51,7 @@ export const RoleProtectedRoute = ({
   // Check permission-based access
   if (requiredPermission) {
     if (!hasPermission(userRole, requiredPermission.resource, requiredPermission.action)) {
-      toast.error("You don't have permission to access this page");
+      toast.error(t("auth.noAccessPermission"));
       return <Navigate to="/" replace />;
     }
   }

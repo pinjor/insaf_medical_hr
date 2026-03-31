@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { useTranslation } from "react-i18next";
 import { Clock, CheckCircle, XCircle, AlertCircle, Calendar, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -32,30 +33,36 @@ const getStatusIcon = (status: string) => {
   }
 };
 
-const getStatusBadge = (status: string) => {
-  const variants: Record<string, string> = {
-    present: "bg-success/10 text-success hover:bg-success/20",
-    late: "bg-warning/10 text-warning hover:bg-warning/20",
-    absent: "bg-destructive/10 text-destructive hover:bg-destructive/20",
-    leave: "bg-info/10 text-info hover:bg-info/20",
-  };
-  
-  return (
-    <Badge className={variants[status] || ""}>
-      {status.charAt(0).toUpperCase() + status.slice(1)}
-    </Badge>
-  );
-};
-
 export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
-  // Get attendance for last 14 days
+  const { t } = useTranslation();
   const endDate = format(new Date(), "yyyy-MM-dd");
   const startDate = format(subDays(new Date(), 14), "yyyy-MM-dd");
-  
-  // Fetch attendance for the employee with date range
+
   const { data: attendanceRecords = [], isLoading } = useEmployeeAttendance(employeeId, startDate, endDate);
 
-  // Transform attendance data for display
+  const statusLabel = (status: string) => {
+    const map: Record<string, string> = {
+      present: t("profileComponents.present"),
+      late: t("profileComponents.late"),
+      absent: t("profileComponents.absent"),
+      leave: t("profileComponents.onLeave"),
+    };
+    return map[status] ?? status;
+  };
+
+  const getStatusBadge = (status: string) => {
+    const variants: Record<string, string> = {
+      present: "bg-success/10 text-success hover:bg-success/20",
+      late: "bg-warning/10 text-warning hover:bg-warning/20",
+      absent: "bg-destructive/10 text-destructive hover:bg-destructive/20",
+      leave: "bg-info/10 text-info hover:bg-info/20",
+    };
+
+    return (
+      <Badge className={variants[status] || ""}>{statusLabel(status)}</Badge>
+    );
+  };
+
   const attendanceData = useMemo(() => {
     return attendanceRecords
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
@@ -82,7 +89,7 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
           if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return "-";
           return `${latNum.toFixed(4)}, ${lngNum.toFixed(4)}`;
         };
-        
+
         return {
           id: record.id,
           date: format(new Date(record.date), "EEE, MMM d"),
@@ -95,7 +102,6 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
       });
   }, [attendanceRecords]);
 
-  // Calculate summary
   const summary = {
     present: attendanceData.filter((d) => d.status === "present").length,
     late: attendanceData.filter((d) => d.status === "late").length,
@@ -103,18 +109,22 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
     leave: attendanceData.filter((d) => d.status === "leave").length,
   };
 
+  const statCards = useMemo(
+    () => [
+      { key: "present", label: t("profileComponents.present"), value: summary.present, color: "success", icon: CheckCircle },
+      { key: "late", label: t("profileComponents.late"), value: summary.late, color: "warning", icon: AlertCircle },
+      { key: "absent", label: t("profileComponents.absent"), value: summary.absent, color: "destructive", icon: XCircle },
+      { key: "leave", label: t("profileComponents.onLeave"), value: summary.leave, color: "info", icon: Calendar },
+    ],
+    [t, summary.present, summary.late, summary.absent, summary.leave]
+  );
+
   return (
     <div className="space-y-6">
-      {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { label: "Present", value: summary.present, color: "success", icon: CheckCircle },
-          { label: "Late", value: summary.late, color: "warning", icon: AlertCircle },
-          { label: "Absent", value: summary.absent, color: "destructive", icon: XCircle },
-          { label: "On Leave", value: summary.leave, color: "info", icon: Calendar },
-        ].map((stat, index) => (
+        {statCards.map((stat, index) => (
           <motion.div
-            key={stat.label}
+            key={stat.key}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.1 }}
@@ -133,7 +143,6 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
         ))}
       </div>
 
-      {/* Attendance Table */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -141,19 +150,19 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
         className="bg-card rounded-xl shadow-card border border-border/50 overflow-hidden"
       >
         <div className="p-4 border-b border-border">
-          <h3 className="text-lg font-semibold text-foreground">Recent Attendance</h3>
-          <p className="text-sm text-muted-foreground">Last 14 working days</p>
+          <h3 className="text-lg font-semibold text-foreground">{t("profileComponents.recentAttendance")}</h3>
+          <p className="text-sm text-muted-foreground">{t("profileComponents.last14Days")}</p>
         </div>
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Punch In</TableHead>
-                <TableHead>Punch Out</TableHead>
-                <TableHead>Hours Worked</TableHead>
-                <TableHead>Location</TableHead>
+                <TableHead>{t("profileComponents.date")}</TableHead>
+                <TableHead>{t("profileComponents.status")}</TableHead>
+                <TableHead>{t("profileComponents.punchIn")}</TableHead>
+                <TableHead>{t("profileComponents.punchOut")}</TableHead>
+                <TableHead>{t("profileComponents.hoursWorked")}</TableHead>
+                <TableHead>{t("profileComponents.location")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -166,24 +175,24 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
               ) : attendanceData.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                    No attendance records found
+                    {t("profileComponents.noRecords")}
                   </TableCell>
                 </TableRow>
               ) : (
-                attendanceData.map((record, index) => (
-                <TableRow key={record.id}>
-                  <TableCell className="font-medium">{record.date}</TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      {getStatusIcon(record.status)}
-                      {getStatusBadge(record.status)}
-                    </div>
-                  </TableCell>
-                  <TableCell>{record.punchIn}</TableCell>
-                  <TableCell>{record.punchOut}</TableCell>
-                  <TableCell>{record.hoursWorked}</TableCell>
-                  <TableCell className="text-muted-foreground">{record.location}</TableCell>
-                </TableRow>
+                attendanceData.map((record) => (
+                  <TableRow key={record.id}>
+                    <TableCell className="font-medium">{record.date}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        {getStatusIcon(record.status)}
+                        {getStatusBadge(record.status)}
+                      </div>
+                    </TableCell>
+                    <TableCell>{record.punchIn}</TableCell>
+                    <TableCell>{record.punchOut}</TableCell>
+                    <TableCell>{record.hoursWorked}</TableCell>
+                    <TableCell className="text-muted-foreground">{record.location}</TableCell>
+                  </TableRow>
                 ))
               )}
             </TableBody>

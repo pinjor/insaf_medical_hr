@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { shiftService, ShiftTemplate, Shift } from "@/services/shifts";
 import { toast } from "sonner";
+import i18n from "@/i18n/config";
 
 export const useShiftTemplates = () => {
   return useQuery({
@@ -46,10 +47,10 @@ export const useCreateShift = () => {
     mutationFn: (shift: Partial<Shift>) => shiftService.create(shift),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["shifts"] });
-      toast.success("Shift created successfully!");
+      toast.success(i18n.t("shiftsPage.createdSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to create shift");
+      toast.error(error.message || i18n.t("shiftsPage.createFailed"));
     },
   });
 };
@@ -61,10 +62,10 @@ export const useCreateShiftTemplate = () => {
     mutationFn: (template: Partial<ShiftTemplate>) => shiftService.createTemplate(template),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["shift-templates"] });
-      toast.success("Shift template created successfully!");
+      toast.success(i18n.t("shiftsPage.templateCreatedSuccess"));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to create shift template");
+      toast.error(error.message || i18n.t("shiftsPage.templateCreateFailed"));
     },
   });
 };
@@ -81,10 +82,10 @@ export const useBulkCreateShifts = () => {
     }) => shiftService.bulkCreate(data),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["shifts"] });
-      toast.success(`Successfully assigned ${data.shifts.length} shifts!`);
+      toast.success(i18n.t("shiftsPage.assignSuccess", { count: data.shifts.length }));
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to assign shifts");
+      toast.error(error.message || i18n.t("shiftsPage.assignFailed"));
     },
   });
 };

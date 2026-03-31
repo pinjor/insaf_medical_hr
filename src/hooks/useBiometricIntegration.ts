@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { biometricIntegrationService } from "@/services/biometricIntegration";
+import i18n from "@/i18n/config";
 
 export const useBiometricMachines = () =>
   useQuery({
@@ -14,9 +15,9 @@ export const useCreateBiometricMachine = () => {
     mutationFn: biometricIntegrationService.createMachine,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["biometric-machines"] });
-      toast.success("Machine created");
+      toast.success(i18n.t("biometric.machineCreated"));
     },
-    onError: (error: any) => toast.error(error.message || "Failed to create machine"),
+    onError: (error: any) => toast.error(error.message || i18n.t("biometric.machineCreateFailed")),
   });
 };
 
@@ -27,17 +28,17 @@ export const useUpdateBiometricMachine = () => {
       biometricIntegrationService.updateMachine(id, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["biometric-machines"] });
-      toast.success("Machine updated");
+      toast.success(i18n.t("biometric.machineUpdated"));
     },
-    onError: (error: any) => toast.error(error.message || "Failed to update machine"),
+    onError: (error: any) => toast.error(error.message || i18n.t("biometric.machineUpdateFailed")),
   });
 };
 
 export const useTestBiometricMachine = () =>
   useMutation({
     mutationFn: (machineId: string) => biometricIntegrationService.testMachine(machineId),
-    onSuccess: () => toast.success("Machine connection test passed"),
-    onError: (error: any) => toast.error(error.message || "Machine test failed"),
+    onSuccess: () => toast.success(i18n.t("biometric.machineTestPassed")),
+    onError: (error: any) => toast.error(error.message || i18n.t("biometric.machineTestFailed")),
   });
 
 export const useSyncBiometricMachine = () => {
@@ -48,10 +49,13 @@ export const useSyncBiometricMachine = () => {
       queryClient.invalidateQueries({ queryKey: ["biometric-machines"] });
       queryClient.invalidateQueries({ queryKey: ["biometric-sync-runs", machineId] });
       toast.success(
-        `Sync completed. Fetched ${result.recordsFetched}, inserted ${result.recordsInserted}`
+        i18n.t("biometric.syncCompleted", {
+          fetched: result.recordsFetched,
+          inserted: result.recordsInserted,
+        })
       );
     },
-    onError: (error: any) => toast.error(error.message || "Machine sync failed"),
+    onError: (error: any) => toast.error(error.message || i18n.t("biometric.machineSyncFailed")),
   });
 };
 
@@ -74,9 +78,9 @@ export const useCreateBiometricMapping = () => {
     mutationFn: biometricIntegrationService.createMapping,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["biometric-mappings"] });
-      toast.success("Employee mapping created");
+      toast.success(i18n.t("biometric.mappingCreated"));
     },
-    onError: (error: any) => toast.error(error.message || "Failed to create mapping"),
+    onError: (error: any) => toast.error(error.message || i18n.t("biometric.mappingCreateFailed")),
   });
 };
 
@@ -86,8 +90,8 @@ export const useDeleteBiometricMapping = () => {
     mutationFn: biometricIntegrationService.deleteMapping,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["biometric-mappings"] });
-      toast.success("Mapping deleted");
+      toast.success(i18n.t("biometric.mappingDeleted"));
     },
-    onError: (error: any) => toast.error(error.message || "Failed to delete mapping"),
+    onError: (error: any) => toast.error(error.message || i18n.t("biometric.mappingDeleteFailed")),
   });
 };

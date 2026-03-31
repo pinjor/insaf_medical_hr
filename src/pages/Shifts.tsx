@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Plus, Clock, Loader2, Calendar as CalendarIcon, Users, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,9 +24,7 @@ const mockShiftTemplates = [
   { id: 4, name: "Night", time: "22:00 - 06:00", color: "bg-info" },
 ];
 
-const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-const generateCalendarDays = (weekDate: Date = new Date()) => {
+const generateCalendarDays = (weekDate: Date = new Date(), weekLabels: string[]) => {
   const days = [];
   const start = new Date(weekDate);
   const day = start.getDay();
@@ -37,7 +36,7 @@ const generateCalendarDays = (weekDate: Date = new Date()) => {
     const date = new Date(start);
     date.setDate(start.getDate() + i);
     days.push({
-      day: weekDays[i],
+      day: weekLabels[i],
       date: date.getDate(),
       fullDate: date,
       isToday: new Date().toDateString() === date.toDateString(),
@@ -46,7 +45,7 @@ const generateCalendarDays = (weekDate: Date = new Date()) => {
   return days;
 };
 
-const generateMonthDays = (monthDate: Date = new Date()) => {
+const generateMonthDays = (monthDate: Date = new Date(), weekLabels: string[]) => {
   const days = [];
   const year = monthDate.getFullYear();
   const month = monthDate.getMonth();
@@ -70,7 +69,7 @@ const generateMonthDays = (monthDate: Date = new Date()) => {
     const dayOfWeek = date.getDay();
     const dayIndex = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // Monday = 0
     days.push({
-      day: weekDays[dayIndex],
+      day: weekLabels[dayIndex],
       date: prevMonthLastDay - firstDayOfWeek + i + 1,
       fullDate: date,
       isToday: false,
@@ -84,7 +83,7 @@ const generateMonthDays = (monthDate: Date = new Date()) => {
     const dayOfWeek = date.getDay();
     const dayIndex = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // Monday = 0
     days.push({
-      day: weekDays[dayIndex],
+      day: weekLabels[dayIndex],
       date: i,
       fullDate: date,
       isToday: new Date().toDateString() === date.toDateString(),
@@ -99,7 +98,7 @@ const generateMonthDays = (monthDate: Date = new Date()) => {
     const dayOfWeek = date.getDay();
     const dayIndex = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // Monday = 0
     days.push({
-      day: weekDays[dayIndex],
+      day: weekLabels[dayIndex],
       date: i,
       fullDate: date,
       isToday: false,
@@ -111,6 +110,19 @@ const generateMonthDays = (monthDate: Date = new Date()) => {
 };
 
 const Shifts = () => {
+  const { t } = useTranslation();
+  const weekLabels = useMemo(
+    () => [
+      t("shiftsPage.weekMon"),
+      t("shiftsPage.weekTue"),
+      t("shiftsPage.weekWed"),
+      t("shiftsPage.weekThu"),
+      t("shiftsPage.weekFri"),
+      t("shiftsPage.weekSat"),
+      t("shiftsPage.weekSun"),
+    ],
+    [t]
+  );
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<"week" | "month">("week");
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
@@ -157,10 +169,10 @@ const Shifts = () => {
   const canAssignShifts = isAdmin || (isManagerOrAdmin && subordinates.length > 0);
   
   const calendarDays = useMemo(() => {
-    return viewMode === "week" 
-      ? generateCalendarDays(currentDate)
-      : generateMonthDays(currentDate);
-  }, [currentDate, viewMode]);
+    return viewMode === "week"
+      ? generateCalendarDays(currentDate, weekLabels)
+      : generateMonthDays(currentDate, weekLabels);
+  }, [currentDate, viewMode, weekLabels]);
   
   const { data: shiftTemplates = [], isLoading: templatesLoading } = useShiftTemplates();
   const { data: employees = [] } = useEmployees();
@@ -305,9 +317,9 @@ const Shifts = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Shifts & Roster</h1>
+          <h1 className="text-2xl font-bold text-foreground">{t("shiftsPage.title")}</h1>
           <p className="text-muted-foreground mt-1">
-            Manage shift templates and employee schedules
+            {t("shiftsPage.subtitle")}
           </p>
         </div>
         {canCreateTemplate && (
@@ -318,7 +330,7 @@ const Shifts = () => {
             onClick={() => setTemplateDialogOpen(true)}
           >
             <Clock className="w-4 h-4 mr-2" />
-            New Template
+            {t("shiftsPage.newTemplate")}
           </Button>
             )}
             {canAssignShifts && (
@@ -327,7 +339,7 @@ const Shifts = () => {
             onClick={() => setAssignDialogOpen(true)}
           >
             <Plus className="w-4 h-4 mr-2" />
-            Assign Shifts
+            {t("shiftsPage.assignShifts")}
           </Button>
             )}
         </div>
@@ -352,12 +364,12 @@ const Shifts = () => {
         )}>
           <TabsTrigger value="my-shifts" className="gap-2">
             <User className="w-4 h-4" />
-            My Shifts
+            {t("shiftsPage.myShifts")}
           </TabsTrigger>
           {shouldShowTeamShifts && (
             <TabsTrigger value="team-shifts" className="gap-2">
               <Users className="w-4 h-4" />
-              {isAdmin ? "All Shifts" : "Team Shifts"}
+              {isAdmin ? t("shiftsPage.allShifts") : t("shiftsPage.teamShifts")}
             </TabsTrigger>
           )}
         </TabsList>
@@ -466,7 +478,7 @@ const Shifts = () => {
               onClick={() => setViewMode("week")}
               className={viewMode === "week" ? "gradient-primary text-primary-foreground shadow-glow" : ""}
             >
-              Week
+              {t("shiftsPage.week")}
             </Button>
             <Button 
               variant={viewMode === "month" ? "default" : "outline"} 
@@ -474,7 +486,7 @@ const Shifts = () => {
               onClick={() => setViewMode("month")}
               className={viewMode === "month" ? "gradient-primary text-primary-foreground shadow-glow" : ""}
             >
-              Month
+              {t("shiftsPage.month")}
             </Button>
           </div>
         </div>
@@ -484,7 +496,7 @@ const Shifts = () => {
           {/* Day Headers - Only show once */}
           {viewMode === "week" ? (
             // Week view: Show day headers
-            weekDays.map((dayName, index) => (
+            weekLabels.map((dayName, index) => (
               <motion.div
                 key={dayName}
                 initial={{ opacity: 0, y: -10 }}
@@ -497,7 +509,7 @@ const Shifts = () => {
             ))
           ) : (
             // Month view: Show day headers
-            weekDays.map((dayName, index) => (
+            weekLabels.map((dayName, index) => (
               <motion.div
                 key={dayName}
                 initial={{ opacity: 0, y: -10 }}
@@ -622,7 +634,7 @@ const Shifts = () => {
                   <motion.div 
                     className="h-full flex flex-col items-center justify-center border-2 border-dashed border-border/40 rounded-lg hover:border-primary/40 hover:bg-primary/5 transition-all duration-300 group"
                   >
-                    <span className="text-xs text-muted-foreground">No shifts</span>
+                    <span className="text-xs text-muted-foreground">{t("shiftsPage.noShifts")}</span>
                   </motion.div>
                 ) : null}
               </motion.div>
@@ -738,7 +750,7 @@ const Shifts = () => {
                 onClick={() => setViewMode("week")}
                 className={viewMode === "week" ? "gradient-primary text-primary-foreground shadow-glow" : ""}
               >
-                Week
+                {t("shiftsPage.week")}
               </Button>
               <Button 
                 variant={viewMode === "month" ? "default" : "outline"} 
@@ -746,7 +758,7 @@ const Shifts = () => {
                 onClick={() => setViewMode("month")}
                 className={viewMode === "month" ? "gradient-primary text-primary-foreground shadow-glow" : ""}
               >
-                Month
+                {t("shiftsPage.month")}
               </Button>
             </div>
           </div>
@@ -755,7 +767,7 @@ const Shifts = () => {
           <div className={cn("grid gap-3", viewMode === "week" ? "grid-cols-7" : "grid-cols-7")}>
             {/* Day Headers */}
             {viewMode === "week" ? (
-              weekDays.map((dayName, index) => (
+              weekLabels.map((dayName, index) => (
                 <motion.div
                   key={dayName}
                   initial={{ opacity: 0, y: -10 }}
@@ -767,7 +779,7 @@ const Shifts = () => {
                 </motion.div>
               ))
             ) : (
-              weekDays.map((dayName, index) => (
+              weekLabels.map((dayName, index) => (
                 <motion.div
                   key={dayName}
                   initial={{ opacity: 0, y: -10 }}
@@ -907,7 +919,7 @@ const Shifts = () => {
                           )}
                         </>
                       ) : (
-                        <span className="text-xs text-muted-foreground">No shifts</span>
+                        <span className="text-xs text-muted-foreground">{t("shiftsPage.noShifts")}</span>
                     )}
                   </motion.div>
                 ) : null}
