@@ -464,4 +464,78 @@ router.delete("/mappings/:id", authenticate, requireAdmin, async (req, res) => {
   }
 });
 
+// Process raw logs to attendance for a machine
+router.post("/machines/:id/process-raw", authenticate, requireAdmin, async (req: AuthRequest, res) => {
+  const client = await pool.connect();
+  try {
+    const machineId = getParamAsString(req.params.id);
+    await client.query("BEGIN");
+
+    const rawRes = await client.query(
+      `SELECT id, machine_user_id, punch_time
+       FROM biometric_raw_logs
+       WHERE machine_id = $1 AND processed = false
+       ORDER BY punch_time ASC
+       LIMIT 5000`,
+      [machineId]
+    );
+    const raw = rawRes.rows;
+    if (raw.length === 0) {
+      await client.query("COMMIT");
+      return res.json({ processed_raw: 0, attendance_upserts: 0 });
+    }
+
+    const userIds = Array.from(new Set(raw.map((r: any) => r.machine_user_id)));
+    const mapRes = await client.query(
+      `SELECT machine_user_id, employee_id
+       FROM biometric_employee_mappings
+       WHERE machine_id = $1 AND is_active = true AND machine_user_id = ANY($2::text[])`,
+      [machineId, userIds]
+    );
+    const idMap = new Map<string, string>();
+    for (const m of mapRes.rows) idMap.set(String(m.machine_user_id), String(m.employee_id));
+
+    type Agg = { employee_id: string; date: string; min: string; max: string };
+    const aggregates = new Map<string, Agg>();
+    for (const r of raw) {
+      const emp = idMap.get(String(r.machine_user_id));
+      if (!emp) continue;
+      const iso = new Date(r.punch_time).toISOString();
+      const date = iso.slice(0, 10);
+      const key = `${emp}|${date}`;
+      const cur = aggregates.get(key) || { employee_id: emp, date, min: iso, max: iso };
+      if (iso < cur.min) cur.min = iso;
+      if (iso > cur.max) cur.max = iso;
+      aggregates.set(key, cur);
+    }
+
+    let upserts = 0;
+    for (const agg of aggregates.values()) {
+      await client.query(
+        `INSERT INTO attendance (employee_id, date, clock_in, clock_out, status)
+         VALUES ($1, $2, $3, $4, 'present')
+         ON CONFLICT (employee_id, date)
+         DO UPDATE SET 
+           clock_in = LEAST(COALESCE(attendance.clock_in, $3), $3),
+           clock_out = GREATEST(COALESCE(attendance.clock_out, $4), $4),
+           status = COALESCE(attendance.status, 'present'),
+           updated_at = NOW()`,
+        [agg.employee_id, agg.date, agg.min, agg.max]
+      );
+      upserts += 1;
+    }
+
+    const ids = raw.map((r: any) => r.id);
+    await client.query(`UPDATE biometric_raw_logs SET processed = true WHERE id = ANY($1::uuid[])`, [ids]);
+
+    await client.query("COMMIT");
+    res.json({ processed_raw: raw.length, attendance_upserts: upserts });
+  } catch (error: any) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: error.message || "Failed to process raw logs" });
+  } finally {
+    client.release();
+  }
+});
+
 export default router;

@@ -66,6 +66,17 @@ export const useBiometricSyncRuns = (machineId?: string) =>
     enabled: !!machineId,
   });
 
+export const useProcessBiometricRaw = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (machineId: string) => biometricIntegrationService.processRaw(machineId),
+    onSuccess: (_res, machineId) => {
+      queryClient.invalidateQueries({ queryKey: ["biometric-sync-runs", machineId] });
+      toast.success(i18n.t("biometric.processCompleted", "Processed raw logs into attendance"));
+    },
+    onError: (error: any) => toast.error(error.message || i18n.t("biometric.processFailed", "Processing failed")),
+  });
+};
 export const useBiometricMappings = () =>
   useQuery({
     queryKey: ["biometric-mappings"],

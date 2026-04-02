@@ -53,6 +53,7 @@ const BiometricIntegration = () => {
   const updateMachine = useUpdateBiometricMachine();
   const testMachine = useTestBiometricMachine();
   const syncMachine = useSyncBiometricMachine();
+  const { mutate: processRaw, isPending: isProcessing } = useProcessBiometricRaw();
   const createMapping = useCreateBiometricMapping();
   const deleteMapping = useDeleteBiometricMapping();
 
@@ -289,7 +290,7 @@ const BiometricIntegration = () => {
                       </p>
                       <p className="text-xs text-muted-foreground break-all">{machine.base_url}</p>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full sm:w-auto">
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 w-full sm:w-auto">
                       <Button variant="outline" size="sm" className="w-full" onClick={() => setSelectedMachineId(machine.id)}>
                         {t("biometric.select")}
                       </Button>
@@ -298,6 +299,17 @@ const BiometricIntegration = () => {
                       </Button>
                       <Button variant="default" size="sm" className="w-full" onClick={() => syncMachine.mutate(machine.id)}>
                         <RefreshCcw className="w-3 h-3 mr-1" /> {t("biometric.sync")}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="w-full"
+                        onClick={() => processRaw(machine.id)}
+                        disabled={isProcessing}
+                        title={t("biometric.processNowHint")}
+                      >
+                        {isProcessing ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : null}
+                        {t("biometric.processNow", "Process Now")}
                       </Button>
                     </div>
                   </div>
