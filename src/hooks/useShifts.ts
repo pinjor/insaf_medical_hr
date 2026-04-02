@@ -55,6 +55,37 @@ export const useCreateShift = () => {
   });
 };
 
+export const useUpdateShift = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<Shift> }) =>
+      shiftService.update(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["shifts"] });
+      toast.success(i18n.t("common.updatedSuccessfully"));
+    },
+    onError: (error: any) => {
+      toast.error(error.message || i18n.t("common.updateFailed"));
+    },
+  });
+};
+
+export const useDeleteShift = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => shiftService.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["shifts"] });
+      toast.success(i18n.t("common.deletedSuccessfully"));
+    },
+    onError: (error: any) => {
+      toast.error(error.message || i18n.t("common.deleteFailed"));
+    },
+  });
+};
+
 export const useCreateShiftTemplate = () => {
   const queryClient = useQueryClient();
 
@@ -66,6 +97,37 @@ export const useCreateShiftTemplate = () => {
     },
     onError: (error: any) => {
       toast.error(error.message || i18n.t("shiftsPage.templateCreateFailed"));
+    },
+  });
+};
+
+export const useUpdateShiftTemplate = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<ShiftTemplate> }) =>
+      shiftService.updateTemplate(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["shift-templates"] });
+      toast.success(i18n.t("common.updatedSuccessfully"));
+    },
+    onError: (error: any) => {
+      toast.error(error.message || i18n.t("common.updateFailed"));
+    },
+  });
+};
+
+export const useDeleteShiftTemplate = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => shiftService.deleteTemplate(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["shift-templates"] });
+      toast.success(i18n.t("common.deletedSuccessfully"));
+    },
+    onError: (error: any) => {
+      toast.error(error.message || i18n.t("common.deleteFailed"));
     },
   });
 };

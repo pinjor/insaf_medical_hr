@@ -122,37 +122,53 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
         delete safeUpdates.designation;
         delete safeUpdates.join_date;
         delete safeUpdates.manager_id;
+        delete safeUpdates.status;
       }
-      await updateEmployee.mutateAsync({
-        id: employee.id,
-        updates: {
-          full_name: safeUpdates.full_name,
-          email: safeUpdates.email,
-          phone: safeUpdates.phone,
-          department: safeUpdates.department,
-          designation: safeUpdates.designation,
-          location: safeUpdates.location,
-          address: safeUpdates.address,
-          emergency_contact: safeUpdates.emergency_contact,
-          join_date: safeUpdates.join_date,
-          status: safeUpdates.status,
-          avatar: avatar,
-          manager_id: safeUpdates.manager_id || undefined,
-        },
-      });
+      const normalizeOptional = (v?: string) => {
+        const next = (v ?? "").trim();
+        return next.length ? next : undefined;
+      };
+      const normalizedJoinDate = normalizeOptional(safeUpdates.join_date);
+      const candidateUpdates: Partial<Employee> = {
+        full_name: safeUpdates.full_name?.trim(),
+        email: safeUpdates.email?.trim(),
+        phone: normalizeOptional(safeUpdates.phone),
+        department: normalizeOptional(safeUpdates.department),
+        designation: normalizeOptional(safeUpdates.designation),
+        location: normalizeOptional(safeUpdates.location),
+        address: normalizeOptional(safeUpdates.address),
+        emergency_contact: normalizeOptional(safeUpdates.emergency_contact),
+        join_date: normalizedJoinDate,
+        status: safeUpdates.status,
+        avatar: avatar ?? undefined,
+        manager_id: normalizeOptional(safeUpdates.manager_id),
+      };
+      // Send only changed keys to avoid backend 400 on restricted/unchanged fields.
+      const updates = Object.fromEntries(
+        Object.entries(candidateUpdates).filter(([key, value]) => {
+          if (value === undefined) return false;
+          return String((employee as any)[key] ?? "") !== String(value ?? "");
+        })
+      ) as Partial<Employee>;
+      if (Object.keys(updates).length === 0) {
+        toast.message(t("employeeForm.noChanges", { defaultValue: "No changes to update" }));
+        return;
+      }
+      await updateEmployee.mutateAsync({ id: employee.id, updates });
       
       onOpenChange(false);
     } catch (error: any) {
-      toast.error(error.message || t("employeeForm.failedUpdate"));
+      const details = Array.isArray(error?.details) ? error.details.join(" ") : "";
+      toast.error(details || error.message || t("employeeForm.failedUpdate"));
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[95vw] sm:max-w-2xl max-h-[90vh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
-          <DialogTitle>{t("employeeForm.titleEdit")}</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="break-words pr-8">{t("employeeForm.titleEdit")}</DialogTitle>
+          <DialogDescription className="break-words">
             {t("employeeForm.descEdit")}
           </DialogDescription>
         </DialogHeader>
@@ -172,7 +188,7 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="full_name">{t("employeeForm.fullNameReq")}</Label>
               <Input
@@ -198,7 +214,7 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="phone">{t("employeeForm.phone")}</Label>
               <Input
@@ -223,7 +239,7 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="designation">{t("employeeForm.designation")}</Label>
               {lockAdminOnly ? (
@@ -257,7 +273,7 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="emergency_contact">{t("employeeForm.emergencyContact")}</Label>
               <Input
@@ -282,7 +298,7 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="status">{t("common.status")}</Label>
               <Select
@@ -335,16 +351,17 @@ export const EditEmployeeDialog = ({ open, onOpenChange, employee }: EditEmploye
             </div>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
               disabled={updateEmployee.isPending}
+              className="w-full sm:w-auto"
             >
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={updateEmployee.isPending}>
+            <Button type="submit" disabled={updateEmployee.isPending} className="w-full sm:w-auto">
               {updateEmployee.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />

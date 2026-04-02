@@ -82,7 +82,16 @@ export interface MenuItem {
 export const menuItemsWithRoles: MenuItem[] = [
   { path: "/", labelKey: "nav.dashboard", icon: "LayoutDashboard", roles: ["admin", "manager", "employee"] },
   { path: "/employees", labelKey: "nav.employees", icon: "Users", roles: ["admin", "manager"] },
-  // Shifts hidden by request
+  {
+    path: "/shifts",
+    labelKey: "nav.shifts",
+    icon: "CalendarDays",
+    roles: ["admin", "manager", "employee"],
+    children: [
+      { path: "/shifts/my", labelKey: "nav.shiftsMy", icon: "User", roles: ["admin", "manager", "employee"] },
+      { path: "/shifts/team", labelKey: "nav.shiftsTeam", icon: "Users", roles: ["admin", "manager"] },
+    ],
+  },
   {
     path: "/attendance",
     labelKey: "nav.attendance",
@@ -140,7 +149,6 @@ export const menuItemsWithRoles: MenuItem[] = [
     icon: "Settings",
     roles: ["admin"],
     children: [
-      { path: "/settings/organization", labelKey: "nav.settingsOrganization", icon: "Building2" },
       { path: "/settings/work-hours", labelKey: "nav.settingsWorkHours", icon: "Clock" },
       { path: "/settings/leave", labelKey: "nav.settingsLeave", icon: "CalendarDays" },
       { path: "/settings/weekend", labelKey: "nav.settingsWeekend", icon: "CalendarDays" },
@@ -198,8 +206,18 @@ export function canAccessMenu(
  */
 export function getAccessibleMenus(userRole: UserRole | undefined): MenuItem[] {
   if (!userRole) return [];
-  
-  return menuItemsWithRoles.filter((item) => item.roles.includes(userRole));
+
+  return menuItemsWithRoles
+    .filter((item) => item.roles.includes(userRole))
+    .map((item) => {
+      if (!item.children?.length) return item;
+      return {
+        ...item,
+        children: item.children.filter((child) =>
+          !child.roles || child.roles.includes(userRole)
+        ),
+      };
+    });
 }
 
 /**

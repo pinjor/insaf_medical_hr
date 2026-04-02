@@ -269,15 +269,15 @@ const Reports = () => {
             {t("reportsPage.subtitle")}
           </p>
         </div>
-        <div className="flex gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full md:w-auto">
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="outline">
+              <Button variant="outline" className="w-full justify-start">
                 <Calendar className="w-4 h-4 mr-2" />
                 {t("reportsPage.from")}: {format(dateRange.from, "MMM d, yyyy")}
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="end">
+            <PopoverContent className="w-[calc(100vw-3rem)] sm:w-auto p-0" align="end">
               <CalendarComponent
                 mode="single"
                 selected={dateRange.from}
@@ -288,12 +288,12 @@ const Reports = () => {
           </Popover>
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="outline">
+              <Button variant="outline" className="w-full justify-start">
                 <Calendar className="w-4 h-4 mr-2" />
                 {t("reportsPage.to")}: {format(dateRange.to, "MMM d, yyyy")}
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="end">
+            <PopoverContent className="w-[calc(100vw-3rem)] sm:w-auto p-0" align="end">
               <CalendarComponent
                 mode="single"
                 selected={dateRange.to}
@@ -309,7 +309,7 @@ const Reports = () => {
         {/* Overview */}
         {activeTab === "overview" && (<div className="space-y-6">
           {/* Key Metrics */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -318,7 +318,7 @@ const Reports = () => {
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
                 {t("reportsPage.totalEmployees")}
               </p>
-              <p className="text-3xl font-bold text-primary">
+              <p className="text-2xl sm:text-3xl font-bold text-primary">
                 {employeesLoading ? <Loader2 className="w-6 h-6 animate-spin" /> : keyMetrics.totalEmployees}
               </p>
               <p className="text-xs text-muted-foreground mt-1">
@@ -335,7 +335,7 @@ const Reports = () => {
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
                 {t("reportsPage.attendanceRate")}
               </p>
-              <p className="text-3xl font-bold text-success">
+              <p className="text-2xl sm:text-3xl font-bold text-success">
                 {keyMetrics.attendanceRate}%
               </p>
               <p className="text-xs text-muted-foreground mt-1">
@@ -354,7 +354,7 @@ const Reports = () => {
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
                 {t("reportsPage.leaveRequests")}
               </p>
-              <p className="text-3xl font-bold text-warning">
+              <p className="text-2xl sm:text-3xl font-bold text-warning">
                 {keyMetrics.approvedLeaves + keyMetrics.pendingLeaves}
               </p>
               <p className="text-xs text-muted-foreground mt-1">
@@ -367,31 +367,36 @@ const Reports = () => {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Attendance Chart */}
             <Card className="shadow-lg border-2 border-border/50">
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <CardTitle className="text-lg">{t("reportsPage.attendanceTrends")}</CardTitle>
                 <Button 
                   variant="ghost" 
                   size="sm"
                   onClick={() => handleExport("attendance")}
+                  className="w-full sm:w-auto"
                 >
                   <Download className="w-4 h-4" />
                 </Button>
               </CardHeader>
               <CardContent>
-                <div className="h-[280px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={attendanceData}>
+                <div className="overflow-x-auto">
+                  <div className="h-[280px] min-w-[360px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={attendanceData} margin={{ top: 8, right: 12, left: 8, bottom: 8 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="hsl(214 32% 91%)" />
                       <XAxis
                         dataKey="month"
                         axisLine={false}
                         tickLine={false}
                         tick={{ fill: "hsl(215 16% 47%)", fontSize: 12 }}
+                        interval={0}
+                        tickMargin={8}
                       />
                       <YAxis
                         axisLine={false}
                         tickLine={false}
                         tick={{ fill: "hsl(215 16% 47%)", fontSize: 12 }}
+                        width={34}
                       />
                       <Tooltip
                         contentStyle={{
@@ -400,42 +405,57 @@ const Reports = () => {
                           borderRadius: "8px",
                         }}
                       />
-                      <Legend />
                       <Bar dataKey="present" fill="#10b981" radius={[4, 4, 0, 0]} name={t("reportsPage.present")} />
                       <Bar dataKey="absent" fill="#ef4444" radius={[4, 4, 0, 0]} name={t("reportsPage.absent")} />
                     </BarChart>
                   </ResponsiveContainer>
+                </div>
+                </div>
+                <div className="flex items-center justify-center gap-4 flex-wrap text-sm pt-2">
+                  <span className="inline-flex items-center gap-2 text-success">
+                    <span className="w-3 h-3 rounded-[2px] bg-success" />
+                    {t("reportsPage.present")}
+                  </span>
+                  <span className="inline-flex items-center gap-2 text-destructive">
+                    <span className="w-3 h-3 rounded-[2px] bg-destructive" />
+                    {t("reportsPage.absent")}
+                  </span>
                 </div>
               </CardContent>
             </Card>
 
             {/* Leave Trends */}
             <Card className="shadow-lg border-2 border-border/50">
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <CardTitle className="text-lg">{t("reportsPage.leaveTrends")}</CardTitle>
                 <Button 
                   variant="ghost" 
                   size="sm"
                   onClick={() => handleExport("leave")}
+                  className="w-full sm:w-auto"
                 >
                   <Download className="w-4 h-4" />
                 </Button>
               </CardHeader>
               <CardContent>
-                <div className="h-[280px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={leaveTrendData}>
+                <div className="overflow-x-auto">
+                  <div className="h-[280px] min-w-[360px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={leaveTrendData} margin={{ top: 8, right: 12, left: 8, bottom: 8 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="hsl(214 32% 91%)" />
                       <XAxis
                         dataKey="month"
                         axisLine={false}
                         tickLine={false}
                         tick={{ fill: "hsl(215 16% 47%)", fontSize: 12 }}
+                        interval={0}
+                        tickMargin={8}
                       />
                       <YAxis
                         axisLine={false}
                         tickLine={false}
                         tick={{ fill: "hsl(215 16% 47%)", fontSize: 12 }}
+                        width={34}
                       />
                       <Tooltip
                         contentStyle={{
@@ -444,7 +464,6 @@ const Reports = () => {
                           borderRadius: "8px",
                         }}
                       />
-                      <Legend />
                       <Line
                         type="monotone"
                         dataKey="approved"
@@ -464,6 +483,17 @@ const Reports = () => {
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
+                </div>
+                <div className="grid grid-cols-1 sm:flex sm:items-center sm:justify-center gap-2 sm:gap-4 text-sm pt-2">
+                  <span className="inline-flex items-center gap-2 text-success">
+                    <span className="w-3 h-3 rounded-full bg-success" />
+                    {t("reportsPage.approvedDays")}
+                  </span>
+                  <span className="inline-flex items-center gap-2 text-warning">
+                    <span className="w-3 h-3 rounded-full bg-warning" />
+                    {t("reportsPage.pendingDays")}
+                  </span>
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -472,19 +502,20 @@ const Reports = () => {
         {/* Attendance */}
         {activeTab === "attendance" && (<div className="space-y-6">
           <Card className="shadow-lg border-2 border-border/50">
-            <CardHeader className="flex flex-row items-center justify-between">
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <CardTitle className="text-lg">{t("reportsPage.monthlyAttendance")}</CardTitle>
               <Button 
                 variant="ghost" 
                 size="sm"
                 onClick={() => handleExport("attendance")}
+                className="w-full sm:w-auto"
               >
                 <Download className="w-4 h-4 mr-2" />
                 {t("reportsPage.export")}
               </Button>
             </CardHeader>
             <CardContent>
-              <div className="h-[400px]">
+              <div className="h-[320px] sm:h-[400px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={attendanceData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(214 32% 91%)" />
@@ -572,20 +603,20 @@ const Reports = () => {
         {/* Departments */}
         {activeTab === "departments" && (<div className="space-y-6">
           <Card className="shadow-lg border-2 border-border/50">
-            <CardHeader>
-              <CardTitle className="text-lg">{t("reportsPage.departmentDistribution")}</CardTitle>
+            <CardHeader className="pb-2 sm:pb-4">
+              <CardTitle className="text-lg break-words">{t("reportsPage.departmentDistribution")}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="flex items-center gap-8">
-                <div className="h-[300px] w-[300px]">
+              <div className="flex flex-col lg:flex-row items-start lg:items-center gap-6 lg:gap-8">
+                <div className="h-[220px] sm:h-[280px] lg:h-[300px] w-full lg:w-[300px] max-w-[300px] mx-auto">
                   <ResponsiveContainer width="100%" height="100%">
                 <RePieChart>
                   <Pie
                     data={departmentChartData}
                         cx="50%"
                         cy="50%"
-                        innerRadius={60}
-                        outerRadius={100}
+                        innerRadius={50}
+                        outerRadius={88}
                         paddingAngle={2}
                         dataKey="value"
                       >
@@ -594,24 +625,29 @@ const Reports = () => {
                         ))}
                       </Pie>
                       <Tooltip />
-                      <Legend />
                     </RePieChart>
                   </ResponsiveContainer>
                 </div>
-                <div className="flex-1 space-y-3">
+                <div className="w-full flex-1 space-y-3">
                   {departmentChartData.map((item) => (
-                    <div key={item.name} className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className="w-4 h-4 rounded-full"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="text-sm font-medium text-foreground">{item.name}</span>
+                    <div key={item.name} className="p-3 rounded-lg bg-muted/30">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div
+                            className="w-4 h-4 rounded-full shrink-0 border border-border/60"
+                            style={{ backgroundColor: item.color || "#64748b" }}
+                          />
+                          <span className="text-sm font-medium text-foreground leading-tight truncate" title={item.name}>
+                            {item.name}
+                          </span>
+                        </div>
+                        <span className="text-sm font-bold text-foreground whitespace-nowrap shrink-0 min-w-[64px] text-right">
+                          {item.value}%
+                        </span>
                       </div>
-                      <div className="text-right">
-                        <span className="text-sm font-bold text-foreground">{item.value}%</span>
-                        <p className="text-xs text-muted-foreground">{t("reportsPage.employeesPercent", { count: item.count })}</p>
-                      </div>
+                      <p className="text-xs text-muted-foreground text-right mt-1">
+                        {t("reportsPage.employeesPercent", { count: item.count })}
+                      </p>
                     </div>
                   ))}
                 </div>

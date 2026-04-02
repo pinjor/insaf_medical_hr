@@ -225,7 +225,7 @@ const Employees = () => {
           </p>
         </div>
         <Button 
-          className="gradient-primary text-primary-foreground shadow-glow"
+          className="gradient-primary text-primary-foreground shadow-glow w-full sm:w-auto"
           onClick={() => setAddDialogOpen(true)}
         >
           <Plus className="w-4 h-4 mr-2" />
@@ -247,7 +247,7 @@ const Employees = () => {
             placeholder={t("employeesPage.searchPlaceholder")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
+            className={isAdmin && hasSpeech ? "pl-10 pr-12" : "pl-10"}
           />
           {isAdmin && hasSpeech && (
             <button
@@ -281,7 +281,7 @@ const Employees = () => {
           </div>
 
           {/* Sort and View Controls */}
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
             <div className="flex items-center gap-1 border rounded-lg p-1 bg-muted/30">
               <Button
                 variant={sortOption === "alphabetical" ? "default" : "ghost"}
@@ -337,7 +337,7 @@ const Employees = () => {
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
         </div>
       ) : viewMode === "grid" ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <AnimatePresence mode="popLayout">
             {paginatedEmployees.map((employee, index) => {
               const avatarInitials = employee.full_name?.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) || "U";
@@ -353,7 +353,7 @@ const Employees = () => {
                   transition={{ duration: 0.3, delay: index * 0.05 }}
                   whileHover={{ y: -4 }}
                   onClick={() => navigate(`/employees/${employee.id}`)}
-                  className={`bg-card rounded-xl p-6 shadow-card hover:shadow-card-hover border transition-all cursor-pointer group ${
+                  className={`bg-card rounded-xl p-4 sm:p-6 shadow-card hover:shadow-card-hover border transition-all cursor-pointer group ${
                     isNewlyAdded ? "border-primary/50 ring-2 ring-primary/20" : "border-border/50"
                   }`}
                 >
@@ -364,8 +364,9 @@ const Employees = () => {
                       </Badge>
                     </div>
                   )}
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex items-center gap-3">
+                  <div className="mb-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold overflow-hidden flex-shrink-0">
                         {avatarImage && avatarImage.startsWith("data:image") ? (
                           <img
@@ -399,14 +400,14 @@ const Employees = () => {
                           avatarInitials
                         )}
                       </div>
-                      <div>
-                        <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors">
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors break-words">
                           {employee.full_name}
                         </h3>
-                        <p className="text-sm text-muted-foreground">{employee.designation || t("common.designationFallback")}</p>
+                        <p className="text-sm text-muted-foreground break-words">{employee.designation || t("common.designationFallback")}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                    <div className="hidden sm:flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                       <Button
                         variant="ghost"
                         size="icon"
@@ -450,6 +451,51 @@ const Employees = () => {
                       )}
                       {/* Schedule button hidden by request */}
                     </div>
+                    </div>
+
+                    <div className="sm:hidden mt-3 flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 hover:bg-primary/10"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/employees/${employee.id}`);
+                        }}
+                        title={t("common.viewProfile")}
+                      >
+                        <User className="w-4 h-4" />
+                      </Button>
+                      {isAdmin && (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 hover:bg-primary/10"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedEmployee(employee);
+                              setEditDialogOpen(true);
+                            }}
+                            title={t("common.editEmployee")}
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(employee.id, employee.full_name || t("common.designationFallback"));
+                            }}
+                            title={t("common.deleteEmployee")}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-2 mb-4">
@@ -460,13 +506,13 @@ const Employees = () => {
                     {employee.phone && (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Phone className="w-4 h-4" />
-                        <span>{employee.phone}</span>
+                        <span className="break-all">{employee.phone}</span>
                       </div>
                     )}
                     {employee.location && (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <MapPin className="w-4 h-4" />
-                        <span>{employee.location}</span>
+                        <span className="break-words">{employee.location}</span>
                       </div>
                     )}
                   </div>
@@ -653,7 +699,7 @@ const Employees = () => {
                             </Button>
                           </div>
                         </div>
-                        <div className="flex items-center gap-6 text-sm text-muted-foreground">
+                        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
                           <div className="flex items-center gap-2">
                             <Mail className="w-4 h-4" />
                             <span className="truncate">{employee.email}</span>
@@ -714,7 +760,7 @@ const Employees = () => {
             </div>
 
             {/* Items Per Page Selector */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm text-muted-foreground">{t("common.show")}:</span>
               <Select
                 value={itemsPerPage.toString()}
@@ -738,7 +784,7 @@ const Employees = () => {
 
           {/* Right Side - Pagination Controls */}
           {totalPages > 1 && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Button
                 variant="outline"
                 size="sm"

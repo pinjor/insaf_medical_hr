@@ -108,21 +108,21 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="w-[95vw] sm:max-w-2xl max-h-[90vh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle>{t("leavePage.requestLeave")}</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="break-words">
             {t("leaveRequestDialog.description")}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pb-1">
           <div className="space-y-2">
             <Label htmlFor="leave_type_id">{t("leaveRequestDialog.leaveType")} *</Label>
             <Select
               value={watch("leave_type_id")}
               onValueChange={(value) => setValue("leave_type_id", value)}
             >
-              <SelectTrigger>
+              <SelectTrigger className="w-full">
                 <SelectValue placeholder={t("leaveRequestDialog.selectLeaveType")} />
               </SelectTrigger>
               <SelectContent>
@@ -138,7 +138,7 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="start_date">{t("leaveRequestDialog.startDate")} *</Label>
               <Input
@@ -166,7 +166,7 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
           </div>
 
           {calculatedDays > 0 && (
-            <div className="p-3 bg-muted rounded-lg">
+            <div className="p-3 bg-muted rounded-lg break-words">
               <p className="text-sm text-muted-foreground">
                 {t("leaveRequestDialog.totalDays")}: <span className="font-semibold text-foreground">{calculatedDays}</span>
               </p>
@@ -186,16 +186,17 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
             )}
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
               disabled={createLeaveRequest.isPending}
+              className="w-full sm:w-auto"
             >
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={createLeaveRequest.isPending}>
+            <Button type="submit" disabled={createLeaveRequest.isPending} className="w-full sm:w-auto">
               {createLeaveRequest.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />

@@ -12,6 +12,7 @@ import {
   Plane,
   Receipt,
   BarChart3,
+  PieChart,
   CheckCircle,
   Settings,
   ChevronLeft,
@@ -41,6 +42,7 @@ const iconMap: Record<string, any> = {
   Plane,
   Receipt,
   BarChart3,
+  PieChart,
   CheckCircle,
   Settings,
   Fingerprint,
@@ -56,9 +58,15 @@ const iconMap: Record<string, any> = {
   CalendarDays,
 };
 
-export const Sidebar = () => {
+interface SidebarProps {
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
+}
+
+export const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
   const { t } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const location = useLocation();
   const { user } = useAuth();
@@ -92,13 +100,52 @@ export const Sidebar = () => {
     setOpenGroups((prev) => ({ ...updates, ...prev }));
   }, [location.pathname]);
 
+  // Expose sidebar width to the layout via CSS variable
+  useEffect(() => {
+    const width = isMobile ? "0px" : collapsed ? "80px" : "260px";
+    document.documentElement.style.setProperty("--sidebar-width", width);
+  }, [collapsed, isMobile]);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobile) return;
+    document.body.style.overflow = mobileOpen ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isMobile, mobileOpen]);
+
+  useEffect(() => {
+    if (isMobile && mobileOpen) {
+      onMobileClose?.();
+    }
+  }, [location.pathname]);
+
   return (
-    <motion.aside
-      initial={false}
-      animate={{ width: collapsed ? 80 : 260 }}
-      transition={{ duration: 0.3, ease: "easeInOut" }}
-      className="fixed left-0 top-0 h-screen bg-sidebar z-50 flex flex-col border-r border-sidebar-border"
-    >
+    <>
+      {isMobile && mobileOpen && (
+        <button
+          type="button"
+          className="fixed inset-0 bg-black/40 z-40 md:hidden"
+          onClick={onMobileClose}
+          aria-label={t("ui.toggleSidebar")}
+        />
+      )}
+      <motion.aside
+        initial={false}
+        animate={{
+          width: isMobile ? 260 : collapsed ? 80 : 260,
+          x: isMobile ? (mobileOpen ? 0 : -280) : 0,
+        }}
+        transition={{ duration: 0.3, ease: "easeInOut" }}
+        className="fixed left-0 top-0 h-screen bg-sidebar z-50 flex flex-col border-r border-sidebar-border"
+      >
       {/* Logo Section */}
       <div className="h-16 flex items-center px-4 border-b border-sidebar-border">
         <motion.div
@@ -140,6 +187,9 @@ export const Sidebar = () => {
                 <div className="relative">
                   <NavLink
                     to={item.path}
+                    onClick={() => {
+                      if (isMobile) onMobileClose?.();
+                    }}
                     className={cn(
                       "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group relative",
                       isActive
@@ -203,6 +253,9 @@ export const Sidebar = () => {
                         <li key={child.path}>
                           <NavLink
                             to={child.path}
+                            onClick={() => {
+                              if (isMobile) onMobileClose?.();
+                            }}
                             className={cn(
                               "group flex items-center gap-2 px-3 py-2 rounded-md relative",
                               childActive
@@ -233,10 +286,21 @@ export const Sidebar = () => {
       {/* Collapse Toggle */}
       <div className="p-3 border-t border-sidebar-border">
         <button
-          onClick={() => setCollapsed(!collapsed)}
+          onClick={() => {
+            if (isMobile) {
+              onMobileClose?.();
+              return;
+            }
+            setCollapsed(!collapsed);
+          }}
           className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors"
         >
-          {collapsed ? (
+          {isMobile ? (
+            <>
+              <ChevronLeft className="w-5 h-5" />
+              <span className="text-sm">{t("common.close")}</span>
+            </>
+          ) : collapsed ? (
             <ChevronRight className="w-5 h-5" />
           ) : (
             <>
@@ -245,7 +309,7 @@ export const Sidebar = () => {
             </>
           )}
         </button>
-        {!collapsed && (
+        {!collapsed && !isMobile && (
           <div className="mt-3 pt-3 border-t border-sidebar-border/70 text-xs text-sidebar-foreground/60">
             <span>{t("layout.poweredBy")} </span>
             <a
@@ -259,6 +323,7 @@ export const Sidebar = () => {
           </div>
         )}
       </div>
-    </motion.aside>
+      </motion.aside>
+    </>
   );
 };

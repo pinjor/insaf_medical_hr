@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
@@ -12,6 +12,15 @@ interface MainLayoutProps {
 export const MainLayout = ({ children }: MainLayoutProps) => {
   const { t } = useTranslation();
   const { user, loading } = useAuth();
+  const [isMobile, setIsMobile] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   if (loading) {
     return (
@@ -28,9 +37,12 @@ export const MainLayout = ({ children }: MainLayoutProps) => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Sidebar />
-      <div className="pl-[260px] transition-all duration-300">
-        <Header key="main-header" />
+      <Sidebar mobileOpen={mobileSidebarOpen} onMobileClose={() => setMobileSidebarOpen(false)} />
+      <div
+        className="transition-all duration-300"
+        style={{ paddingLeft: isMobile ? 0 : "var(--sidebar-width, 260px)" }}
+      >
+        <Header key="main-header" onMenuToggle={() => setMobileSidebarOpen((prev) => !prev)} />
         <motion.main
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

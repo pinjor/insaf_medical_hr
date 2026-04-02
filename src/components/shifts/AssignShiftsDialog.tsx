@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -51,12 +50,20 @@ interface AssignShiftsDialogProps {
 export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogProps) => {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const [isMobile, setIsMobile] = useState(false);
   const { data: employees = [], isLoading: employeesLoading } = useEmployees();
   const { data: shiftTemplates = [], isLoading: templatesLoading } = useShiftTemplates();
   const bulkCreateShifts = useBulkCreateShifts();
   
   const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 640);
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const assignShiftsSchema = useMemo(
     () =>
       z
@@ -147,7 +154,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[95vw] sm:max-w-[600px] max-h-[90vh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Plus className="w-5 h-5" />
@@ -183,7 +190,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
           </div>
 
           {/* Date Range */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>{t("attendancePage.from")} *</Label>
               <Popover>
@@ -200,7 +207,10 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
                     {startDate ? format(startDate, "PPP") : <span>{t("shiftsPage.assignPickDate")}</span>}
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
+                <PopoverContent
+                  className={cn("p-0", isMobile ? "w-[calc(100vw-3rem)]" : "w-auto")}
+                  align="start"
+                >
                   <Calendar
                     mode="single"
                     selected={startDate}
@@ -230,7 +240,10 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
                     {endDate ? format(endDate, "PPP") : <span>{t("shiftsPage.assignPickDate")}</span>}
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
+                <PopoverContent
+                  className={cn("p-0", isMobile ? "w-[calc(100vw-3rem)]" : "w-auto")}
+                  align="start"
+                >
                   <Calendar
                     mode="single"
                     selected={endDate}
@@ -247,9 +260,9 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
 
           {/* Employee Selection */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <Label>{t("shiftsPage.assignEmployees")} *</Label>
-              <div className="flex gap-2">
+              <div className="flex gap-2 flex-wrap">
                 <Button
                   type="button"
                   variant="ghost"
@@ -284,7 +297,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
               />
             </div>
 
-            <div className="border rounded-lg p-4 max-h-[300px] overflow-y-auto">
+            <div className="border rounded-lg p-3 sm:p-4 max-h-[300px] overflow-y-auto">
               {employeesLoading ? (
                 <div className="flex items-center justify-center py-8">
                   <Loader2 className="w-6 h-6 animate-spin text-primary" />
@@ -298,7 +311,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
                   {filteredEmployees.map((employee) => (
                     <div
                       key={employee.id}
-                      className="flex items-center space-x-2 p-2 rounded-lg hover:bg-muted/50 transition-colors"
+                      className="flex items-start space-x-2 p-2 rounded-lg hover:bg-muted/50 transition-colors"
                     >
                       <Checkbox
                         id={`employee-${employee.id}`}
@@ -308,11 +321,11 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
                       />
                       <Label
                         htmlFor={`employee-${employee.id}`}
-                        className="flex-1 cursor-pointer font-normal"
+                        className="flex-1 cursor-pointer font-normal min-w-0"
                       >
                         <div className="flex flex-col">
-                          <span className="font-medium">{employee.full_name}</span>
-                          <span className="text-xs text-muted-foreground">
+                          <span className="font-medium break-words">{employee.full_name}</span>
+                          <span className="text-xs text-muted-foreground break-words">
                             {employee.department && `${employee.department}`}
                             {employee.department && employee.designation && " • "}
                             {employee.designation && `${employee.designation}`}
@@ -334,7 +347,7 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
             )}
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
             <Button
               type="button"
               variant="outline"

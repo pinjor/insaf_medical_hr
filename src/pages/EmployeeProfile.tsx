@@ -8,6 +8,7 @@ import { ProfileHeader } from "@/components/employee/ProfileHeader";
 import { PersonalInfo } from "@/components/employee/PersonalInfo";
 import { AttendanceHistory } from "@/components/employee/AttendanceHistory";
 import { LeaveBalance } from "@/components/employee/LeaveBalance";
+import { AssignedShifts } from "@/components/employee/AssignedShifts";
 import { ChangePassword } from "@/components/employee/ChangePassword";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEmployee } from "@/hooks/useEmployees";
@@ -62,7 +63,7 @@ const EmployeeProfile = () => {
         animate={{ opacity: 1, x: 0 }}
         className="mb-6"
       >
-        <Button variant="ghost" onClick={() => navigate("/employees")} className="gap-2">
+        <Button variant="ghost" onClick={() => navigate("/employees")} className="gap-2 w-full sm:w-auto justify-start">
           <ArrowLeft className="w-4 h-4" />
           {t("employeeProfile.backToEmployees")}
         </Button>
@@ -79,7 +80,7 @@ const EmployeeProfile = () => {
         className="mt-6"
       >
         <Tabs defaultValue="personal" className="w-full">
-          <TabsList className={`grid w-full ${isOwnProfile ? "grid-cols-4" : "grid-cols-3"} lg:w-auto lg:inline-grid`}>
+          <TabsList className={`grid w-full ${isOwnProfile ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3"} h-auto`}>
             <TabsTrigger value="personal">{t("employeeProfile.tabPersonal")}</TabsTrigger>
             {isOwnProfile && <TabsTrigger value="password">{t("employeeProfile.tabPassword")}</TabsTrigger>}
             <TabsTrigger value="attendance">{t("employeeProfile.tabAttendance")}</TabsTrigger>
@@ -97,7 +98,14 @@ const EmployeeProfile = () => {
           )}
 
           <TabsContent value="attendance" className="mt-6">
-            <AttendanceHistory employeeId={employee.id} />
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-1">
+                <AssignedShifts employeeId={employee.id} />
+              </div>
+              <div className="lg:col-span-2">
+                <AttendanceHistory employeeId={String(employee.id)} />
+              </div>
+            </div>
           </TabsContent>
 
           <TabsContent value="leave" className="mt-6">

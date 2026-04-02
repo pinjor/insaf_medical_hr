@@ -232,7 +232,16 @@
     "rejectionReasonPlaceholder": "এই অনুরোধ প্রত্যাখ্যানের কারণ লিখুন...",
     "rejectionReasonRequired": "প্রত্যাখ্যানের কারণ প্রয়োজন",
     "rejecting": "প্রত্যাখ্যান হচ্ছে...",
-    "rejectRequest": "অনুরোধ প্রত্যাখ্যান"
+    "rejectRequest": "অনুরোধ প্রত্যাখ্যান",
+    "submittedSuccess": "সংশোধনের অনুরোধ সফলভাবে জমা হয়েছে!",
+    "submitFailed": "সংশোধনের অনুরোধ জমা দিতে ব্যর্থ",
+    "approvedSuccess": "সংশোধনের অনুরোধ সফলভাবে অনুমোদিত হয়েছে!",
+    "approveFailed": "সংশোধনের অনুরোধ অনুমোদনে ব্যর্থ",
+    "rejectedSuccess": "সংশোধনের অনুরোধ প্রত্যাখ্যাত হয়েছে",
+    "rejectFailed": "সংশোধনের অনুরোধ প্রত্যাখ্যানে ব্যর্থ",
+    "cancelledSuccess": "সংশোধনের অনুরোধ বাতিল হয়েছে",
+    "cancelFailed": "সংশোধনের অনুরোধ বাতিলে ব্যর্থ",
+    "onTime": "সময়মতো"
   },
   "nav": {
     "dashboard": "ড্যাশবোর্ড",
@@ -251,6 +260,9 @@
     "reports": "রিপোর্ট",
     "reportsOverview": "সংক্ষিপ্ত বিবরণ",
     "reportsDepartments": "বিভাগসমূহ",
+    "shifts": "শিফট ও রোস্টার",
+    "shiftsMy": "আমার শিফট",
+    "shiftsTeam": "সব শিফট",
     "payroll": "বেতন ব্যবস্থাপনা",
     "payrollComponents": "বেতনের উপাদান",
     "payrollEmployeeSalaries": "কর্মচারী বেতন",
@@ -337,17 +349,6 @@
     "clockOutFailed": "ক্লক আউট ব্যর্থ হয়েছে",
     "updateSuccess": "উপস্থিতি সফলভাবে আপডেট হয়েছে!",
     "updateFailed": "উপস্থিতি আপডেট ব্যর্থ হয়েছে"
-  },
-  "attendanceCorrections": {
-    "submittedSuccess": "সংশোধনের অনুরোধ সফলভাবে জমা হয়েছে!",
-    "submitFailed": "সংশোধনের অনুরোধ জমা দিতে ব্যর্থ",
-    "approvedSuccess": "সংশোধনের অনুরোধ সফলভাবে অনুমোদিত হয়েছে!",
-    "approveFailed": "সংশোধনের অনুরোধ অনুমোদনে ব্যর্থ",
-    "rejectedSuccess": "সংশোধনের অনুরোধ প্রত্যাখ্যাত হয়েছে",
-    "rejectFailed": "সংশোধনের অনুরোধ প্রত্যাখ্যানে ব্যর্থ",
-    "cancelledSuccess": "সংশোধনের অনুরোধ বাতিল হয়েছে",
-    "cancelFailed": "সংশোধনের অনুরোধ বাতিলে ব্যর্থ",
-    "onTime": "সময়মতো"
   },
   "payrollToasts": {
     "componentSaved": "বেতন উপাদান সংরক্ষিত হয়েছে",

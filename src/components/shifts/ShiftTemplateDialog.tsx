@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -23,7 +23,8 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Loader2, Clock } from "lucide-react";
-import { useCreateShiftTemplate } from "@/hooks/useShifts";
+import { useCreateShiftTemplate, useUpdateShiftTemplate } from "@/hooks/useShifts";
+import type { ShiftTemplate } from "@/services/shifts";
 
 const templateSchemaFactory = (requiredText: string) =>
   z.object({
@@ -42,11 +43,13 @@ type TemplateFormData = {
 interface ShiftTemplateDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  editingTemplate?: ShiftTemplate | null;
 }
 
-export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogProps) => {
+export const ShiftTemplateDialog = ({ open, onOpenChange, editingTemplate }: ShiftTemplateDialogProps) => {
   const { t } = useTranslation();
   const createTemplate = useCreateShiftTemplate();
+  const updateTemplate = useUpdateShiftTemplate();
   const templateSchema = useMemo(() => templateSchemaFactory(t("shiftsPage.fieldRequired")), [t]);
   const {
     register,
@@ -65,18 +68,48 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
     },
   });
 
+  useEffect(() => {
+    if (!open) return;
+    if (editingTemplate) {
+      setValue("name", editingTemplate.name || "");
+      setValue("start_time", (editingTemplate.start_time || "09:00").slice(0, 5));
+      setValue("end_time", (editingTemplate.end_time || "17:00").slice(0, 5));
+      setValue("color", editingTemplate.color || "bg-primary");
+      return;
+    }
+    reset({
+      name: "",
+      start_time: "09:00",
+      end_time: "17:00",
+      color: "bg-primary",
+    });
+  }, [open, editingTemplate, reset, setValue]);
+
+  const isSaving = createTemplate.isPending || updateTemplate.isPending;
+
   const onSubmit = async (data: TemplateFormData) => {
     try {
       // Convert time to HH:MM:SS format for database
       const startTime = `${data.start_time}:00`;
       const endTime = `${data.end_time}:00`;
-
-      await createTemplate.mutateAsync({
-        name: data.name,
-        start_time: startTime,
-        end_time: endTime,
-        color: data.color,
-      });
+      if (editingTemplate?.id) {
+        await updateTemplate.mutateAsync({
+          id: editingTemplate.id,
+          payload: {
+            name: data.name,
+            start_time: startTime,
+            end_time: endTime,
+            color: data.color,
+          },
+        });
+      } else {
+        await createTemplate.mutateAsync({
+          name: data.name,
+          start_time: startTime,
+          end_time: endTime,
+          color: data.color,
+        });
+      }
 
       reset();
       onOpenChange(false);
@@ -96,11 +129,11 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="w-[95vw] sm:max-w-[500px] max-h-[90vh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Clock className="w-5 h-5" />
-            {t("shiftsPage.newTemplate")}
+            {editingTemplate ? t("common.edit") : t("shiftsPage.newTemplate")}
           </DialogTitle>
           <DialogDescription>
             {t("shiftsPage.subtitle")}
@@ -113,21 +146,21 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
               id="name"
               placeholder={t("shiftsPage.newTemplate")}
               {...register("name")}
-              disabled={createTemplate.isPending}
+              disabled={isSaving}
             />
             {errors.name && (
               <p className="text-sm text-destructive">{errors.name.message}</p>
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="start_time">{t("shiftsPage.templateStartTime")}</Label>
               <Input
                 id="start_time"
                 type="time"
                 {...register("start_time")}
-                disabled={createTemplate.isPending}
+                disabled={isSaving}
               />
               {errors.start_time && (
                 <p className="text-sm text-destructive">{errors.start_time.message}</p>
@@ -140,7 +173,7 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
                 id="end_time"
                 type="time"
                 {...register("end_time")}
-                disabled={createTemplate.isPending}
+                disabled={isSaving}
               />
               {errors.end_time && (
                 <p className="text-sm text-destructive">{errors.end_time.message}</p>
@@ -153,7 +186,7 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
             <Select
               value={watch("color")}
               onValueChange={(value) => setValue("color", value)}
-              disabled={createTemplate.isPending}
+              disabled={isSaving}
             >
               <SelectTrigger>
                 <SelectValue placeholder={t("shiftsPage.templateSelectColor")} />
@@ -168,7 +201,7 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
             </Select>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
             <Button
               type="button"
               variant="outline"
@@ -176,20 +209,20 @@ export const ShiftTemplateDialog = ({ open, onOpenChange }: ShiftTemplateDialogP
                 reset();
                 onOpenChange(false);
               }}
-              disabled={createTemplate.isPending}
+              disabled={isSaving}
             >
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={createTemplate.isPending}>
-              {createTemplate.isPending ? (
+            <Button type="submit" disabled={isSaving}>
+              {isSaving ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  {t("shiftsPage.templateCreating")}
+                  {editingTemplate ? `${t("common.update")}...` : t("shiftsPage.templateCreating")}
                 </>
               ) : (
                 <>
                   <Clock className="w-4 h-4 mr-2" />
-                  {t("shiftsPage.templateCreateBtn")}
+                  {editingTemplate ? t("common.update") : t("shiftsPage.templateCreateBtn")}
                 </>
               )}
             </Button>

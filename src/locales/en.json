@@ -232,7 +232,16 @@
     "rejectionReasonPlaceholder": "Please provide a reason for rejecting this request...",
     "rejectionReasonRequired": "Rejection reason is required",
     "rejecting": "Rejecting...",
-    "rejectRequest": "Reject Request"
+    "rejectRequest": "Reject Request",
+    "submittedSuccess": "Correction request submitted successfully!",
+    "submitFailed": "Failed to submit correction request",
+    "approvedSuccess": "Correction request approved successfully!",
+    "approveFailed": "Failed to approve correction request",
+    "rejectedSuccess": "Correction request rejected",
+    "rejectFailed": "Failed to reject correction request",
+    "cancelledSuccess": "Correction request cancelled",
+    "cancelFailed": "Failed to cancel correction request",
+    "onTime": "On Time"
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -251,6 +260,9 @@
     "reports": "Reports",
     "reportsOverview": "Overview",
     "reportsDepartments": "Departments",
+    "shifts": "Shifts & Roster",
+    "shiftsMy": "My Shifts",
+    "shiftsTeam": "All Shifts",
     "payroll": "Payroll Management",
     "payrollComponents": "Salary Components",
     "payrollEmployeeSalaries": "Employee Salaries",
@@ -337,17 +349,6 @@
     "clockOutFailed": "Failed to clock out",
     "updateSuccess": "Attendance updated successfully!",
     "updateFailed": "Failed to update attendance"
-  },
-  "attendanceCorrections": {
-    "submittedSuccess": "Correction request submitted successfully!",
-    "submitFailed": "Failed to submit correction request",
-    "approvedSuccess": "Correction request approved successfully!",
-    "approveFailed": "Failed to approve correction request",
-    "rejectedSuccess": "Correction request rejected",
-    "rejectFailed": "Failed to reject correction request",
-    "cancelledSuccess": "Correction request cancelled",
-    "cancelFailed": "Failed to cancel correction request",
-    "onTime": "On Time"
   },
   "payrollToasts": {
     "componentSaved": "Salary component saved",

@@ -41,6 +41,7 @@ export const PunchClock = () => {
   const [location, setLocation] = useState<GeolocationPosition | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [placeName, setPlaceName] = useState<string | null>(null);
+  const [showFullLocation, setShowFullLocation] = useState(false);
   const [currentShift, setCurrentShift] = useState<ShiftInfo | null>(null);
   
   const today = new Date().toISOString().split("T")[0];
@@ -316,6 +317,9 @@ export const PunchClock = () => {
   const workedHours = Math.floor(totalWorkedMs / (1000 * 60 * 60));
   const workedMinutes = Math.floor((totalWorkedMs % (1000 * 60 * 60)) / (1000 * 60));
 
+  const locationLabel = placeName || (location ? `${location.coords.latitude.toFixed(4)}, ${location.coords.longitude.toFixed(4)}` : "");
+  const isLongLocation = locationLabel.length > 52;
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -324,11 +328,11 @@ export const PunchClock = () => {
       className="bg-card rounded-xl shadow-card border border-border/50 overflow-hidden"
     >
       {/* Header */}
-      <div className="bg-gradient-to-r from-primary to-primary/80 p-6 text-primary-foreground">
-        <div className="flex items-center justify-between">
-          <div>
+      <div className="bg-gradient-to-r from-primary to-primary/80 p-4 sm:p-6 text-primary-foreground">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="min-w-0">
             <h3 className="text-lg font-semibold">{t("punchClock.title")}</h3>
-            <p className="text-primary-foreground/80 text-sm mt-1">
+            <p className="text-primary-foreground/80 text-sm mt-1 break-words">
               {formatDate(currentTime)}
             </p>
           </div>
@@ -348,7 +352,7 @@ export const PunchClock = () => {
         </div>
       </div>
 
-      <div className="p-6">
+      <div className="p-4 sm:p-6">
         {/* Real-time Clock Display */}
         <motion.div
           key={currentTime.getSeconds()}
@@ -356,7 +360,7 @@ export const PunchClock = () => {
           animate={{ scale: 1 }}
           className="text-center mb-6"
         >
-          <div className="text-5xl font-bold text-foreground font-mono tracking-wider">
+          <div className="text-3xl sm:text-4xl lg:text-5xl font-bold text-foreground font-mono tracking-wider break-all">
             {formatTime(currentTime)}
           </div>
         </motion.div>
@@ -370,7 +374,7 @@ export const PunchClock = () => {
               exit={{ opacity: 0, height: 0 }}
               className="mb-6"
             >
-              <div className="flex items-center justify-center gap-3 p-3 rounded-lg bg-primary/5 border border-primary/20">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-center gap-2 sm:gap-3 p-3 rounded-lg bg-primary/5 border border-primary/20 text-center sm:text-left">
                 <Briefcase className="w-4 h-4 text-primary" />
                 <span className="text-sm font-medium text-foreground">
                   {currentShift.name}
@@ -402,7 +406,7 @@ export const PunchClock = () => {
 
         {/* GPS Location */}
         <div className="mb-6">
-          <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 rounded-lg bg-muted/50">
             <div className="flex items-center gap-2">
               <MapPin className="w-4 h-4 text-muted-foreground" />
               <span className="text-sm text-muted-foreground">{t("punchClock.location")}:</span>
@@ -413,18 +417,31 @@ export const PunchClock = () => {
                 {t("punchClock.detecting")}
               </div>
             ) : locationError ? (
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-destructive">{locationError}</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm text-destructive break-words">{locationError}</span>
                 <Button variant="ghost" size="sm" onClick={getLocation}>
                   {t("common.retry")}
                 </Button>
               </div>
             ) : location ? (
-              <div className="flex items-center gap-3 text-sm">
-                <span className="flex items-center gap-2 text-success">
+              <div className="flex items-center gap-3 text-sm flex-wrap">
+                <span className="flex items-center gap-2 text-success min-w-0">
                   <CheckCircle2 className="w-4 h-4" />
-                  {placeName || `${location.coords.latitude.toFixed(4)}, ${location.coords.longitude.toFixed(4)}`}
+                  <span className={cn("break-words", !showFullLocation && isLongLocation && "line-clamp-1")}>
+                    {locationLabel}
+                  </span>
                 </span>
+                {isLongLocation && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => setShowFullLocation((prev) => !prev)}
+                  >
+                    {showFullLocation ? t("common.showLess") : t("common.showMore")}
+                  </Button>
+                )}
                 <span className="text-muted-foreground">
                   ±{Math.round(location.coords.accuracy)}m
                 </span>
@@ -447,7 +464,7 @@ export const PunchClock = () => {
             >
               <div className="p-4 rounded-lg bg-success/5 border border-success/20 text-center">
                 <p className="text-sm text-muted-foreground mb-1">{t("punchClock.timeWorkedToday")}</p>
-                <p className="text-2xl font-bold text-foreground">
+                <p className="text-xl sm:text-2xl font-bold text-foreground">
                   {workedHours}h {workedMinutes}m
                 </p>
               </div>
@@ -461,7 +478,7 @@ export const PunchClock = () => {
             onClick={handlePunch}
             disabled={clockInMutation.isPending || clockOutMutation.isPending || locationLoading || !currentEmployee}
             className={cn(
-              "w-full h-14 text-lg font-semibold transition-all duration-300",
+              "w-full h-12 sm:h-14 text-base sm:text-lg font-semibold transition-all duration-300",
               isPunchedIn
                 ? "bg-destructive hover:bg-destructive/90"
                 : "bg-success hover:bg-success/90"
@@ -498,7 +515,7 @@ export const PunchClock = () => {
                   key={record.id}
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
-                  className="flex items-center justify-between p-3 rounded-lg bg-muted/30"
+                  className="flex items-center justify-between gap-2 p-3 rounded-lg bg-muted/30"
                 >
                   <div className="flex items-center gap-2">
                     {record.punch_type === "in" ? (
@@ -510,7 +527,7 @@ export const PunchClock = () => {
                       {record.punch_type === "in" ? t("punchClock.punchIn") : t("punchClock.punchOut")}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
                     {(record.location_latitude && record.location_longitude) && (
                       <MapPin className="w-3 h-3 text-muted-foreground" />
                     )}

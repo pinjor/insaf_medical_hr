@@ -174,14 +174,14 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
       animate={{ opacity: 1, y: 0 }}
       className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 overflow-hidden"
     >
-      <div className="p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent">
+      <div className="p-4 sm:p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent">
         <h3 className="text-lg font-bold text-foreground">{t("attendanceCorrections.requestTitle")}</h3>
         <p className="text-sm text-muted-foreground mt-1">
           {t("attendanceCorrections.requestSubtitle")}
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="p-6 space-y-6">
+      <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-6">
         {/* Date Selection */}
         <div className="space-y-2">
           <Label htmlFor="date">{t("attendanceCorrections.selectDate")}</Label>
@@ -224,39 +224,39 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
             setCorrectedTime("");
             setRequestedStatus("");
           }}>
-            <div className="flex items-center space-x-2 p-3 border rounded-lg hover:bg-muted/50 cursor-pointer">
+            <div className="flex items-start space-x-2 p-3 border rounded-lg hover:bg-muted/50 cursor-pointer">
               <RadioGroupItem value="in_time" id="in_time" />
               <Label htmlFor="in_time" className="cursor-pointer flex-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">{t("attendanceCorrections.inTime")}</span>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                  <span className="font-medium break-words">{t("attendanceCorrections.inTime")}</span>
                   {currentClockIn && (
-                    <span className="text-sm text-muted-foreground">
+                    <span className="text-sm text-muted-foreground break-words">
                       {t("attendanceCorrections.current")}: {formatTimeForDisplay(currentClockIn)}
                     </span>
                   )}
                 </div>
               </Label>
             </div>
-            <div className="flex items-center space-x-2 p-3 border rounded-lg hover:bg-muted/50 cursor-pointer">
+            <div className="flex items-start space-x-2 p-3 border rounded-lg hover:bg-muted/50 cursor-pointer">
               <RadioGroupItem value="out_time" id="out_time" />
               <Label htmlFor="out_time" className="cursor-pointer flex-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">{t("attendanceCorrections.outTime")}</span>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                  <span className="font-medium break-words">{t("attendanceCorrections.outTime")}</span>
                   {currentClockOut && (
-                    <span className="text-sm text-muted-foreground">
+                    <span className="text-sm text-muted-foreground break-words">
                       {t("attendanceCorrections.current")}: {formatTimeForDisplay(currentClockOut)}
                     </span>
                   )}
                 </div>
               </Label>
             </div>
-            <div className="flex items-center space-x-2 p-3 border rounded-lg hover:bg-muted/50 cursor-pointer">
+            <div className="flex items-start space-x-2 p-3 border rounded-lg hover:bg-muted/50 cursor-pointer">
               <RadioGroupItem value="status" id="status" />
               <Label htmlFor="status" className="cursor-pointer flex-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">{t("common.status")}</span>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                  <span className="font-medium break-words">{t("common.status")}</span>
                   {currentStatus && (
-                    <span className="text-sm text-muted-foreground">
+                    <span className="text-sm text-muted-foreground break-words">
                       {t("attendanceCorrections.current")}: {statusOptions.find(s => s.value === currentStatus)?.label || currentStatus}
                     </span>
                   )}

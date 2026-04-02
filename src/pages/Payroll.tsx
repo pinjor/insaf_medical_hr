@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import {
   FileText,
   ListChecks,
   FileCheck2,
+  ChevronLeft,
   ChevronRight,
 } from "lucide-react";
 import { Mic, MicOff, X } from "lucide-react";
@@ -42,6 +43,7 @@ import {
 } from "@/hooks/usePayroll";
 import { payrollService } from "@/services/payroll";
 import { useTranslation } from "react-i18next";
+import { POPUP_TEMPLATE_CLASS } from "@/components/ui/popup-template";
 
 const Payroll = () => {
   const { t } = useTranslation();
@@ -143,6 +145,14 @@ const Payroll = () => {
     includeAttendance: false,
   });
   const [addRunOpen, setAddRunOpen] = useState(false);
+  const [runsPage, setRunsPage] = useState(1);
+  const [runsPerPage, setRunsPerPage] = useState(10);
+  const [componentsPage, setComponentsPage] = useState(1);
+  const [componentsPerPage, setComponentsPerPage] = useState(10);
+  const [employeeSalariesPage, setEmployeeSalariesPage] = useState(1);
+  const [employeeSalariesPerPage, setEmployeeSalariesPerPage] = useState(10);
+  const [payslipGroupsPage, setPayslipGroupsPage] = useState(1);
+  const [payslipGroupsPerPage, setPayslipGroupsPerPage] = useState(5);
 
   const { data: employees = [] } = useEmployees();
   const { data: components = [] } = usePayrollComponents(componentFilters);
@@ -161,6 +171,21 @@ const Payroll = () => {
   const importRuns = useImportPayrollRuns();
   const generateRunPayslips = useGeneratePayslipsForRun();
 
+  const totalRuns = runs.length;
+  const totalRunsPages = Math.max(1, Math.ceil(totalRuns / runsPerPage));
+  const paginatedRuns = useMemo(() => {
+    const start = (runsPage - 1) * runsPerPage;
+    return runs.slice(start, start + runsPerPage);
+  }, [runs, runsPage, runsPerPage]);
+
+  useEffect(() => {
+    setRunsPage(1);
+  }, [runFilters.search, runFilters.frequency, runFilters.status, runFilters.from, runFilters.to]);
+
+  useEffect(() => {
+    if (runsPage > totalRunsPages) setRunsPage(totalRunsPages);
+  }, [runsPage, totalRunsPages]);
+
   const resetComponentForm = () => {
     setComponentForm({
       name: "",
@@ -177,12 +202,45 @@ const Payroll = () => {
     const items = components
       .filter((c) => addSalaryComponentIds.includes(c.id))
       .map((c) => {
-    const valueText = c.calculation_type === "percentage" ? `${Number(c.value).toFixed(2)}%` : `৳${Number(c.value).toFixed(2)}`;
+        const sign = c.type === "earning" ? "+" : "−";
+        const valueText = c.calculation_type === "percentage" ? `${Number(c.value).toFixed(2)}%` : `৳${Number(c.value).toFixed(2)}`;
         const typeText = c.type === "earning" ? t("common.earning") : t("common.deduction");
-        return `${c.name} (${typeText}) - ${valueText}`;
+        return `${sign} ${c.name} (${typeText}) ${valueText}`;
       });
     return items.join(", ");
   }, [addSalaryComponentIds, components, t]);
+
+  const computeTotals = useCallback(
+    (baseAmount: number, selectedIds: string[], overrides?: Record<string, { checked: boolean; value: string }>) => {
+      let earnings = 0;
+      let deductions = 0;
+      for (const c of components) {
+        const isSelected =
+          overrides
+            ? Boolean(overrides[c.id]?.checked)
+            : selectedIds.includes(c.id);
+        if (!isSelected) continue;
+        // value can be overridden in edit mode
+        const overrideVal = overrides ? overrides[c.id]?.value : undefined;
+        const rawVal = overrideVal !== undefined && overrideVal !== "" ? Number(overrideVal) : Number(c.value || 0);
+        const amount =
+          c.calculation_type === "percentage"
+            ? (baseAmount * rawVal) / 100
+            : rawVal;
+        if (c.type === "earning") earnings += amount;
+        else deductions += amount;
+      }
+      const gross = baseAmount + earnings;
+      const net = baseAmount + earnings - deductions;
+      return {
+        earnings: Number(earnings.toFixed(2)),
+        deductions: Number(deductions.toFixed(2)),
+        gross: Number(gross.toFixed(2)),
+        net: Number(net.toFixed(2)),
+      };
+    },
+    [components]
+  );
 
 
   const componentMap = useMemo(
@@ -196,6 +254,86 @@ const Payroll = () => {
       `${s.full_name || ""} ${s.employee_id || ""}`.toLowerCase().includes(q)
     );
   }, [employeeSalaries, salarySearch]);
+
+  const totalComponentsPages = Math.max(1, Math.ceil(components.length / componentsPerPage));
+  const paginatedComponents = useMemo(() => {
+    const start = (componentsPage - 1) * componentsPerPage;
+    return components.slice(start, start + componentsPerPage);
+  }, [components, componentsPage, componentsPerPage]);
+
+  const totalEmployeeSalariesPages = Math.max(1, Math.ceil(employeeSalaryFiltered.length / employeeSalariesPerPage));
+  const paginatedEmployeeSalaries = useMemo(() => {
+    const start = (employeeSalariesPage - 1) * employeeSalariesPerPage;
+    return employeeSalaryFiltered.slice(start, start + employeeSalariesPerPage);
+  }, [employeeSalaryFiltered, employeeSalariesPage, employeeSalariesPerPage]);
+
+  const payslipGroups = useMemo(() => {
+    const runIdToGroup = new Map<string, { runId: string; title: string; payPeriod: string; payDate: string; items: any[]; totals: { net: number } }>();
+    const runTitleMap = new Map((runs as any[]).map((r: any) => [String(r.id), String(r.title || "")]));
+    for (const p of payslips as any[]) {
+      const runId = String(p.payroll_run_id || "");
+      if (!runIdToGroup.has(runId)) {
+        const rawTitle = runTitleMap.get(runId) || String(p.payroll_title || "");
+        const derivedTitle = rawTitle ? rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1) : "";
+        runIdToGroup.set(runId, {
+          runId,
+          title: derivedTitle || t("payroll.untitled"),
+          payPeriod: `${String(p.pay_period_start).slice(0, 10)} - ${String(p.pay_period_end).slice(0, 10)}`,
+          payDate: String(p.pay_date).slice(0, 10),
+          items: [],
+          totals: { net: 0 },
+        });
+      }
+      const g = runIdToGroup.get(runId)!;
+      g.items.push(p);
+      g.totals.net += Number(p.net_pay || 0);
+    }
+    return Array.from(runIdToGroup.values());
+  }, [payslips, runs, t]);
+
+  const totalPayslipGroupPages = Math.max(1, Math.ceil(payslipGroups.length / payslipGroupsPerPage));
+  const paginatedPayslipGroups = useMemo(() => {
+    const start = (payslipGroupsPage - 1) * payslipGroupsPerPage;
+    return payslipGroups.slice(start, start + payslipGroupsPerPage);
+  }, [payslipGroups, payslipGroupsPage, payslipGroupsPerPage]);
+
+  const getPageItems = (current: number, total: number): Array<number | "ellipsis"> => {
+    const pages: Array<number | "ellipsis"> = [];
+    if (total <= 7) {
+      for (let i = 1; i <= total; i++) pages.push(i);
+      return pages;
+    }
+    pages.push(1);
+    if (current <= 3) {
+      pages.push(2, 3, 4, "ellipsis", total);
+    } else if (current >= total - 2) {
+      pages.push("ellipsis", total - 3, total - 2, total - 1, total);
+    } else {
+      pages.push("ellipsis", current - 1, current, current + 1, "ellipsis", total);
+    }
+    return pages;
+  };
+
+  useEffect(() => {
+    setComponentsPage(1);
+  }, [componentFilters.search, componentFilters.type, componentFilters.calculationType, componentFilters.status]);
+  useEffect(() => {
+    if (componentsPage > totalComponentsPages) setComponentsPage(totalComponentsPages);
+  }, [componentsPage, totalComponentsPages]);
+
+  useEffect(() => {
+    setEmployeeSalariesPage(1);
+  }, [salarySearch]);
+  useEffect(() => {
+    if (employeeSalariesPage > totalEmployeeSalariesPages) setEmployeeSalariesPage(totalEmployeeSalariesPages);
+  }, [employeeSalariesPage, totalEmployeeSalariesPages]);
+
+  useEffect(() => {
+    setPayslipGroupsPage(1);
+  }, [payslipFilters.search, payslipFilters.status, payslipFilters.from, payslipFilters.to, payslipGroups.length]);
+  useEffect(() => {
+    if (payslipGroupsPage > totalPayslipGroupPages) setPayslipGroupsPage(totalPayslipGroupPages);
+  }, [payslipGroupsPage, totalPayslipGroupPages]);
 
   // Ensure base /payroll redirects to default section
   useEffect(() => {
@@ -218,7 +356,7 @@ const Payroll = () => {
       {tab === "components" && (
         <div className="space-y-4">
           <Card>
-            <CardContent className="pt-6 grid grid-cols-1 md:grid-cols-4 gap-3">
+            <CardContent className="pt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <Input
                 placeholder={t("payroll.searchComponents")}
                 value={componentFilters.search}
@@ -250,8 +388,8 @@ const Payroll = () => {
               </Select>
             </CardContent>
           </Card>
-          <div className="flex justify-end">
-            <Button className="gradient-primary text-primary-foreground shadow-glow" onClick={() => {
+          <div className="flex justify-stretch sm:justify-end">
+            <Button className="gradient-primary text-primary-foreground shadow-glow w-full sm:w-auto" onClick={() => {
               setEditingComponentId(null);
               resetComponentForm();
               setCreateComponentOpen(true);
@@ -264,9 +402,9 @@ const Payroll = () => {
             setCreateComponentOpen(open);
             if (!open) setEditingComponentId(null);
           }}>
-            <DialogContent className="max-w-2xl border-2 border-border/50 bg-gradient-to-br from-primary/5 via-card to-card/80 shadow-2xl">
+            <DialogContent className={`${POPUP_TEMPLATE_CLASS} max-h-[90vh] border-2 border-border/50 bg-gradient-to-br from-primary/5 via-card to-card/80 shadow-2xl`}>
               <DialogHeader>
-                <DialogTitle className="text-xl font-bold">
+                <DialogTitle className="text-lg sm:text-xl font-bold break-words pr-8">
                   {editingComponentId ? t("payroll.editSalaryComponent") : t("payroll.addSalaryComponent")}
                 </DialogTitle>
               </DialogHeader>
@@ -286,7 +424,7 @@ const Payroll = () => {
                     value={componentForm.type}
                     onValueChange={(v) => setComponentForm((p) => ({ ...p, type: v }))}
                   >
-                    <SelectTrigger className="rounded-xl"><SelectValue placeholder={t("common.selectType")} /></SelectTrigger>
+                    <SelectTrigger className="rounded-xl w-full"><SelectValue placeholder={t("common.selectType")} /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="earning">{t("common.earning")}</SelectItem>
                       <SelectItem value="deduction">{t("common.deduction")}</SelectItem>
@@ -299,7 +437,7 @@ const Payroll = () => {
                     value={componentForm.calculation_type}
                     onValueChange={(v) => setComponentForm((p) => ({ ...p, calculation_type: v }))}
                   >
-                    <SelectTrigger className="rounded-xl"><SelectValue placeholder={t("common.selectCalculation")} /></SelectTrigger>
+                    <SelectTrigger className="rounded-xl w-full"><SelectValue placeholder={t("common.selectCalculation")} /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="fixed">{t("common.fixedAmount")}</SelectItem>
                       <SelectItem value="percentage">{t("common.percentage")}</SelectItem>
@@ -326,10 +464,10 @@ const Payroll = () => {
                   />
                 </div>
               </div>
-              <DialogFooter className="gap-2">
-                <Button variant="outline" onClick={resetComponentForm}>{t("common.reset")}</Button>
+              <DialogFooter className="gap-2 flex-col-reverse sm:flex-row pt-1">
+                <Button variant="outline" onClick={resetComponentForm} className="w-full sm:w-auto">{t("common.reset")}</Button>
                 <Button
-                  className="gradient-primary text-primary-foreground shadow-glow"
+                  className="gradient-primary text-primary-foreground shadow-glow w-full sm:w-auto"
                   disabled={
                     !componentForm.name.trim() ||
                     !componentForm.value ||
@@ -360,13 +498,13 @@ const Payroll = () => {
           <Card>
             <CardHeader><CardTitle>{t("payroll.salaryComponents")}</CardTitle></CardHeader>
             <CardContent className="space-y-2">
-              {components.map((c) => (
-                <div key={c.id} className="flex items-center justify-between border rounded-md p-3">
-                  <div>
+              {paginatedComponents.map((c) => (
+                <div key={c.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border rounded-md p-3">
+                  <div className="min-w-0">
                     <p className="font-medium">{c.name}</p>
-                    <p className="text-sm text-muted-foreground">{c.description || "-"}</p>
+                    <p className="text-sm text-muted-foreground break-words">{c.description || "-"}</p>
                   </div>
-                  <div className="flex gap-2 items-center">
+                  <div className="flex gap-2 items-center flex-wrap">
                     <Badge className={c.type === "earning" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>
                       {c.type}
                     </Badge>
@@ -382,6 +520,7 @@ const Payroll = () => {
                       type="button"
                       size="icon"
                       variant="ghost"
+                      className="order-last sm:order-none"
                       onClick={() => {
                         // Always sync latest data into form before opening
                         setEditingComponentId(c.id);
@@ -424,6 +563,60 @@ const Payroll = () => {
                   </div>
                 </div>
               ))}
+              {components.length > 0 && (
+                <div className="pt-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="text-sm text-muted-foreground">
+                    {t("common.showing")}{" "}
+                    <span className="font-semibold text-foreground">{(componentsPage - 1) * componentsPerPage + 1}</span> {t("common.to")}{" "}
+                    <span className="font-semibold text-foreground">{Math.min(componentsPage * componentsPerPage, components.length)}</span> {t("common.of")}{" "}
+                    <span className="font-semibold text-foreground">{components.length}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={componentsPerPage.toString()}
+                      onValueChange={(value) => {
+                        setComponentsPerPage(Number(value));
+                        setComponentsPage(1);
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-[110px] text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="5">{t("common.perPage", { n: 5 })}</SelectItem>
+                        <SelectItem value="10">{t("common.perPage", { n: 10 })}</SelectItem>
+                        <SelectItem value="20">{t("common.perPage", { n: 20 })}</SelectItem>
+                        <SelectItem value="50">{t("common.perPage", { n: 50 })}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button variant="outline" size="sm" className="gap-1" onClick={() => setComponentsPage((p) => Math.max(1, p - 1))} disabled={componentsPage === 1}>
+                      <ChevronLeft className="w-4 h-4" />
+                      <span className="hidden sm:inline">{t("common.previous")}</span>
+                    </Button>
+                    <div className="flex items-center gap-1">
+                      {getPageItems(componentsPage, totalComponentsPages).map((page, index) =>
+                        page === "ellipsis" ? (
+                          <span key={`comp-ellipsis-${index}`} className="flex h-9 w-9 items-center justify-center text-muted-foreground">...</span>
+                        ) : (
+                          <Button
+                            key={`comp-page-${page}`}
+                            variant={componentsPage === page ? "default" : "outline"}
+                            size="sm"
+                            className="min-w-[2.5rem]"
+                            onClick={() => setComponentsPage(page)}
+                          >
+                            {page}
+                          </Button>
+                        )
+                      )}
+                    </div>
+                    <Button variant="outline" size="sm" className="gap-1" onClick={() => setComponentsPage((p) => Math.min(totalComponentsPages, p + 1))} disabled={componentsPage === totalComponentsPages}>
+                      <span className="hidden sm:inline">{t("common.next")}</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -434,18 +627,93 @@ const Payroll = () => {
           <Card>
             <CardHeader><CardTitle>{t("payroll.employeeSalaries")}</CardTitle></CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex flex-col md:flex-row gap-3">
+              <div className="flex flex-col lg:flex-row lg:items-center gap-3">
                 <Input
                   placeholder={t("payroll.searchEllipsis")}
                   value={salarySearch}
                   onChange={(e) => setSalarySearch(e.target.value)}
+                  className="lg:flex-1"
                 />
-                <Button className="gradient-primary text-primary-foreground shadow-glow" onClick={() => setAddSalaryOpen(true)}>
+                <Button className="gradient-primary text-primary-foreground shadow-glow w-full sm:w-auto lg:ml-auto" onClick={() => setAddSalaryOpen(true)}>
                   <Plus className="w-4 h-4 mr-1" />
                   {t("payroll.addSalary")}
                 </Button>
               </div>
-              <div className="overflow-auto border rounded-md">
+              <div className="lg:hidden space-y-3">
+                {paginatedEmployeeSalaries.map((s: any, idx: number) => (
+                  <div key={s.id} className="border rounded-md p-3 space-y-3 bg-card">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold break-words">{s.full_name}</p>
+                        <p className="text-xs text-muted-foreground">#{(employeeSalariesPage - 1) * employeeSalariesPerPage + idx + 1}</p>
+                      </div>
+                      <Badge className={s.status === "active" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}>
+                        {s.status === "active" ? t("common.active") : t("common.inactive")}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      <div>
+                        <p className="text-muted-foreground">{t("payroll.basicSalary")}</p>
+                        <p className="font-semibold">{Number(s.basic_salary || 0).toFixed(2)}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">{t("common.createdAt")}</p>
+                        <p className="font-medium">{String(s.created_at || "").slice(0, 10)}</p>
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground text-sm mb-1">{t("payroll.componentsColumn")}</p>
+                      <div className="flex flex-wrap gap-1">
+                        {(s.components || []).slice(0, 6).map((sc: any) => (
+                          <Badge
+                            key={sc.id}
+                            className={sc.type === "earning" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}
+                          >
+                            {componentMap.get(sc.component_id)?.name || sc.component_name}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button size="icon" variant="ghost" onClick={() => { setSelectedSalary(s); setViewSalaryOpen(true); }}>
+                        <Eye className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => {
+                          setSelectedSalary(s);
+                          setEditSalaryForm({
+                            id: s.id,
+                            employee_id: s.employee_id,
+                            basic_salary: String(Number(s.basic_salary || 0)),
+                            status: s.status || "active",
+                            notes: s.notes || "Salary setup for employee",
+                          });
+                          const activeComponents = components.filter((c) => c.is_active);
+                          const existingAssigned = (s.components || []) as any[];
+                          const initial: Record<string, { checked: boolean; value: string }> = {};
+                          for (const c of activeComponents) {
+                            const found = existingAssigned.find((x: any) => x.component_id === c.id);
+                            initial[c.id] = {
+                              checked: !!found,
+                              value: found && found.value != null && found.value !== "" ? String(Number(found.value)) : "",
+                            };
+                          }
+                          setEditComponentStates(initial);
+                          setEditSalaryOpen(true);
+                        }}
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button size="icon" variant="ghost" onClick={() => deleteEmployeeSalary.mutate(s.id)}>
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden lg:block overflow-auto border rounded-md">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/40">
                     <tr>
@@ -459,9 +727,9 @@ const Payroll = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {employeeSalaryFiltered.map((s: any, idx: number) => (
+                    {paginatedEmployeeSalaries.map((s: any, idx: number) => (
                       <tr key={s.id} className="border-t">
-                        <td className="p-3">{idx + 1}</td>
+                        <td className="p-3">{(employeeSalariesPage - 1) * employeeSalariesPerPage + idx + 1}</td>
                         <td className="p-3">{s.full_name}</td>
                         <td className="p-3">{Number(s.basic_salary || 0).toFixed(2)}</td>
                         <td className="p-3">
@@ -529,11 +797,65 @@ const Payroll = () => {
                   </tbody>
                 </table>
               </div>
+              {employeeSalaryFiltered.length > 0 && (
+                <div className="pt-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="text-sm text-muted-foreground">
+                    {t("common.showing")}{" "}
+                    <span className="font-semibold text-foreground">{(employeeSalariesPage - 1) * employeeSalariesPerPage + 1}</span> {t("common.to")}{" "}
+                    <span className="font-semibold text-foreground">{Math.min(employeeSalariesPage * employeeSalariesPerPage, employeeSalaryFiltered.length)}</span> {t("common.of")}{" "}
+                    <span className="font-semibold text-foreground">{employeeSalaryFiltered.length}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={employeeSalariesPerPage.toString()}
+                      onValueChange={(value) => {
+                        setEmployeeSalariesPerPage(Number(value));
+                        setEmployeeSalariesPage(1);
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-[110px] text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="5">{t("common.perPage", { n: 5 })}</SelectItem>
+                        <SelectItem value="10">{t("common.perPage", { n: 10 })}</SelectItem>
+                        <SelectItem value="20">{t("common.perPage", { n: 20 })}</SelectItem>
+                        <SelectItem value="50">{t("common.perPage", { n: 50 })}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button variant="outline" size="sm" className="gap-1" onClick={() => setEmployeeSalariesPage((p) => Math.max(1, p - 1))} disabled={employeeSalariesPage === 1}>
+                      <ChevronLeft className="w-4 h-4" />
+                      <span className="hidden sm:inline">{t("common.previous")}</span>
+                    </Button>
+                    <div className="flex items-center gap-1">
+                      {getPageItems(employeeSalariesPage, totalEmployeeSalariesPages).map((page, index) =>
+                        page === "ellipsis" ? (
+                          <span key={`sal-ellipsis-${index}`} className="flex h-9 w-9 items-center justify-center text-muted-foreground">...</span>
+                        ) : (
+                          <Button
+                            key={`sal-page-${page}`}
+                            variant={employeeSalariesPage === page ? "default" : "outline"}
+                            size="sm"
+                            className="min-w-[2.5rem]"
+                            onClick={() => setEmployeeSalariesPage(page)}
+                          >
+                            {page}
+                          </Button>
+                        )
+                      )}
+                    </div>
+                    <Button variant="outline" size="sm" className="gap-1" onClick={() => setEmployeeSalariesPage((p) => Math.min(totalEmployeeSalariesPages, p + 1))} disabled={employeeSalariesPage === totalEmployeeSalariesPages}>
+                      <span className="hidden sm:inline">{t("common.next")}</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 
           <Dialog open={addSalaryOpen} onOpenChange={setAddSalaryOpen}>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className={POPUP_TEMPLATE_CLASS}>
               <DialogHeader><DialogTitle>{t("payroll.addEmployeeSalary")}</DialogTitle></DialogHeader>
               <div className="space-y-4">
                 <div className="space-y-1.5">
@@ -542,7 +864,7 @@ const Payroll = () => {
                     value={salaryForm.employee_id}
                     onValueChange={(v) => setSalaryForm((p) => ({ ...p, employee_id: v }))}
                   >
-                    <SelectTrigger className="h-10"><SelectValue placeholder={t("common.selectEmployee")} /></SelectTrigger>
+                    <SelectTrigger className="h-10 w-full"><SelectValue placeholder={t("common.selectEmployee")} /></SelectTrigger>
                     <SelectContent>
                       {employees.map((e) => (
                         <SelectItem key={e.id} value={e.id}>{e.full_name} ({e.employee_id})</SelectItem>
@@ -570,7 +892,7 @@ const Payroll = () => {
                         key={c.id}
                         className={c.type === "earning" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}
                       >
-                        {c.name}
+                        {c.type === "earning" ? "+ " : "− "}{c.name}
                         <button
                           type="button"
                           className="ml-1 hover:opacity-80"
@@ -585,17 +907,18 @@ const Payroll = () => {
                     ))}
                   </div>
                 {/* Search + voice */}
-                <div className="flex gap-2">
+                <div className="relative">
                   <Input
                     placeholder={t("payroll.searchComponentsVoice")}
                     value={addComponentSearch}
                     onChange={(e) => setAddComponentSearch(e.target.value)}
-                    className="h-9"
+                    className="h-9 pr-10"
                   />
                   <Button
                     type="button"
-                    variant="outline"
-                    className="h-9 px-2"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
                     onClick={() => startVoiceSearch("add")}
                     title={t("payroll.voiceSearch")}
                   >
@@ -623,9 +946,12 @@ const Payroll = () => {
                           }}
                         />
                         <span className="flex-1">
+                          <span className={c.type === "earning" ? "text-success" : "text-destructive"}>
+                            {c.type === "earning" ? "+" : "−"}
+                          </span>{" "}
                           {c.name}{" "}
                           <span className="text-muted-foreground">
-                            ({c.type}) · {c.calculation_type === "percentage" ? `${c.value}%` : `৳${c.value}`}
+                            ({c.calculation_type === "percentage" ? `${c.value}%` : `৳${c.value}`})
                           </span>
                         </span>
                       </label>
@@ -635,7 +961,7 @@ const Payroll = () => {
                 <div className="space-y-1.5">
                   <Label className="font-medium">{t("payroll.isActive")}</Label>
                   <Select value={salaryForm.status} onValueChange={(v) => setSalaryForm((p) => ({ ...p, status: v }))}>
-                    <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-10 w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="active">{t("common.yes")}</SelectItem>
                       <SelectItem value="inactive">{t("common.no")}</SelectItem>
@@ -644,16 +970,44 @@ const Payroll = () => {
                 </div>
                 <div className="space-y-1.5">
                   <Label className="font-medium">{t("common.notes")}</Label>
-                  <Input
+                  <Textarea
                     className="h-10"
                     value={salaryForm.notes}
                     onChange={(e) => setSalaryForm((p) => ({ ...p, notes: e.target.value }))}
                     placeholder={t("payroll.placeholderSalaryNotes")}
+                    rows={3}
                   />
                 </div>
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setAddSalaryOpen(false)}>{t("common.cancel")}</Button>
+              {/* Live totals preview */}
+              <div className="rounded-md border p-3 bg-muted/30 mt-2">
+                {(() => {
+                  const base = Number(salaryForm.basic_salary || 0);
+                  const totals = computeTotals(base, addSalaryComponentIds);
+                  return (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+                      <div>
+                        <p className="text-muted-foreground">{t("payroll.basicSalary")}</p>
+                        <p className="font-semibold">৳{base.toFixed(2)}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">{t("payroll.earnings")}</p>
+                        <p className="font-semibold text-success">+ ৳{totals.earnings.toFixed(2)}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">{t("payroll.deductions")}</p>
+                        <p className="font-semibold text-destructive">− ৳{totals.deductions.toFixed(2)}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">{t("payroll.netPay")}</p>
+                        <p className="font-bold text-primary">৳{totals.net.toFixed(2)}</p>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+              <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
+                <Button variant="outline" onClick={() => setAddSalaryOpen(false)} className="w-full sm:w-auto">{t("common.cancel")}</Button>
                 <Button
                   onClick={async () => {
                     if (!salaryForm.employee_id) return;
@@ -668,6 +1022,7 @@ const Payroll = () => {
                     setAddSalaryComponentIds([]);
                     setAddSalaryOpen(false);
                   }}
+                  className="w-full sm:w-auto"
                 >
                   {t("common.save")}
                 </Button>
@@ -676,7 +1031,7 @@ const Payroll = () => {
           </Dialog>
 
           <Dialog open={viewSalaryOpen} onOpenChange={setViewSalaryOpen}>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className={POPUP_TEMPLATE_CLASS}>
               <DialogHeader><DialogTitle>{t("payroll.viewEmployeeSalary")}</DialogTitle></DialogHeader>
               {selectedSalary && (
                 <div className="space-y-3">
@@ -711,14 +1066,14 @@ const Payroll = () => {
                   </div>
                 </div>
               )}
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setViewSalaryOpen(false)}>{t("common.cancel")}</Button>
+              <DialogFooter className="flex-col sm:flex-row gap-2">
+                <Button variant="outline" onClick={() => setViewSalaryOpen(false)} className="w-full sm:w-auto">{t("common.cancel")}</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
 
           <Dialog open={editSalaryOpen} onOpenChange={setEditSalaryOpen}>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className={POPUP_TEMPLATE_CLASS}>
               <DialogHeader><DialogTitle>{t("payroll.editEmployeeSalary")}</DialogTitle></DialogHeader>
               <div className="space-y-3">
                 <div>
@@ -742,7 +1097,7 @@ const Payroll = () => {
                           key={c.id}
                           className={c.type === "earning" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}
                         >
-                          {c.name}
+                          {c.type === "earning" ? "+ " : "− "}{c.name}
                           <button
                             type="button"
                             className="ml-1 hover:opacity-80"
@@ -760,17 +1115,18 @@ const Payroll = () => {
                       ))}
                   </div>
                   {/* Search + voice */}
-                  <div className="flex gap-2 mb-2">
+                  <div className="relative mb-2">
                     <Input
                       placeholder={t("payroll.searchComponentsVoice")}
                       value={editComponentSearch}
                       onChange={(e) => setEditComponentSearch(e.target.value)}
-                      className="h-9"
+                      className="h-9 pr-10"
                     />
                     <Button
                       type="button"
-                      variant="outline"
-                      className="h-9 px-2"
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
                       onClick={() => startVoiceSearch("edit")}
                       title={t("payroll.voiceSearch")}
                     >
@@ -787,9 +1143,10 @@ const Payroll = () => {
                       .map((c) => {
                         const st = editComponentStates[c.id] || { checked: false, value: "" };
                         return (
-                          <div key={c.id} className="flex items-center gap-3 text-sm">
+                          <div key={c.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-sm rounded-md border p-2">
                             <input
                               type="checkbox"
+                              className="mt-1"
                               checked={!!st.checked}
                               onChange={(e) => {
                                 const checked = e.target.checked;
@@ -799,26 +1156,28 @@ const Payroll = () => {
                                 }));
                               }}
                             />
-                            <div className="flex-1">
-                              <span className="font-medium">{c.name}</span>{" "}
-                              <span className="text-muted-foreground">
-                                ({c.type}) · {c.calculation_type === "percentage" ? `${Number(c.value).toFixed(2)}%` : `৳${Number(c.value).toFixed(2)}`}
-                              </span>
+                            <div className="min-w-0">
+                              <p className="font-medium break-words">{c.name}</p>
+                              <p className="text-muted-foreground break-words">
+                                ({c.calculation_type === "percentage" ? `${Number(c.value).toFixed(2)}%` : `৳${Number(c.value).toFixed(2)}`})
+                              </p>
                             </div>
-                            <Input
-                              placeholder={c.calculation_type === "percentage" ? t("payroll.overridePercent") : t("payroll.overrideTaka")}
-                              type="number"
-                              value={st.value}
-                              onChange={(e) => {
-                                const v = e.target.value;
-                                setEditComponentStates((prev) => ({
-                                  ...prev,
-                                  [c.id]: { checked: prev[c.id]?.checked ?? false, value: v },
-                                }));
-                              }}
-                              className="h-8 w-36"
-                              disabled={!st.checked}
-                            />
+                            <div className="col-span-2">
+                              <Input
+                                placeholder={c.calculation_type === "percentage" ? t("payroll.overridePercent") : t("payroll.overrideTaka")}
+                                type="number"
+                                value={st.value}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setEditComponentStates((prev) => ({
+                                    ...prev,
+                                    [c.id]: { checked: prev[c.id]?.checked ?? false, value: v },
+                                  }));
+                                }}
+                                className="h-8 w-full sm:w-36"
+                                disabled={!st.checked}
+                              />
+                            </div>
                           </div>
                         );
                       })}
@@ -839,8 +1198,8 @@ const Payroll = () => {
                   <Input value={editSalaryForm.notes} onChange={(e) => setEditSalaryForm((p) => ({ ...p, notes: e.target.value }))} />
                 </div>
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setEditSalaryOpen(false)}>{t("common.cancel")}</Button>
+              <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
+                <Button variant="outline" onClick={() => setEditSalaryOpen(false)} className="w-full sm:w-auto">{t("common.cancel")}</Button>
                 <Button
                   onClick={async () => {
                     // Build components payload from current edit selections
@@ -862,6 +1221,7 @@ const Payroll = () => {
                     });
                     setEditSalaryOpen(false);
                   }}
+                  className="w-full sm:w-auto"
                 >
                   {t("common.update")}
                 </Button>
@@ -935,25 +1295,26 @@ const Payroll = () => {
 
         {tab === "runs" && (
         <div className="space-y-6">
-          <div className="pt-2 flex flex-col md:flex-row gap-3">
-            <Input placeholder={t("payroll.searchRuns")} value={runFilters.search} onChange={(e) => setRunFilters((p) => ({ ...p, search: e.target.value }))} />
-            <Select value={runFilters.frequency} onValueChange={(v) => setRunFilters((p) => ({ ...p, frequency: v }))}>
-              <SelectTrigger className="md:w-[180px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t("payroll.allFrequency")}</SelectItem>
-                <SelectItem value="weekly">{t("payroll.weekly")}</SelectItem>
-                <SelectItem value="biweekly">{t("payroll.biweekly")}</SelectItem>
-                <SelectItem value="monthly">{t("common.monthly")}</SelectItem>
-              </SelectContent>
-            </Select>
-            <div className="flex-1" />
-            <Button className="gradient-primary text-primary-foreground shadow-glow" onClick={() => setAddRunOpen(true)}>
+          <div className="pt-2 flex flex-col lg:flex-row lg:items-center gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+              <Input placeholder={t("payroll.searchRuns")} value={runFilters.search} onChange={(e) => setRunFilters((p) => ({ ...p, search: e.target.value }))} />
+              <Select value={runFilters.frequency} onValueChange={(v) => setRunFilters((p) => ({ ...p, frequency: v }))}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("payroll.allFrequency")}</SelectItem>
+                  <SelectItem value="weekly">{t("payroll.weekly")}</SelectItem>
+                  <SelectItem value="biweekly">{t("payroll.biweekly")}</SelectItem>
+                  <SelectItem value="monthly">{t("common.monthly")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Button className="gradient-primary text-primary-foreground shadow-glow w-full sm:w-auto lg:ml-auto" onClick={() => setAddRunOpen(true)}>
               <Plus className="w-4 h-4 mr-1" /> {t("payroll.addPayrollRun")}
             </Button>
           </div>
 
           <Dialog open={addRunOpen} onOpenChange={setAddRunOpen}>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className={POPUP_TEMPLATE_CLASS}>
               <DialogHeader>
                 <DialogTitle>{t("payroll.addPayrollRun")}</DialogTitle>
                 <DialogDescription>
@@ -976,7 +1337,7 @@ const Payroll = () => {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <Label>{t("payroll.payPeriodStart")} <span className="text-destructive">*</span></Label>
                     <Input type="date" value={runForm.pay_period_start} onChange={(e) => setRunForm((p) => ({ ...p, pay_period_start: e.target.value }))} />
@@ -986,7 +1347,7 @@ const Payroll = () => {
                     <Input type="date" value={runForm.pay_period_end} onChange={(e) => setRunForm((p) => ({ ...p, pay_period_end: e.target.value }))} />
                   </div>
                 </div>
-              <div className="flex items-center justify-between rounded-md border p-3">
+              <div className="flex items-start sm:items-center justify-between gap-3 rounded-md border p-3">
                 <div>
                   <Label className="block">{t("payroll.includeAttendanceCalc")}</Label>
                   <div className="text-xs text-muted-foreground mt-1">
@@ -1007,10 +1368,10 @@ const Payroll = () => {
                   <Textarea placeholder={t("common.notes")} value={runForm.notes} onChange={(e) => setRunForm((p) => ({ ...p, notes: e.target.value }))} />
                 </div>
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setAddRunOpen(false)}>{t("common.cancel")}</Button>
+              <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
+                <Button variant="outline" onClick={() => setAddRunOpen(false)} className="w-full sm:w-auto">{t("common.cancel")}</Button>
                 <Button
-                  className="gradient-primary text-primary-foreground shadow-glow"
+                  className="w-full sm:w-auto gradient-primary text-primary-foreground shadow-glow"
                   onClick={async () => {
                     if (!runForm.title || !runForm.pay_period_start || !runForm.pay_period_end || !runForm.pay_date) return;
                     try {
@@ -1041,7 +1402,65 @@ const Payroll = () => {
 
           <div className="space-y-3">
             <h2 className="text-lg font-semibold">{t("payroll.runsTitle")}</h2>
-            <div className="overflow-auto border rounded-md">
+            <div className="lg:hidden space-y-3">
+              {paginatedRuns.map((r, idx) => (
+                <div key={r.id} className="border rounded-md p-3 bg-card space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold break-words">{r.title}</p>
+                      <p className="text-xs text-muted-foreground">#{(runsPage - 1) * runsPerPage + idx + 1}</p>
+                    </div>
+                    <Badge className={r.status === "completed" ? "bg-success/10 text-success" : "bg-info/10 text-info"}>
+                      {r.status === "completed" ? t("payroll.completed") : r.status}
+                    </Badge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <p className="text-muted-foreground">{t("common.frequency")}</p>
+                      <p className="font-medium">{r.frequency?.charAt(0).toUpperCase() + r.frequency?.slice(1)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">{t("payroll.payDateLabel")}</p>
+                      <p className="font-medium">{String(r.pay_date).slice(0, 10)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">{t("payroll.grossPay")}</p>
+                      <p className="font-semibold text-success">{Number(r.gross_pay).toFixed(2)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">{t("payroll.netPay")}</p>
+                      <p className="font-semibold text-primary">{Number(r.net_pay).toFixed(2)}</p>
+                    </div>
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    <p>{String(r.pay_period_start).slice(0, 10)}</p>
+                    <p>{t("common.to")} {String(r.pay_period_end).slice(0, 10)}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button size="icon" variant="ghost" onClick={() => navigate(`/payroll/run/${r.id}`)}>
+                      <Eye className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={async () => {
+                        try {
+                          await generateRunPayslips.mutateAsync(r.id as string);
+                          navigate(`/payroll/payslips?runId=${r.id}`);
+                        } catch {}
+                      }}
+                      title={t("payroll.generatePayslipsTitle")}
+                    >
+                      <FileText className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              {runs.length === 0 && (
+                <div className="p-6 text-center text-muted-foreground border rounded-md">{t("payroll.noRunsYet")}</div>
+              )}
+            </div>
+            <div className="hidden lg:block overflow-auto border rounded-md">
               <table className="w-full text-sm">
                 <thead className="bg-muted/40">
                   <tr>
@@ -1058,9 +1477,9 @@ const Payroll = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {runs.map((r, idx) => (
+                  {paginatedRuns.map((r, idx) => (
                     <tr key={r.id} className="border-t">
-                      <td className="p-3">{idx + 1}</td>
+                      <td className="p-3">{(runsPage - 1) * runsPerPage + idx + 1}</td>
                       <td className="p-3">
                         <div className="flex items-center gap-2">
                           <span>{r.title}</span>
@@ -1115,6 +1534,72 @@ const Payroll = () => {
                 <div className="p-6 text-center text-muted-foreground">{t("payroll.noRunsYet")}</div>
               )}
             </div>
+            {runs.length > 0 && (
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2">
+                <div className="text-sm text-muted-foreground">
+                  {t("common.showing")}{" "}
+                  <span className="font-semibold text-foreground">{(runsPage - 1) * runsPerPage + 1}</span> {t("common.to")}{" "}
+                  <span className="font-semibold text-foreground">{Math.min(runsPage * runsPerPage, totalRuns)}</span> {t("common.of")}{" "}
+                  <span className="font-semibold text-foreground">{totalRuns}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Select
+                    value={runsPerPage.toString()}
+                    onValueChange={(value) => {
+                      setRunsPerPage(Number(value));
+                      setRunsPage(1);
+                    }}
+                  >
+                    <SelectTrigger className="h-8 w-[110px] text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="5">{t("common.perPage", { n: 5 })}</SelectItem>
+                      <SelectItem value="10">{t("common.perPage", { n: 10 })}</SelectItem>
+                      <SelectItem value="20">{t("common.perPage", { n: 20 })}</SelectItem>
+                      <SelectItem value="50">{t("common.perPage", { n: 50 })}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                    onClick={() => setRunsPage((p) => Math.max(1, p - 1))}
+                    disabled={runsPage === 1}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span className="hidden sm:inline">{t("common.previous")}</span>
+                  </Button>
+                  <div className="flex items-center gap-1">
+                    {getPageItems(runsPage, totalRunsPages).map((page, index) =>
+                      page === "ellipsis" ? (
+                        <span key={`run-ellipsis-${index}`} className="flex h-9 w-9 items-center justify-center text-muted-foreground">...</span>
+                      ) : (
+                        <Button
+                          key={`run-page-${page}`}
+                          variant={runsPage === page ? "default" : "outline"}
+                          size="sm"
+                          className="min-w-[2.5rem]"
+                          onClick={() => setRunsPage(page)}
+                        >
+                          {page}
+                        </Button>
+                      )
+                    )}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                    onClick={() => setRunsPage((p) => Math.min(totalRunsPages, p + 1))}
+                    disabled={runsPage === totalRunsPages}
+                  >
+                    <span className="hidden sm:inline">{t("common.next")}</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1122,14 +1607,14 @@ const Payroll = () => {
         {tab === "payslips" && (
         <div className="space-y-4">
           <Card>
-            <CardContent className="pt-6 grid grid-cols-1 md:grid-cols-4 gap-3">
+            <CardContent className="pt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <Input
                 placeholder={t("payroll.searchPayslip")}
                 value={payslipFilters.search}
                 onChange={(e) => setPayslipFilters((p) => ({ ...p, search: e.target.value }))}
               />
               <Select value={payslipFilters.status} onValueChange={(v) => setPayslipFilters((p) => ({ ...p, status: v }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">{t("common.allStatuses")}</SelectItem>
                   <SelectItem value="generated">{t("payroll.generated")}</SelectItem>
@@ -1142,29 +1627,6 @@ const Payroll = () => {
           </Card>
 
           {(() => {
-            // Group payslips by payroll_run_id
-            const runIdToGroup = new Map<string, { runId: string; title: string; payPeriod: string; payDate: string; items: any[]; totals: { net: number } }>();
-            const runTitleMap = new Map((runs as any[]).map((r: any) => [String(r.id), String(r.title || "")]));
-            for (const p of payslips as any[]) {
-              const runId = String(p.payroll_run_id || "");
-              if (!runIdToGroup.has(runId)) {
-                const rawTitle = runTitleMap.get(runId) || String(p.payroll_title || "");
-                const derivedTitle = rawTitle ? rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1) : "";
-                runIdToGroup.set(runId, {
-                  runId,
-                  title: derivedTitle || t("payroll.untitled"),
-                  payPeriod: `${String(p.pay_period_start).slice(0, 10)} - ${String(p.pay_period_end).slice(0, 10)}`,
-                  payDate: String(p.pay_date).slice(0, 10),
-                  items: [],
-                  totals: { net: 0 },
-                });
-              }
-              const g = runIdToGroup.get(runId)!;
-              g.items.push(p);
-              g.totals.net += Number(p.net_pay || 0);
-            }
-            const groups = Array.from(runIdToGroup.values());
-
             // Determine which group should be initially open from ?runId=
             const qs = new URLSearchParams(location.search);
             const openFromQuery = qs.get("runId") || "";
@@ -1173,28 +1635,84 @@ const Payroll = () => {
 
             return (
               <div className="space-y-4">
-                {groups.map((g) => (
+                {paginatedPayslipGroups.map((g) => (
                   <details key={g.runId} open={openFromQuery && g.runId === openFromQuery} className="group rounded-md border bg-card">
                     <summary className="cursor-pointer select-none list-none">
-                      <div className="flex items-center justify-between p-4">
-                        <div className="flex items-center gap-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4">
+                        <div className="flex items-start gap-3 min-w-0">
                           <ChevronRight className="w-4 h-4 transition-transform group-open:rotate-90 text-foreground/70" />
-                          <div>
-                            <div className="font-semibold text-lg text-primary">{g.title}</div>
-                            <div className="text-xs text-muted-foreground">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-base sm:text-lg text-primary break-words">{g.title}</div>
+                            <div className="text-xs text-muted-foreground break-words">
                               {g.payPeriod} · {t("payroll.payDateColon")} {g.payDate}
                             </div>
+                            <Badge className="bg-accent text-accent-foreground mt-2">
+                              {t("payroll.payslipCount", { count: g.items.length })}
+                            </Badge>
                           </div>
-                          <Badge className="bg-accent text-accent-foreground">{t("payroll.payslipCount", { count: g.items.length })}</Badge>
                         </div>
-                        <div className="text-sm">
+                        <div className="text-sm sm:text-right">
                           <span className="text-muted-foreground mr-2">{t("payroll.totalNet")}</span>
                           <span className="font-semibold text-primary">{currency(g.totals.net)}</span>
                         </div>
                       </div>
                     </summary>
                     <div className="mt-0 border-t p-0">
-                      <div className="overflow-auto">
+                      <div className="lg:hidden p-3 space-y-3">
+                        {g.items.map((p: any) => (
+                          <div key={p.id} className="rounded-md border p-3 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-medium break-words">{p.full_name || p.employee_id}</p>
+                                <p className="text-xs text-muted-foreground break-all">{p.payslip_number}</p>
+                              </div>
+                              <Badge className={p.status === "downloaded" ? "bg-success/10 text-success" : "bg-primary/10 text-primary"}>
+                                {p.status}
+                              </Badge>
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {String(p.pay_period_start).slice(0,10)} - {String(p.pay_period_end).slice(0,10)}
+                            </div>
+                            <div className="grid grid-cols-3 gap-2 text-xs">
+                              <div>
+                                <p className="text-muted-foreground">{t("payroll.gross")}</p>
+                                <p className="font-medium">{currency(p.gross_pay)}</p>
+                              </div>
+                              <div>
+                                <p className="text-muted-foreground">{t("payroll.deductions")}</p>
+                                <p className="font-medium text-destructive">{currency(p.deductions_total)}</p>
+                              </div>
+                              <div>
+                                <p className="text-muted-foreground">{t("payroll.net")}</p>
+                                <p className="font-semibold text-primary">{currency(p.net_pay)}</p>
+                              </div>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="w-full"
+                              onClick={async () => {
+                                const pdfUrl = payrollService.payslipPdfUrl(p.id);
+                                const resp = await fetch(pdfUrl, { credentials: "include" });
+                                if (!resp.ok) return;
+                                const blob = await resp.blob();
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement("a");
+                                a.href = url;
+                                a.download = `${p.payslip_number}.pdf`;
+                                document.body.appendChild(a);
+                                a.click();
+                                a.remove();
+                                URL.revokeObjectURL(url);
+                                markDownloaded.mutate(p.id);
+                              }}
+                            >
+                              {t("payroll.downloadPdf")}
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="hidden lg:block overflow-auto">
                         <table className="w-full text-sm">
                           <thead className="bg-accent/20">
                             <tr>
@@ -1255,10 +1773,64 @@ const Payroll = () => {
                     </div>
                   </details>
                 ))}
-                {groups.length === 0 && (
+                {payslipGroups.length === 0 && (
                   <Card>
                     <CardContent className="p-6 text-center text-muted-foreground">{t("payroll.noPayslips")}</CardContent>
                   </Card>
+                )}
+                {payslipGroups.length > 0 && (
+                  <div className="pt-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div className="text-sm text-muted-foreground">
+                      {t("common.showing")}{" "}
+                      <span className="font-semibold text-foreground">{(payslipGroupsPage - 1) * payslipGroupsPerPage + 1}</span> {t("common.to")}{" "}
+                      <span className="font-semibold text-foreground">{Math.min(payslipGroupsPage * payslipGroupsPerPage, payslipGroups.length)}</span> {t("common.of")}{" "}
+                      <span className="font-semibold text-foreground">{payslipGroups.length}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Select
+                        value={payslipGroupsPerPage.toString()}
+                        onValueChange={(value) => {
+                          setPayslipGroupsPerPage(Number(value));
+                          setPayslipGroupsPage(1);
+                        }}
+                      >
+                        <SelectTrigger className="h-8 w-[110px] text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="5">{t("common.perPage", { n: 5 })}</SelectItem>
+                          <SelectItem value="10">{t("common.perPage", { n: 10 })}</SelectItem>
+                          <SelectItem value="20">{t("common.perPage", { n: 20 })}</SelectItem>
+                          <SelectItem value="50">{t("common.perPage", { n: 50 })}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Button variant="outline" size="sm" className="gap-1" onClick={() => setPayslipGroupsPage((p) => Math.max(1, p - 1))} disabled={payslipGroupsPage === 1}>
+                        <ChevronLeft className="w-4 h-4" />
+                        <span className="hidden sm:inline">{t("common.previous")}</span>
+                      </Button>
+                      <div className="flex items-center gap-1">
+                        {getPageItems(payslipGroupsPage, totalPayslipGroupPages).map((page, index) =>
+                          page === "ellipsis" ? (
+                            <span key={`pay-ellipsis-${index}`} className="flex h-9 w-9 items-center justify-center text-muted-foreground">...</span>
+                          ) : (
+                            <Button
+                              key={`pay-page-${page}`}
+                              variant={payslipGroupsPage === page ? "default" : "outline"}
+                              size="sm"
+                              className="min-w-[2.5rem]"
+                              onClick={() => setPayslipGroupsPage(page)}
+                            >
+                              {page}
+                            </Button>
+                          )
+                        )}
+                      </div>
+                      <Button variant="outline" size="sm" className="gap-1" onClick={() => setPayslipGroupsPage((p) => Math.min(totalPayslipGroupPages, p + 1))} disabled={payslipGroupsPage === totalPayslipGroupPages}>
+                        <span className="hidden sm:inline">{t("common.next")}</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
                 )}
               </div>
             );

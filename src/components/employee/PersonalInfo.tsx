@@ -36,7 +36,13 @@ export const PersonalInfo = ({ employee }: PersonalInfoProps) => {
         items: [
           { icon: Hash, label: t("profileComponents.employeeId"), value: employee.employee_id || na },
           { icon: User, label: t("profileComponents.fullName"), value: employee.full_name },
-          { icon: Building, label: t("employeesPage.department"), value: employee.department || na },
+          {
+            icon: Building,
+            label: t("profileComponents.department", {
+              defaultValue: t("employeesPage.department", { defaultValue: "Department" }),
+            }),
+            value: employee.department || na,
+          },
           { icon: Briefcase, label: t("profileComponents.designation"), value: employee.designation || na },
         ],
       },
@@ -45,7 +51,13 @@ export const PersonalInfo = ({ employee }: PersonalInfoProps) => {
         items: [
           { icon: Phone, label: t("profileComponents.phone"), value: employee.phone || na },
           { icon: MapPin, label: t("profileComponents.location"), value: employee.location || na },
-          { icon: MapPin, label: t("employeesPage.address"), value: employee.address || na },
+          {
+            icon: MapPin,
+            label: t("profileComponents.address", {
+              defaultValue: t("employeesPage.address", { defaultValue: "Address" }),
+            }),
+            value: employee.address || na,
+          },
           { icon: Phone, label: t("profileComponents.emergencyContact"), value: employee.emergency_contact || na },
         ],
       },
@@ -92,7 +104,7 @@ export const PersonalInfo = ({ employee }: PersonalInfoProps) => {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: sectionIndex * 0.1 }}
-          className="bg-card rounded-xl p-6 shadow-card border border-border/50"
+          className="bg-card rounded-xl p-4 sm:p-6 shadow-card border border-border/50"
         >
           <h3 className="text-lg font-semibold text-foreground mb-4">{section.title}</h3>
           <div className="space-y-4">
@@ -107,12 +119,12 @@ export const PersonalInfo = ({ employee }: PersonalInfoProps) => {
                 <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
                   <item.icon className="w-4 h-4 text-muted-foreground" />
                 </div>
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <p className="text-sm text-muted-foreground">{item.label}</p>
                   {typeof item.value === "string" ? (
-                    <p className="text-foreground font-medium">{item.value}</p>
+                    <p className="text-foreground font-medium break-words">{item.value}</p>
                   ) : (
-                    <div className="text-foreground font-medium">{item.value}</div>
+                    <div className="text-foreground font-medium min-w-0">{item.value}</div>
                   )}
                 </div>
               </motion.div>

@@ -46,7 +46,8 @@ const App = () => (
             
             {/* Protected routes - All users */}
             <Route path="/" element={<ProtectedRoute><Index /></ProtectedRoute>} />
-            {/* Shifts hidden */}
+            <Route path="/shifts" element={<Navigate to="/shifts/my" replace />} />
+            <Route path="/shifts/:section" element={<ProtectedRoute><Shifts /></ProtectedRoute>} />
             <Route path="/attendance" element={<Navigate to="/attendance/my-attendance" replace />} />
             <Route path="/attendance/:section" element={<ProtectedRoute><Attendance /></ProtectedRoute>} />
             <Route path="/leave" element={<Navigate to="/leave/overview" replace />} />

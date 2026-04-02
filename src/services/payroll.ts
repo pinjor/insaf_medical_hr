@@ -104,6 +104,8 @@ export const payrollService = {
   getRunItems: (id: string) => apiClient.get<any[]>(API.payroll.runItems(id)),
   updateRunAttendance: (id: string, includeAttendance: boolean) =>
     apiClient.put<any>(`${API.payroll.runs}/${id}/attendance`, { includeAttendance }),
+  recalculateRunAttendance: (id: string) =>
+    apiClient.put<{ updated: number; gross_pay: number; net_pay: number }>(`${API.payroll.runs}/${id}/recalculate-attendance`, {}),
   // Robust delete: try POST fallback first, then DELETE
   deleteRun: async (id: string) => {
     try {

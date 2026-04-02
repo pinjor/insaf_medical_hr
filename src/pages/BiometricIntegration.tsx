@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Fingerprint, Loader2, Plus, RefreshCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -112,7 +113,7 @@ const BiometricIntegration = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold flex items-center gap-2">
+        <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
           <Fingerprint className="w-6 h-6" />
           {t("biometric.title")}
         </h1>
@@ -128,7 +129,7 @@ const BiometricIntegration = () => {
             <CardDescription>{t("biometric.cardDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label>{t("biometric.name")}</Label>
                 <Input
@@ -189,7 +190,7 @@ const BiometricIntegration = () => {
             </div>
 
             {machineForm.auth_type === "basic" && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <Label>{t("biometric.username")}</Label>
                   <Input
@@ -223,7 +224,7 @@ const BiometricIntegration = () => {
               </div>
             )}
 
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <Label>{t("biometric.active")}</Label>
               <Switch
                 checked={machineForm.is_active}
@@ -231,10 +232,11 @@ const BiometricIntegration = () => {
               />
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <Button
                 onClick={upsertMachine}
                 disabled={createMachine.isPending || updateMachine.isPending}
+                className="w-full sm:w-auto"
               >
                 {createMachine.isPending || updateMachine.isPending ? (
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -246,6 +248,7 @@ const BiometricIntegration = () => {
               {selectedMachine && (
                 <Button
                   variant="outline"
+                  className="w-full sm:w-auto"
                   onClick={() => {
                     setSelectedMachineId("");
                     setMachineForm(defaultMachineForm);
@@ -278,22 +281,22 @@ const BiometricIntegration = () => {
                     selectedMachineId === machine.id ? "border-primary" : "border-border"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-semibold">{machine.name}</p>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold break-words">{machine.name}</p>
                       <p className="text-xs text-muted-foreground">
                         {machine.vendor} | {machine.machine_code}
                       </p>
-                      <p className="text-xs text-muted-foreground">{machine.base_url}</p>
+                      <p className="text-xs text-muted-foreground break-all">{machine.base_url}</p>
                     </div>
-                    <div className="flex gap-2">
-                      <Button variant="outline" size="sm" onClick={() => setSelectedMachineId(machine.id)}>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full sm:w-auto">
+                      <Button variant="outline" size="sm" className="w-full" onClick={() => setSelectedMachineId(machine.id)}>
                         {t("biometric.select")}
                       </Button>
-                      <Button variant="outline" size="sm" onClick={() => testMachine.mutate(machine.id)}>
+                      <Button variant="outline" size="sm" className="w-full" onClick={() => testMachine.mutate(machine.id)}>
                         {t("biometric.test")}
                       </Button>
-                      <Button variant="default" size="sm" onClick={() => syncMachine.mutate(machine.id)}>
+                      <Button variant="default" size="sm" className="w-full" onClick={() => syncMachine.mutate(machine.id)}>
                         <RefreshCcw className="w-3 h-3 mr-1" /> {t("biometric.sync")}
                       </Button>
                     </div>
@@ -301,7 +304,7 @@ const BiometricIntegration = () => {
                 </div>
               ))
             )}
-            <Button variant="outline" onClick={editMachine} disabled={!selectedMachineId}>
+            <Button variant="outline" className="w-full sm:w-auto" onClick={editMachine} disabled={!selectedMachineId}>
               {t("biometric.loadSelectedForEdit")}
             </Button>
           </CardContent>
@@ -315,7 +318,7 @@ const BiometricIntegration = () => {
             <CardDescription>{t("biometric.mappingDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label>{t("biometric.machine")}</Label>
                 <select
@@ -365,16 +368,16 @@ const BiometricIntegration = () => {
                 />
               </div>
             </div>
-            <Button onClick={saveMapping} disabled={createMapping.isPending}>
+            <Button onClick={saveMapping} disabled={createMapping.isPending} className="w-full sm:w-auto">
               {createMapping.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
               {t("biometric.saveMapping")}
             </Button>
 
             <div className="space-y-2 pt-2">
               {mappings.map((mapping) => (
-                <div key={mapping.id} className="border rounded-md p-2 flex items-center justify-between">
-                  <div className="text-sm">
-                    <p className="font-medium">{mapping.employee_name}</p>
+                <div key={mapping.id} className="border rounded-md p-2 flex items-start justify-between gap-2">
+                  <div className="text-sm min-w-0">
+                    <p className="font-medium break-words">{mapping.employee_name}</p>
                     <p className="text-xs text-muted-foreground">
                       {mapping.machine_name} | {t("biometric.machineUserId")}: {mapping.machine_user_id}
                     </p>
@@ -406,16 +409,35 @@ const BiometricIntegration = () => {
             ) : (
               <div className="space-y-2">
                 {syncRuns.map((run) => (
-                  <div key={run.id} className="border rounded-md p-2">
-                    <p className="text-sm font-medium">{run.status.toUpperCase()}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {t("biometric.fetched")}: {run.records_fetched} | {t("biometric.inserted")}: {run.records_inserted}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {t("biometric.started")}: {new Date(run.started_at).toLocaleString()}
-                    </p>
+                  <div key={run.id} className="border rounded-md p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge
+                        className={
+                          run.status === "success"
+                            ? "bg-success/10 text-success"
+                            : run.status === "failed"
+                            ? "bg-destructive/10 text-destructive"
+                            : "bg-warning/10 text-warning"
+                        }
+                      >
+                        {run.status.toUpperCase()}
+                      </Badge>
+                      <p className="text-xs text-muted-foreground break-words">
+                        {new Date(run.started_at).toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="rounded bg-muted/40 px-2 py-1">
+                        <span className="text-muted-foreground">{t("biometric.fetched")}: </span>
+                        <span className="font-medium">{run.records_fetched}</span>
+                      </div>
+                      <div className="rounded bg-muted/40 px-2 py-1">
+                        <span className="text-muted-foreground">{t("biometric.inserted")}: </span>
+                        <span className="font-medium">{run.records_inserted}</span>
+                      </div>
+                    </div>
                     {run.error_message ? (
-                      <p className="text-xs text-destructive">{run.error_message}</p>
+                      <p className="text-xs text-destructive break-words">{run.error_message}</p>
                     ) : null}
                   </div>
                 ))}

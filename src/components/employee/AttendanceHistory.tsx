@@ -121,7 +121,7 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
         {statCards.map((stat, index) => (
           <motion.div
             key={stat.key}
@@ -154,7 +154,7 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
           <p className="text-sm text-muted-foreground">{t("profileComponents.last14Days")}</p>
         </div>
         <div className="overflow-x-auto">
-          <Table>
+          <Table className="min-w-[760px]">
             <TableHeader>
               <TableRow>
                 <TableHead>{t("profileComponents.date")}</TableHead>

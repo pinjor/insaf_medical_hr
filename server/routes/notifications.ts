@@ -22,10 +22,10 @@ router.get("/", authenticate, async (req: AuthRequest, res) => {
       query += ` AND n.read = $${params.length}`;
     }
 
-    // By default, exclude expense and shift/roster notifications from the feed
-    // unless an explicit list of types is provided
+    // By default, exclude expense notifications from the feed
+    // Shift and roster notifications are included by default
     if (types === undefined) {
-      query += ` AND n.type NOT LIKE 'expense%' AND n.type NOT LIKE 'shift%' AND n.type NOT LIKE 'roster%'`;
+      query += ` AND n.type NOT LIKE 'expense%'`;
     }
 
     // Optional filter by notification types (exact matches)
@@ -67,7 +67,7 @@ router.get("/unread-count", authenticate, async (req: AuthRequest, res) => {
 
     // Keep unread count consistent with the default feed filter
     if (types === undefined) {
-      query += ` AND n.type NOT LIKE 'expense%' AND n.type NOT LIKE 'shift%' AND n.type NOT LIKE 'roster%'`;
+      query += ` AND n.type NOT LIKE 'expense%'`;
     }
     if (typeof types === "string" && types.trim().length > 0) {
       const typeList = types

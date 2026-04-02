@@ -56,7 +56,7 @@ export const CorrectionRequestList = () => {
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 p-12 text-center"
+        className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 p-6 sm:p-12 text-center"
       >
         <Calendar className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
         <h3 className="text-lg font-semibold text-foreground mb-2">{t("attendanceCorrections.noRequests")}</h3>
@@ -73,7 +73,7 @@ export const CorrectionRequestList = () => {
       animate={{ opacity: 1, y: 0 }}
       className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 overflow-hidden"
     >
-      <div className="p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent">
+      <div className="p-4 sm:p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent">
         <h3 className="text-lg font-bold text-foreground">{t("attendanceCorrections.myRequests")}</h3>
         <p className="text-sm text-muted-foreground mt-1">
           {t("attendanceCorrections.requestsFound", { count: requests.length })}
@@ -91,10 +91,10 @@ export const CorrectionRequestList = () => {
               initial={{ opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: index * 0.05 }}
-              className="p-6 hover:bg-muted/30 transition-colors"
+              className="p-4 sm:p-6 hover:bg-muted/30 transition-colors"
             >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div className="flex-1 min-w-0 space-y-3">
                   {/* Header */}
                   <div className="flex items-center gap-3 flex-wrap">
                     <Badge className={cn("gap-1", status.color)}>
@@ -109,18 +109,18 @@ export const CorrectionRequestList = () => {
 
                   {/* Correction Details */}
                   {request.correction_type === "in_time" || request.correction_type === "out_time" ? (
-                    <div className="flex items-center gap-2 text-sm">
+                    <div className="flex items-center gap-2 text-sm flex-wrap min-w-0">
                       <span className="text-muted-foreground">
                         {t("attendanceCorrections.correctTimeLabel", {
                           type: request.correction_type === "in_time" ? t("attendanceCorrections.inTime") : t("attendanceCorrections.outTime"),
                         })}
                       </span>
-                      <Badge variant="outline" className="border-primary text-primary font-mono">
+                      <Badge variant="outline" className="border-primary text-primary font-mono max-w-full">
                         {request.corrected_time || t("common.na")}
                       </Badge>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 text-sm">
+                    <div className="flex items-center gap-2 text-sm flex-wrap min-w-0">
                       <span className="text-muted-foreground">{t("attendanceCorrections.changeFrom")}</span>
                       <Badge variant="outline">{request.current_status}</Badge>
                       <span className="text-muted-foreground">{t("common.to")}:</span>
@@ -133,14 +133,14 @@ export const CorrectionRequestList = () => {
                   {/* Reason */}
                   <div>
                     <p className="text-sm font-medium text-foreground mb-1">{t("leaveRequestDialog.reason")}:</p>
-                    <p className="text-sm text-muted-foreground">{request.reason}</p>
+                    <p className="text-sm text-muted-foreground break-words">{request.reason}</p>
                   </div>
 
                   {/* Supporting Notes */}
                   {request.supporting_notes && (
                     <div>
                       <p className="text-sm font-medium text-foreground mb-1">{t("attendanceCorrections.supportingNotes")}:</p>
-                      <p className="text-sm text-muted-foreground">{request.supporting_notes}</p>
+                      <p className="text-sm text-muted-foreground break-words">{request.supporting_notes}</p>
                     </div>
                   )}
 
@@ -150,18 +150,18 @@ export const CorrectionRequestList = () => {
                       <p className="text-sm font-medium text-foreground mb-1">
                         {request.status === "approved" ? t("attendanceCorrections.approvalNotes") : t("attendanceCorrections.rejectionNotes")}
                       </p>
-                      <p className="text-sm text-muted-foreground">{request.review_notes}</p>
+                      <p className="text-sm text-muted-foreground break-words">{request.review_notes}</p>
                     </div>
                   )}
 
                   {/* Timestamps */}
-                  <div className="flex items-center gap-4 text-xs text-muted-foreground pt-2">
-                    <div className="flex items-center gap-1">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-xs text-muted-foreground pt-2">
+                    <div className="flex items-center gap-1 break-words">
                       <Clock className="w-3 h-3" />
                       {t("attendanceCorrections.submittedAt")}: {format(new Date(request.created_at), "PPp")}
                     </div>
                     {request.reviewed_at && (
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1 break-words">
                         <Clock className="w-3 h-3" />
                         {t("attendanceCorrections.reviewedAt")}: {format(new Date(request.reviewed_at), "PPp")}
                       </div>
@@ -176,7 +176,7 @@ export const CorrectionRequestList = () => {
                     size="sm"
                     onClick={() => handleCancel(request)}
                     disabled={cancelRequest.isPending}
-                    className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                    className="text-destructive hover:text-destructive hover:bg-destructive/10 w-full sm:w-auto"
                   >
                     {cancelRequest.isPending ? (
                       <Loader2 className="w-4 h-4 animate-spin" />

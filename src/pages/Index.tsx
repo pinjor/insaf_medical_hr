@@ -5,6 +5,7 @@ import { AttendanceChart } from "@/components/dashboard/AttendanceChart";
 import { LeaveOverview } from "@/components/dashboard/LeaveOverview";
 import { QuickActions } from "@/components/dashboard/QuickActions";
 import { PunchClock } from "@/components/attendance/PunchClock";
+import { UpcomingShifts } from "@/components/dashboard/UpcomingShifts";
 import { useDashboardStats } from "@/hooks/useDashboard";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
@@ -46,7 +47,7 @@ const Index = () => {
         <p className="text-muted-foreground mt-1">{getWelcomeMessage()}</p>
       </motion.div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 mb-8">
         {isAdmin || isManagerOrAdmin ? (
           <>
             <StatCard
@@ -124,30 +125,31 @@ const Index = () => {
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-2 space-y-6">
           <AttendanceChart />
         </div>
 
         <div className="space-y-6">
           {!isAdmin && <PunchClock />}
           <QuickActions />
+          <UpcomingShifts />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
         <LeaveOverview />
         {(isAdmin || isManagerOrAdmin) && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.7 }}
-            className="bg-card rounded-xl p-6 shadow-card border border-border/50"
+            className="rounded-xl p-6 shadow-card bg-gradient-to-br from-warning/10 via-card to-transparent border border-warning/20"
           >
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
               <h3 className="text-lg font-semibold text-foreground">{t("dashboard.alertsTitle")}</h3>
               {Boolean(stats?.pendingLeaveCount) && (
-                <span className="px-2 py-0.5 rounded-full bg-warning/15 text-warning text-xs font-medium border border-warning/20">
+                <span className="px-2 py-0.5 rounded-full bg-warning/15 text-warning text-xs font-medium border border-warning/20 shadow-sm">
                   {t("dashboard.pendingBadge", { count: stats?.pendingLeaveCount ?? 0 })}
                 </span>
               )}
@@ -159,26 +161,26 @@ const Index = () => {
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.8 }}
-                  className="flex items-start gap-3 p-5 rounded-xl bg-gradient-to-br from-warning/20 via-warning/10 to-transparent border border-warning/30 shadow-sm"
+                  className="flex flex-col sm:flex-row sm:items-start gap-3 p-5 rounded-xl bg-gradient-to-br from-warning/20 via-warning/10 to-transparent border border-warning/30 shadow-sm"
                 >
                   <div className="w-9 h-9 rounded-full bg-warning/15 flex items-center justify-center flex-shrink-0 mt-0.5">
                     <Plane className="w-5 h-5 text-warning" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-semibold text-foreground">{t("dashboard.pendingLeaveRequests")}</p>
-                    <p className="text-xs text-muted-foreground mt-1 mb-2">
+                    <p className="text-xs text-muted-foreground mt-1 sm:mb-0 mb-2 max-w-[38ch] sm:max-w-none">
                       {stats.pendingLeaveCount === 1
                         ? t("dashboard.pendingLeaveBody", { count: stats.pendingLeaveCount })
                         : t("dashboard.pendingLeaveBodyPlural", { count: stats.pendingLeaveCount })}
                     </p>
-                    <button
-                      type="button"
-                      className="text-xs px-3 py-1 rounded-md bg-warning text-white hover:opacity-90 transition-colors"
-                      onClick={() => navigate("/leave/requests")}
-                    >
-                      {t("dashboard.reviewNow")}
-                    </button>
                   </div>
+                  <button
+                    type="button"
+                    className="text-xs px-3 py-1 rounded-md bg-warning text-white hover:opacity-90 transition-colors shadow-sm sm:self-auto self-start"
+                    onClick={() => navigate("/leave/requests")}
+                  >
+                    {t("dashboard.reviewNow")}
+                  </button>
                 </motion.div>
               )}
 
@@ -186,27 +188,27 @@ const Index = () => {
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 1.0 }}
-                className="flex items-start gap-3 p-5 rounded-xl bg-gradient-to-br from-primary/15 via-primary/5 to-transparent border border-primary/20 shadow-sm"
+                className="flex flex-col sm:flex-row sm:items-start gap-3 p-5 rounded-xl bg-gradient-to-br from-primary/15 via-primary/5 to-transparent border border-primary/20 shadow-sm"
               >
                 <div className="w-9 h-9 rounded-full bg-primary/15 flex items-center justify-center flex-shrink-0 mt-0.5">
                   <Clock className="w-5 h-5 text-primary" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground">{t("dashboard.todayAttendance")}</p>
-                  <p className="text-xs text-muted-foreground mt-1 mb-2">
+                  <p className="text-xs text-muted-foreground mt-1 sm:mb-0 mb-2 max-w-[38ch] sm:max-w-none">
                     {t("dashboard.employeesPresent", {
                       count: stats?.presentToday || 0,
                       rate: stats?.attendanceRate || 0,
                     })}
                   </p>
-                  <button
-                    type="button"
-                    className="text-xs px-3 py-1 rounded-md bg-primary text-primary-foreground hover:opacity-90 transition-colors"
-                    onClick={() => navigate("/attendance/my-attendance")}
-                  >
-                    {t("dashboard.openAttendance")}
-                  </button>
                 </div>
+                <button
+                  type="button"
+                  className="text-xs px-3 py-1 rounded-md bg-primary text-primary-foreground hover:opacity-90 transition-colors shadow-sm sm:self-auto self-start"
+                  onClick={() => navigate("/attendance/my-attendance")}
+                >
+                  {t("dashboard.openAttendance")}
+                </button>
               </motion.div>
             </div>
           </motion.div>

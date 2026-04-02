@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Bell, User, ChevronDown, Trash2, Moon, Sun } from "lucide-react";
+import { Bell, User, ChevronDown, Trash2, Moon, Sun, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -21,7 +21,11 @@ import { bn as bnLocale, enUS } from "date-fns/locale";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
-export const Header = () => {
+interface HeaderProps {
+  onMenuToggle?: () => void;
+}
+
+export const Header = ({ onMenuToggle }: HeaderProps) => {
   const { t, i18n } = useTranslation();
   const dateLocale = i18n.language?.startsWith("bn") ? bnLocale : enUS;
   const navigate = useNavigate();
@@ -125,10 +129,15 @@ export const Header = () => {
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
-        className="h-16 bg-card border-b border-border px-6 flex items-center justify-end sticky top-0 z-40"
+        className="h-16 bg-card border-b border-border px-4 sm:px-6 flex items-center justify-between sticky top-0 z-40"
       >
+      <div className="md:hidden">
+        <Button variant="ghost" size="icon" onClick={onMenuToggle} aria-label={t("ui.toggleSidebar")}>
+          <Menu className="w-5 h-5" />
+        </Button>
+      </div>
       {/* Right Section */}
-      <div className="flex items-center gap-4">
+      <div className="ml-auto flex items-center gap-4">
         <LanguageSwitcher />
         {/* Theme Toggle */}
         <Button variant="ghost" size="icon" onClick={toggleTheme} title={isDark ? t("header.themeLight") : t("header.themeDark")}>

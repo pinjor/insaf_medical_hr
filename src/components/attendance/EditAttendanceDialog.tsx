@@ -126,13 +126,13 @@ export const EditAttendanceDialog = ({ open, onOpenChange, attendance }: EditAtt
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="w-[95vw] sm:max-w-[500px] max-h-[90vh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Edit className="w-5 h-5" />
             {t("attendancePage.editAttendance")}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="break-words">
             {t("editAttendanceDialog.description")} {attendance && new Date(attendance.date).toLocaleDateString("en-US", {
               weekday: "long",
               year: "numeric",
@@ -142,7 +142,7 @@ export const EditAttendanceDialog = ({ open, onOpenChange, attendance }: EditAtt
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="clock_in">{t("attendancePage.clockIn")}</Label>
               <Input
@@ -204,7 +204,7 @@ export const EditAttendanceDialog = ({ open, onOpenChange, attendance }: EditAtt
             />
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
             <Button
               type="button"
               variant="outline"
@@ -213,10 +213,11 @@ export const EditAttendanceDialog = ({ open, onOpenChange, attendance }: EditAtt
                 onOpenChange(false);
               }}
               disabled={updateAttendance.isPending}
+              className="w-full sm:w-auto"
             >
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={updateAttendance.isPending}>
+            <Button type="submit" disabled={updateAttendance.isPending} className="w-full sm:w-auto">
               {updateAttendance.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />

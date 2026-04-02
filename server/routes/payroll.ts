@@ -440,28 +440,54 @@ router.get("/runs/:id/items", authenticate, requireManagerOrAdmin, async (req, r
       }
     };
 
+    // Load weekend policy (settings) to compute working days consistently with run creation
+    let saturdayWork = false;
+    let sundayWork = false;
+    try {
+      const workHoursRes = await pool.query("SELECT value FROM settings WHERE key = 'work_hours' LIMIT 1");
+      if (workHoursRes.rows.length > 0) {
+        const v = workHoursRes.rows[0].value || {};
+        saturdayWork = Boolean(v?.saturdayWork);
+        sundayWork = Boolean(v?.sundayWork);
+      }
+    } catch {}
+
+    const businessDaysBetweenWithPolicy = (start: any, end: any): number => {
+      try {
+        const s = new Date(String(start).slice(0, 10));
+        const e = new Date(String(end).slice(0, 10));
+        if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
+        let days = 0;
+        for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) {
+          const dow = d.getDay(); // 0 Sun .. 6 Sat
+          if (
+            (dow >= 1 && dow <= 5) ||
+            (dow === 6 && saturdayWork) ||
+            (dow === 0 && sundayWork)
+          ) {
+            days += 1;
+          }
+        }
+        return days;
+      } catch {
+        return 0;
+      }
+    };
+
     const rows = await Promise.all(
       result.rows.map(async (r: any) => {
-        let workingDays = r.working_days;
-        let presentDays = r.present_days;
+        // Always compute dynamically for accurate, setting-aware display
+        const workingDays = businessDaysBetweenWithPolicy(r.pay_period_start, r.pay_period_end);
 
-        // Fallback for legacy/null data: working days from pay period excluding weekend
-        if (workingDays == null) {
-          workingDays = businessDaysBetween(r.pay_period_start, r.pay_period_end);
-        }
-
-        // Fallback for legacy/null data: present days from attendance within pay period
-        if (presentDays == null) {
-          const presentRes = await pool.query(
-            `SELECT COUNT(*)::int AS present_days
-             FROM attendance
-             WHERE employee_id = $1
-               AND date BETWEEN $2 AND $3
-               AND status IN ('present','late','half-day')`,
-            [r.employee_id, r.pay_period_start, r.pay_period_end]
-          );
-          presentDays = Number(presentRes.rows[0]?.present_days || 0);
-        }
+        const presentRes = await pool.query(
+          `SELECT 
+             COUNT(DISTINCT CASE WHEN status IN ('present','late','half-day') THEN date END)::int AS present_days
+           FROM attendance
+           WHERE employee_id = $1
+             AND date BETWEEN $2 AND $3`,
+          [r.employee_id, r.pay_period_start, r.pay_period_end]
+        );
+        const presentDays = Number(presentRes.rows[0]?.present_days || 0);
 
         return {
           ...r,
@@ -473,6 +499,99 @@ router.get("/runs/:id/items", authenticate, requireManagerOrAdmin, async (req, r
     res.json(rows);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Recalculate attendance-derived fields for a run (working_days, present_days, leave_deductions, gross/net)
+router.put("/runs/:id/recalculate-attendance", authenticate, requireManagerOrAdmin, async (req: AuthRequest, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const runRes = await client.query("SELECT * FROM payroll_runs WHERE id = $1 LIMIT 1", [req.params.id]);
+    if (runRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Payroll run not found" });
+    }
+    const run = runRes.rows[0];
+
+    // Load weekend policy (settings) for working day calc
+    let saturdayWork = false;
+    let sundayWork = false;
+    try {
+      const workHoursRes = await client.query("SELECT value FROM settings WHERE key = 'work_hours' LIMIT 1");
+      if (workHoursRes.rows.length > 0) {
+        const v = workHoursRes.rows[0].value || {};
+        saturdayWork = Boolean(v?.saturdayWork);
+        sundayWork = Boolean(v?.sundayWork);
+      }
+    } catch {}
+    const businessDaysBetweenWithPolicy = (start: string, end: string): number => {
+      try {
+        const s = new Date(String(start).slice(0, 10));
+        const e = new Date(String(end).slice(0, 10));
+        if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
+        let days = 0;
+        for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) {
+          const dow = d.getDay(); // 0 Sun .. 6 Sat
+          if ((dow >= 1 && dow <= 5) || (dow === 6 && saturdayWork) || (dow === 0 && sundayWork)) days += 1;
+        }
+        return days;
+      } catch {
+        return 0;
+      }
+    };
+
+    const itemsRes = await client.query(
+      `SELECT id, employee_id, basic_salary, earnings_total, deductions_total
+       FROM payroll_run_items WHERE payroll_run_id = $1`,
+      [req.params.id]
+    );
+
+    let totalGross = 0;
+    let totalNet = 0;
+    const periodStart = String(run.pay_period_start).slice(0, 10);
+    const periodEnd = String(run.pay_period_end).slice(0, 10);
+    const defaultWorkingDays = businessDaysBetweenWithPolicy(periodStart, periodEnd);
+
+    for (const it of itemsRes.rows) {
+      const attAgg = await client.query(
+        `SELECT 
+           COUNT(DISTINCT CASE WHEN status IN ('present','late','half-day') THEN date END)::int AS present_days,
+           COUNT(DISTINCT CASE WHEN status IN ('absent','leave') THEN date END)::int           AS unpaid_days
+         FROM attendance
+         WHERE employee_id = $1 AND date BETWEEN $2 AND $3`,
+        [it.employee_id, periodStart, periodEnd]
+      );
+      const presentDays = Number(attAgg.rows[0]?.present_days || 0);
+      const unpaidDays = Number(attAgg.rows[0]?.unpaid_days || 0);
+      const workingDays = defaultWorkingDays;
+      const perDay = workingDays > 0 ? (toNum(it.basic_salary) / workingDays) : 0;
+      const leaveDeductions = Number((unpaidDays * perDay).toFixed(2));
+      const gross = toNum(it.basic_salary) + toNum(it.earnings_total) - leaveDeductions;
+      const net = gross - toNum(it.deductions_total);
+      totalGross += gross;
+      totalNet += net;
+
+      await client.query(
+        `UPDATE payroll_run_items
+         SET working_days = $1, present_days = $2, leave_deductions = $3, gross_pay = $4, net_pay = $5
+         WHERE id = $6`,
+        [workingDays, presentDays, leaveDeductions, gross, net, it.id]
+      );
+    }
+
+    await client.query(
+      `UPDATE payroll_runs SET gross_pay = $1, net_pay = $2, updated_at = NOW() WHERE id = $3`,
+      [totalGross, totalNet, req.params.id]
+    );
+
+    await client.query("COMMIT");
+    res.json({ updated: itemsRes.rows.length, gross_pay: totalGross, net_pay: totalNet });
+  } catch (error: any) {
+    try { await client.query("ROLLBACK"); } catch {}
+    res.status(500).json({ error: error.message });
+  } finally {
+    client.release();
   }
 });
 
@@ -734,8 +853,8 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
     const attAggRes = await client.query(
       `SELECT 
          a.employee_id,
-         COUNT(*) FILTER (WHERE a.status IN ('present','late','half-day'))::int AS present_days,
-         COUNT(*) FILTER (WHERE a.status IN ('absent','leave'))::int       AS unpaid_days
+         COUNT(DISTINCT CASE WHEN a.status IN ('present','late','half-day') THEN a.date END)::int AS present_days,
+         COUNT(DISTINCT CASE WHEN a.status IN ('absent','leave') THEN a.date END)::int           AS unpaid_days
        FROM attendance a
        WHERE a.date BETWEEN $1 AND $2
        GROUP BY a.employee_id`,
@@ -819,8 +938,8 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
       if ((presentDays === 0 && unpaidDays === 0)) {
         const direct = await client.query(
           `SELECT 
-             COUNT(*) FILTER (WHERE status IN ('present','late','half-day'))::int AS present_days,
-             COUNT(*) FILTER (WHERE status IN ('absent','leave'))::int       AS unpaid_days
+             COUNT(DISTINCT CASE WHEN status IN ('present','late','half-day') THEN date END)::int AS present_days,
+             COUNT(DISTINCT CASE WHEN status IN ('absent','leave') THEN date END)::int           AS unpaid_days
            FROM attendance
            WHERE employee_id = $1 AND date BETWEEN $2 AND $3`,
           [employeeUuid, periodStart, periodEnd]

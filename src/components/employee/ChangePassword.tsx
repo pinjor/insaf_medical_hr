@@ -75,7 +75,7 @@ export const ChangePassword = () => {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-card rounded-xl p-6 shadow-card border border-border/50"
+      className="bg-card rounded-xl p-4 sm:p-6 shadow-card border border-border/50"
     >
       <div className="flex items-center gap-3 mb-6">
         <div className="p-2 rounded-lg bg-primary/10">

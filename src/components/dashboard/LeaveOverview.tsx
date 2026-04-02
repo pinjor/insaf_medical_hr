@@ -128,14 +128,14 @@ export const LeaveOverview = () => {
       transition={{ duration: 0.4, delay: 0.6 }}
       className="rounded-xl p-6 shadow-card bg-gradient-to-br from-info/10 via-card to-transparent border border-info/20"
     >
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <h3 className="text-lg font-semibold text-foreground">
           {isAdmin || isManagerOrAdmin ? t("leaveOverview.titleAdmin") : t("leaveOverview.titleSelf")}
         </h3>
         {isAdmin || isManagerOrAdmin ? (
           <button
             type="button"
-            className="text-xs px-3 py-1 rounded-md bg-info text-white hover:opacity-90 transition-colors"
+            className="text-xs px-3 py-1 rounded-md bg-info text-white hover:opacity-90 transition-colors shadow-sm"
             onClick={() => navigate("/leave/requests")}
           >
             {t("leaveOverview.reviewRequests")}
@@ -143,7 +143,7 @@ export const LeaveOverview = () => {
         ) : (
           <button
             type="button"
-            className="text-xs px-3 py-1 rounded-md bg-primary text-primary-foreground hover:opacity-90 transition-colors"
+            className="text-xs px-3 py-1 rounded-md bg-primary text-primary-foreground hover:opacity-90 transition-colors shadow-sm"
             onClick={() => navigate("/leave/overview")}
           >
             {t("leaveOverview.requestLeave")}
@@ -151,7 +151,7 @@ export const LeaveOverview = () => {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
         <div className="h-[180px]">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>

@@ -70,14 +70,14 @@ export const AssignedShifts = ({ employeeId }: AssignedShiftsProps) => {
           <p className="text-sm text-muted-foreground">{t("shiftsPage.subtitle")}</p>
         </div>
         
-        <div className="grid grid-cols-7 gap-px bg-border">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-px bg-border">
           {shiftSchedule.map((day, index) => (
             <motion.div
               key={day.day}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.05 }}
-              className={`bg-card p-4 text-center ${day.shift === "Off" ? "bg-muted/30" : ""}`}
+              className={`bg-card p-3 sm:p-4 text-center ${day.shift === "Off" ? "bg-muted/30" : ""}`}
             >
               <p className="text-sm font-medium text-muted-foreground mb-2">{day.day}</p>
               <div className={`inline-flex items-center justify-center w-10 h-10 rounded-full mb-2 ${getShiftColor(day.shift)}`}>
@@ -93,7 +93,7 @@ export const AssignedShifts = ({ employeeId }: AssignedShiftsProps) => {
       </motion.div>
 
       {/* Shift Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
         {[
           { label: t("profileComponents.assignedShifts.weeklyHours"), value: "40h", sublabel: t("shiftsPage.week"), icon: Clock, color: "primary" },
           { label: t("profileComponents.assignedShifts.workDays"), value: "5", sublabel: t("profileComponents.assignedShifts.monToFri"), icon: Calendar, color: "success" },
@@ -142,17 +142,17 @@ export const AssignedShifts = ({ employeeId }: AssignedShiftsProps) => {
               className="p-4 hover:bg-muted/50 transition-colors"
             >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
                     <Clock className="w-5 h-5 text-primary" />
                   </div>
-                  <div>
-                    <p className="font-medium text-foreground">{shift.date}</p>
-                    <p className="text-sm text-muted-foreground">{shift.shift}</p>
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground break-words">{shift.date}</p>
+                    <p className="text-sm text-muted-foreground break-words">{shift.shift}</p>
                   </div>
                 </div>
                 
-                <div className="flex flex-wrap items-center gap-2 ml-13 md:ml-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="secondary" className="font-normal">
                     <Clock className="w-3 h-3 mr-1" />
                     {shift.time}

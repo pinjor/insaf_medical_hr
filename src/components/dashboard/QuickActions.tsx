@@ -98,7 +98,7 @@ export const QuickActions = () => {
           </button>
         ) : null}
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {actions.map((action, index) => (
           <motion.button
             key={action.id}

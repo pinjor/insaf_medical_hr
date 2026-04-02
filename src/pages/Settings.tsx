@@ -130,13 +130,25 @@ const Settings = () => {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [activeSection, setActiveSection] = useState("organization");
+  const [activeSection, setActiveSection] = useState("work-hours");
   useEffect(() => {
     const seg = pathname.split("/")[2];
     if (seg) {
       setActiveSection(seg);
     }
   }, [pathname]);
+  // Ensure /settings and any unsupported subsection always land on a visible section
+  useEffect(() => {
+    const seg = pathname.split("/")[2] || "";
+    const allowedForAdmin = new Set(["work-hours", "leave", "weekend", "notifications", "security"]);
+    const allowedForUser = new Set(["security"]);
+    const allowed = isAdmin ? allowedForAdmin : allowedForUser;
+    if (!seg || !allowed.has(seg)) {
+      const fallback = isAdmin ? "work-hours" : "security";
+      setActiveSection(fallback);
+      navigate(`/settings/${fallback}`, { replace: true });
+    }
+  }, [pathname, isAdmin, navigate]);
   // Force security section if user must change password
   useEffect(() => {
     if (user?.must_change_password && activeSection !== "security") {
@@ -363,14 +375,13 @@ const Settings = () => {
   // Only show admin sections for admins, employees only see Security
   const settingsSections = isAdmin
     ? [
-        { icon: Building2, label: "organization", title: t("settingsPage.navOrganization") },
         { icon: Clock, label: "work-hours", title: t("settingsPage.navWorkHours") },
         { icon: Calendar, label: "leave", title: t("settingsPage.navLeave") },
         { icon: Calendar, label: "weekend", title: t("settingsPage.navWeekend") },
         { icon: Bell, label: "notifications", title: t("settingsPage.navNotifications") },
       ]
     : [
-        { icon: Building2, label: "organization", title: t("settingsPage.navOrganization") },
+        { icon: Shield, label: "security", title: t("settingsPage.securityCardTitle") },
       ];
 
   const weekendDayLabels = useMemo(
@@ -396,14 +407,14 @@ const Settings = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("settingsPage.title")}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-foreground">{t("settingsPage.title")}</h1>
           <p className="text-muted-foreground mt-1">
             {isAdmin ? t("settingsPage.subtitleAdmin") : t("settingsPage.subtitleUser")}
           </p>
         </div>
         {isAdmin && !user?.must_change_password && (
           <Button 
-            className="gradient-primary text-primary-foreground shadow-glow"
+            className="gradient-primary text-primary-foreground shadow-glow w-full sm:w-auto"
             onClick={() => handleSave(activeSection)}
             disabled={updateSettings.isPending || settingsLoading}
           >
@@ -429,8 +440,8 @@ const Settings = () => {
         transition={{ delay: 0.2 }}
         className="space-y-6"
       >
-          {/* Organization Settings */}
-          {activeSection === "organization" && isAdmin && !user?.must_change_password && (
+          {/* Organization Settings - hidden by request */}
+          {false && activeSection === "organization" && isAdmin && !user?.must_change_password && (
             <Card className="shadow-lg border-2 border-border/50">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -441,7 +452,7 @@ const Settings = () => {
                   {t("settingsPage.orgCardDesc")}
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-6">
+              <CardContent className="p-4 sm:p-6 space-y-6">
                 <form onSubmit={orgForm.handleSubmit(() => handleSave("Organization"))} className="space-y-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
@@ -527,7 +538,7 @@ const Settings = () => {
                   {t("settingsPage.workHoursDesc")}
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-6">
+              <CardContent className="p-4 sm:p-6 space-y-6">
                 <form onSubmit={workHoursForm.handleSubmit(() => handleSave("Work Hours"))} className="space-y-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
@@ -557,15 +568,15 @@ const Settings = () => {
                   <div className="space-y-4">
                     <h4 className="text-sm font-semibold text-foreground">{t("settingsPage.weekendWorkTitle")}</h4>
                     <p className="text-xs text-muted-foreground">{t("settingsPage.weekendWorkDesc")}</p>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
                         <span className="text-sm font-medium">{t("settingsPage.saturday")}</span>
                         <Switch 
                           checked={workHoursForm.watch("saturdayWork")}
                           onCheckedChange={(checked) => workHoursForm.setValue("saturdayWork", checked)}
                         />
                       </div>
-                      <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
+                      <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
                         <span className="text-sm font-medium">{t("settingsPage.sunday")}</span>
                         <Switch 
                           checked={workHoursForm.watch("sundayWork")}
@@ -580,25 +591,25 @@ const Settings = () => {
                   <div className="space-y-4">
                     <h4 className="text-sm font-semibold text-foreground">{t("settingsPage.attendanceRules")}</h4>
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                        <div>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
+                        <div className="min-w-0">
                           <p className="text-sm font-medium">{t("settingsPage.allowLateClockIn")}</p>
                           <p className="text-xs text-muted-foreground">
                             {t("settingsPage.allowLateClockInDesc")}
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 w-full sm:w-auto">
                           <Input 
                             type="number" 
                             {...workHoursForm.register("lateGracePeriod", { valueAsNumber: true })}
-                            className="w-20"
+                            className="w-full sm:w-20"
                             min="0"
                           />
                           <span className="text-sm text-muted-foreground">{t("settingsPage.minutes")}</span>
                         </div>
                       </div>
-                      <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                        <div>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
+                        <div className="min-w-0">
                           <p className="text-sm font-medium">{t("settingsPage.requireLocation")}</p>
                           <p className="text-xs text-muted-foreground">
                             {t("settingsPage.requireLocationDesc")}
@@ -609,8 +620,8 @@ const Settings = () => {
                           onCheckedChange={(checked) => workHoursForm.setValue("requireLocation", checked)}
                         />
                       </div>
-                      <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                        <div>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
+                        <div className="min-w-0">
                           <p className="text-sm font-medium">{t("settingsPage.autoClockOut")}</p>
                           <p className="text-xs text-muted-foreground">
                             {t("settingsPage.autoClockOutDesc")}
@@ -638,7 +649,7 @@ const Settings = () => {
                 </CardTitle>
                 <CardDescription>{t("settingsPage.weekendCardDesc")}</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-6">
+              <CardContent className="p-4 sm:p-6 space-y-6">
                 <form onSubmit={weekendForm.handleSubmit(() => handleSave("Weekend"))} className="space-y-6">
                   <div className="space-y-4">
                     <div>
@@ -646,13 +657,13 @@ const Settings = () => {
                       <p className="text-xs text-muted-foreground mb-3">
                         {t("settingsPage.weekendDaysHint")}
                       </p>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         {weekendDayLabels.map((day) => {
                           const isSelected = weekendForm.watch("days")?.includes(day.value) || false;
                           return (
                             <div
                               key={day.value}
-                              className={`flex items-center justify-between p-3 rounded-lg border-2 cursor-pointer transition-all ${
+                              className={`flex items-center justify-between gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${
                                 isSelected
                                   ? "bg-primary/10 border-primary text-primary"
                                   : "bg-muted/30 border-border/50 hover:border-primary/50"
@@ -780,8 +791,8 @@ const Settings = () => {
 
                   <Separator />
 
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div className="min-w-0">
                       <p className="text-sm font-medium">{t("settingsPage.multiLevelApproval")}</p>
                       <p className="text-xs text-muted-foreground">
                         {t("settingsPage.multiLevelApprovalDesc")}
@@ -857,11 +868,11 @@ const Settings = () => {
                 </CardTitle>
                 <CardDescription>{t("settingsPage.notificationsCardDesc")}</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="p-4 sm:p-6 space-y-4">
                 <form onSubmit={notificationForm.handleSubmit(() => handleSave("Notifications"))} className="space-y-3">
                   <Separator />
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div className="min-w-0">
                       <p className="text-sm font-medium">{t("settingsPage.leaveRequestAlerts")}</p>
                       <p className="text-xs text-muted-foreground">{t("settingsPage.leaveRequestAlertsDesc")}</p>
                     </div>
@@ -870,8 +881,8 @@ const Settings = () => {
                       onCheckedChange={(v) => notificationForm.setValue("leave_alerts", !!v, { shouldDirty: true })}
                     />
                   </div>
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div className="min-w-0">
                       <p className="text-sm font-medium">{t("settingsPage.attendanceReminders")}</p>
                       <p className="text-xs text-muted-foreground">{t("settingsPage.attendanceRemindersDesc")}</p>
                     </div>
@@ -880,8 +891,8 @@ const Settings = () => {
                       onCheckedChange={(v) => notificationForm.setValue("attendance_reminders", !!v, { shouldDirty: true })}
                     />
                   </div>
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div className="min-w-0">
                       <p className="text-sm font-medium">{t("settingsPage.weeklyReports")}</p>
                       <p className="text-xs text-muted-foreground">{t("settingsPage.weeklyReportsDesc")}</p>
                     </div>
@@ -905,7 +916,7 @@ const Settings = () => {
                 </CardTitle>
                 <CardDescription>{t("settingsPage.securityCardDesc")}</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-6">
+              <CardContent className="p-4 sm:p-6 space-y-6">
                 {/* Change Password Form */}
                 <div className="space-y-4 p-4 rounded-lg bg-muted/30 border border-border/50">
                   <div>
@@ -1040,8 +1051,8 @@ const Settings = () => {
 
                 {/* Other Security Settings */}
                 {!user?.must_change_password && <div className="space-y-3">
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div className="min-w-0">
                       <p className="text-sm font-medium">{t("settingsPage.twoFactor")}</p>
                       <p className="text-xs text-muted-foreground">
                         {t("settingsPage.twoFactorDesc")}
@@ -1049,8 +1060,8 @@ const Settings = () => {
                     </div>
                     <Switch />
                   </div>
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg bg-muted/30 border border-border/50">
+                    <div className="min-w-0">
                       <p className="text-sm font-medium">{t("settingsPage.passwordPolicy")}</p>
                       <p className="text-xs text-muted-foreground">
                         {t("settingsPage.passwordPolicyDesc")}
@@ -1069,7 +1080,7 @@ const Settings = () => {
                   </div>
                   <div className="p-3 rounded-lg bg-muted/30 border border-border/50">
                     <Label className="text-sm font-medium mb-2 block">{t("settingsPage.sessionTimeoutMinutes")}</Label>
-                    <Input type="number" defaultValue="30" min="5" max="480" className="w-32" />
+                    <Input type="number" defaultValue="30" min="5" max="480" className="w-full sm:w-32" />
                   </div>
                 </div>}
               </CardContent>

@@ -29,11 +29,11 @@ export const StatCard = ({
 }: StatCardProps) => {
   const variantClasses =
     variant === "primary"
-      ? "bg-gradient-to-br from-primary/15 via-primary/5 to-transparent border border-primary/20"
+      ? "bg-gradient-to-br from-primary/20 via-primary/10 to-primary/0 border border-primary/30"
       : variant === "success"
-      ? "bg-gradient-to-br from-success/15 via-success/5 to-transparent border border-success/20"
+      ? "bg-gradient-to-br from-success/20 via-success/10 to-success/0 border border-success/30"
       : variant === "info"
-      ? "bg-gradient-to-br from-info/15 via-info/5 to-transparent border border-info/20"
+      ? "bg-gradient-to-br from-info/20 via-info/10 to-info/0 border border-info/30"
       : "bg-card border border-border/50";
 
   return (
@@ -41,14 +41,14 @@ export const StatCard = ({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay }}
-      whileHover={{ y: -4, transition: { duration: 0.2 } }}
+      whileHover={{ y: -4, boxShadow: "0 12px 28px -12px rgba(0,0,0,0.25)" }}
       onClick={onClick}
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
       className={cn(
-        "rounded-xl p-6 shadow-card hover:shadow-card-hover transition-all",
+        "rounded-xl p-6 shadow-card hover:shadow-card-hover transition-all relative overflow-hidden",
         variantClasses,
-        onClick && "cursor-pointer hover:border-primary/30",
+        onClick && "cursor-pointer hover:ring-2 hover:ring-primary/20",
         className
       )}
     >
@@ -76,7 +76,7 @@ export const StatCard = ({
             </p>
           )}
         </div>
-        <div className={cn("p-3 rounded-xl", iconColor)}>
+        <div className={cn("p-3 rounded-xl shadow-inner", iconColor)}>
           <Icon className="w-6 h-6" />
         </div>
       </div>

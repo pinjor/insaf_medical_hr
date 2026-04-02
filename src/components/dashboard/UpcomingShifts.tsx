@@ -8,11 +8,13 @@ import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { format, startOfDay, endOfDay } from "date-fns";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 
 export const UpcomingShifts = () => {
   const { t, i18n } = useTranslation();
   const { isAdmin, isManagerOrAdmin } = useRole();
   const { data: currentEmployee } = useCurrentEmployee();
+  const navigate = useNavigate();
   const today = new Date();
   const todayStart = format(startOfDay(today), "yyyy-MM-dd");
   const todayEnd = format(endOfDay(today), "yyyy-MM-dd");
@@ -65,11 +67,11 @@ export const UpcomingShifts = () => {
       transition={{ duration: 0.4, delay: 0.5 }}
       className="bg-card rounded-xl p-6 shadow-card border border-border/50"
     >
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
         <h3 className="text-lg font-semibold text-foreground">
           {isAdmin || isManagerOrAdmin ? t("dashboard.todayShifts") : t("dashboard.myShifts")}
         </h3>
-        <span className="text-xs font-medium text-muted-foreground bg-muted px-3 py-1 rounded-full">
+        <span className="inline-flex items-center text-xs font-medium text-foreground/80 bg-primary/10 border border-primary/20 px-3 py-1 rounded-full shadow-sm">
           {new Date().toLocaleDateString(i18n.language?.startsWith("bn") ? "bn-BD" : "en-US", {
             weekday: "long",
             month: "short",
@@ -91,7 +93,15 @@ export const UpcomingShifts = () => {
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.3, delay: 0.6 + index * 0.1 }}
-            className="flex items-center gap-4 p-4 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors group cursor-pointer"
+            className={`flex items-center gap-4 p-4 rounded-xl transition-colors group cursor-pointer border 
+              ${
+                shift.status === "active"
+                  ? "bg-gradient-to-br from-success/10 via-success/5 to-transparent border-success/20 hover:from-success/15"
+                  : shift.status === "upcoming"
+                  ? "bg-gradient-to-br from-warning/10 via-warning/5 to-transparent border-warning/20 hover:from-warning/15"
+                  : "bg-muted/30 border-border/50 hover:bg-muted/50"
+              }`}
+            onClick={() => navigate("/shifts")}
           >
             <div className={`w-2 h-12 rounded-full ${
               shift.status === "active" 
@@ -105,7 +115,7 @@ export const UpcomingShifts = () => {
                 <h4 className="font-medium text-foreground group-hover:text-primary transition-colors truncate pr-2">
                   {shift.name}
                 </h4>
-                <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                <span className={`text-xs font-medium px-2 py-0.5 rounded-full shadow-sm ${
                   shift.status === "active"
                     ? "bg-success/10 text-success"
                     : shift.status === "upcoming"
@@ -124,11 +134,11 @@ export const UpcomingShifts = () => {
                   <Clock className="w-3 h-3" />
                   {shift.time}
                 </span>
-                <span className="flex items-center gap-1">
+                <span className="hidden sm:inline-flex items-center gap-1">
                   <MapPin className="w-3 h-3" />
                   {shift.department}
                 </span>
-                <span className="flex items-center gap-1">
+                <span className="hidden sm:inline-flex items-center gap-1">
                   <Users className="w-3 h-3" />
                   {t("dashboard.shiftEmployeeCount", { count: shift.employees })}
                 </span>

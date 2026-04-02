@@ -77,24 +77,24 @@ export const AttendanceChart = () => {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay: 0.3 }}
-      className="bg-card rounded-xl p-6 shadow-card border border-border/50"
+      className="rounded-xl p-6 shadow-card bg-gradient-to-br from-primary/5 via-card to-transparent border border-primary/10"
     >
-      <div className="flex items-center justify-between mb-6">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+        <div className="min-w-0">
           <h3 className="text-lg font-semibold text-foreground">{t("attendanceChart.title")}</h3>
           <p className="text-sm text-muted-foreground">
             {isAdmin || isManagerOrAdmin ? t("attendanceChart.subtitleTeam") : t("attendanceChart.subtitleSelf")}
           </p>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-full bg-primary" />
-            <span className="text-sm text-muted-foreground">{t("attendanceChart.present")}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-full bg-destructive/50" />
-            <span className="text-sm text-muted-foreground">{t("attendanceChart.absent")}</span>
-          </div>
+        <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
+          <span className="inline-flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20">
+            <div className="w-2 h-2 rounded-full bg-primary" />
+            {t("attendanceChart.present")}
+          </span>
+          <span className="inline-flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-destructive/10 text-destructive border border-destructive/20">
+            <div className="w-2 h-2 rounded-full bg-destructive/60" />
+            {t("attendanceChart.absent")}
+          </span>
         </div>
       </div>
       <div className="h-[280px]">

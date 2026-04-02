@@ -1,13 +1,15 @@
 import { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Plus, Clock, Loader2, Calendar as CalendarIcon, Users, User } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Clock, Loader2, Calendar as CalendarIcon, Users, User, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useShiftTemplates, useShifts, useEmployeeShifts } from "@/hooks/useShifts";
+import { useShiftTemplates, useShifts, useEmployeeShifts, useDeleteShiftTemplate, useUpdateShift, useDeleteShift } from "@/hooks/useShifts";
 import { ShiftTemplateDialog } from "@/components/shifts/ShiftTemplateDialog";
 import { AssignShiftsDialog } from "@/components/shifts/AssignShiftsDialog";
 import { useEmployees } from "@/hooks/useEmployees";
@@ -15,6 +17,8 @@ import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { useRole } from "@/hooks/useRole";
 import { employeeService } from "@/services/employees";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate, useParams } from "react-router-dom";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 
 // Mock templates for fallback
 const mockShiftTemplates = [
@@ -126,8 +130,14 @@ const Shifts = () => {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<"week" | "month">("week");
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<any | null>(null);
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+  const [editShiftOpen, setEditShiftOpen] = useState(false);
+  const [editingShift, setEditingShift] = useState<{ id: string; templateId: string } | null>(null);
+  const [nextTemplateId, setNextTemplateId] = useState<string>("");
   const [activeTab, setActiveTab] = useState("my-shifts");
+  const navigate = useNavigate();
+  const { section } = useParams();
   
   const { isAdmin, isManagerOrAdmin } = useRole();
   const { data: currentEmployee } = useCurrentEmployee();
@@ -150,19 +160,24 @@ const Shifts = () => {
     },
   });
   
-  // Determine if user should see Team Shifts tab
-  // Show Team Shifts only if: Admin OR (Manager with subordinates)
-  // Normal employees without subordinates should NOT see Team Shifts
-  const shouldShowTeamShifts = isAdmin || (isManagerOrAdmin && subordinates.length > 0);
+  // Managers and admins can access Team/All Shifts; employees only see My Shifts
+  const shouldShowTeamShifts = isAdmin || isManagerOrAdmin;
   
-  // Ensure normal employees without subordinates can only access "my-shifts"
-  // Redirect them if they somehow try to access "team-shifts"
+  // Sync tab with URL section and permissions
   useEffect(() => {
-    if (!shouldShowTeamShifts && activeTab === "team-shifts") {
-      console.log("[Shifts] User without subordinates trying to access team-shifts, redirecting to my-shifts");
+    const sectionToTab = (s?: string) =>
+      s === "team" ? "team-shifts" : "my-shifts";
+
+    const desiredTab = sectionToTab(section);
+
+    if (desiredTab === "team-shifts" && !shouldShowTeamShifts) {
       setActiveTab("my-shifts");
+      navigate("/shifts/my", { replace: true });
+      return;
     }
-  }, [shouldShowTeamShifts, activeTab]);
+
+    setActiveTab(desiredTab);
+  }, [section, shouldShowTeamShifts, navigate]);
   
   // Check if user can create templates and assign shifts
   const canCreateTemplate = isAdmin || isManagerOrAdmin;
@@ -175,6 +190,10 @@ const Shifts = () => {
   }, [currentDate, viewMode, weekLabels]);
   
   const { data: shiftTemplates = [], isLoading: templatesLoading } = useShiftTemplates();
+  const deleteTemplate = useDeleteShiftTemplate();
+  const updateShift = useUpdateShift();
+  const deleteShift = useDeleteShift();
+  const confirm = useConfirmDialog();
   const { data: employees = [] } = useEmployees();
   
   // Create employee map for quick lookup
@@ -322,12 +341,15 @@ const Shifts = () => {
             {t("shiftsPage.subtitle")}
           </p>
         </div>
-        {canCreateTemplate && (
-        <div className="flex gap-3">
+        {(canCreateTemplate || canAssignShifts) && (
+        <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
             {canCreateTemplate && (
           <Button 
             variant="outline"
-            onClick={() => setTemplateDialogOpen(true)}
+            onClick={() => {
+              setTemplateDialogOpen(true);
+            }}
+            className="w-full sm:w-auto"
           >
             <Clock className="w-4 h-4 mr-2" />
             {t("shiftsPage.newTemplate")}
@@ -335,7 +357,7 @@ const Shifts = () => {
             )}
             {canAssignShifts && (
           <Button 
-            className="gradient-primary text-primary-foreground shadow-glow"
+            className="gradient-primary text-primary-foreground shadow-glow w-full sm:w-auto"
             onClick={() => setAssignDialogOpen(true)}
           >
             <Plus className="w-4 h-4 mr-2" />
@@ -346,7 +368,7 @@ const Shifts = () => {
         )}
       </motion.div>
 
-      {/* Tabs */}
+      {/* Tabs (no visible tab bar; section controlled via URL) */}
       <Tabs 
         value={activeTab} 
         onValueChange={(value) => {
@@ -355,24 +377,11 @@ const Shifts = () => {
             return; // Prevent switching to team-shifts if not allowed
           }
           setActiveTab(value);
+          navigate(value === "team-shifts" ? "/shifts/team" : "/shifts/my");
         }} 
         className="w-full mb-6"
       >
-        <TabsList className={cn(
-          "grid w-full max-w-md",
-          shouldShowTeamShifts ? "grid-cols-2" : "grid-cols-1"
-        )}>
-          <TabsTrigger value="my-shifts" className="gap-2">
-            <User className="w-4 h-4" />
-            {t("shiftsPage.myShifts")}
-          </TabsTrigger>
-          {shouldShowTeamShifts && (
-            <TabsTrigger value="team-shifts" className="gap-2">
-              <Users className="w-4 h-4" />
-              {isAdmin ? t("shiftsPage.allShifts") : t("shiftsPage.teamShifts")}
-            </TabsTrigger>
-          )}
-        </TabsList>
+        {/* No TabsList to hide visual tabs */}
 
         <TabsContent value="my-shifts" className="space-y-6">
       {/* Shift Templates */}
@@ -380,7 +389,7 @@ const Shifts = () => {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8"
       >
         {templatesLoading ? (
           <div className="col-span-4 flex items-center justify-center py-8">
@@ -430,6 +439,7 @@ const Shifts = () => {
                       </span>
                     </div>
                   </div>
+                  {/* Per request: no template edit/delete actions in My Shifts */}
                 </div>
               </motion.div>
             );
@@ -442,10 +452,10 @@ const Shifts = () => {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
-        className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl p-6 shadow-2xl border-2 border-border/50 backdrop-blur-sm"
+        className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl p-4 sm:p-6 shadow-2xl border-2 border-border/50 backdrop-blur-sm"
       >
-        <div className="flex items-center justify-between mb-6 pb-4 border-b border-border/50">
-          <div className="flex items-center gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-6 pb-4 border-b border-border/50">
+          <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-4">
             <Button 
               variant="ghost" 
               size="icon"
@@ -454,9 +464,9 @@ const Shifts = () => {
             >
               <ChevronLeft className="w-5 h-5" />
             </Button>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <CalendarIcon className="w-5 h-5 text-primary" />
-              <h3 className="text-xl font-bold text-foreground">
+              <h3 className="text-base sm:text-xl font-bold text-foreground truncate">
                 {viewMode === "week" 
                   ? currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })
                   : currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
@@ -471,7 +481,7 @@ const Shifts = () => {
               <ChevronRight className="w-5 h-5" />
             </Button>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 self-start lg:self-auto">
             <Button 
               variant={viewMode === "week" ? "default" : "outline"} 
               size="sm"
@@ -492,7 +502,13 @@ const Shifts = () => {
         </div>
 
         {/* Calendar Grid */}
-        <div className={cn("grid gap-3", viewMode === "week" ? "grid-cols-7" : "grid-cols-7")}>
+        <div className={cn(viewMode === "month" && "overflow-x-auto pb-2")}>
+          <div className={cn(
+            "grid gap-3",
+            viewMode === "week"
+              ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-7"
+              : "grid-cols-7 min-w-[860px] sm:min-w-[980px]"
+          )}>
           {/* Day Headers - Only show once */}
           {viewMode === "week" ? (
             // Week view: Show day headers
@@ -502,7 +518,7 @@ const Shifts = () => {
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.3 + index * 0.05 }}
-                className="text-center p-3 rounded-xl font-semibold transition-all duration-300 bg-muted/40 border border-border/30"
+                className="hidden lg:block text-center p-3 rounded-xl font-semibold transition-all duration-300 bg-muted/40 border border-border/30"
               >
                 <p className="text-xs font-medium opacity-80 mb-1">{dayName}</p>
               </motion.div>
@@ -534,7 +550,7 @@ const Shifts = () => {
                 className={cn(
                   "rounded-xl transition-all duration-300 border",
                   viewMode === "week" 
-                    ? "space-y-2 min-h-[180px] p-3"
+                    ? "space-y-2 min-h-[120px] sm:min-h-[150px] lg:min-h-[180px] p-3"
                     : "min-h-[120px] p-2",
                   dayData.isToday 
                     ? "bg-primary/5 border-2 border-primary/20" 
@@ -548,6 +564,11 @@ const Shifts = () => {
                   "mb-2",
                   viewMode === "month" && "flex items-center justify-between"
                 )}>
+                  {viewMode === "week" && (
+                    <p className="text-xs font-medium text-muted-foreground lg:hidden mb-1">
+                      {dayData.day}
+                    </p>
+                  )}
                   <p className={cn(
                     viewMode === "week" ? "text-xl font-bold" : "text-sm font-semibold",
                     dayData.isToday ? "text-primary" : isCurrentMonth ? "text-foreground" : "text-muted-foreground"
@@ -640,6 +661,7 @@ const Shifts = () => {
               </motion.div>
             );
           })}
+          </div>
         </div>
       </motion.div>
         </TabsContent>
@@ -652,7 +674,7 @@ const Shifts = () => {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8"
         >
           {templatesLoading ? (
             <div className="col-span-4 flex items-center justify-center py-8">
@@ -702,6 +724,41 @@ const Shifts = () => {
                         </span>
                       </div>
                     </div>
+                    {canCreateTemplate && (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingTemplate(template);
+                            setTemplateDialogOpen(true);
+                          }}
+                          title={t("common.edit")}
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            confirm(
+                              t("common.confirmDelete"),
+                              async () => deleteTemplate.mutateAsync(template.id),
+                              { title: t("common.delete"), confirmText: t("common.delete"), type: "delete" }
+                            );
+                          }}
+                          title={t("common.delete")}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </motion.div>
               );
@@ -714,10 +771,10 @@ const Shifts = () => {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl p-6 shadow-2xl border-2 border-border/50 backdrop-blur-sm"
+          className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl p-4 sm:p-6 shadow-2xl border-2 border-border/50 backdrop-blur-sm"
         >
-          <div className="flex items-center justify-between mb-6 pb-4 border-b border-border/50">
-            <div className="flex items-center gap-4">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-6 pb-4 border-b border-border/50">
+            <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-4">
               <Button 
                 variant="ghost" 
                 size="icon"
@@ -726,9 +783,9 @@ const Shifts = () => {
               >
                 <ChevronLeft className="w-5 h-5" />
               </Button>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <CalendarIcon className="w-5 h-5 text-primary" />
-                <h3 className="text-xl font-bold text-foreground">
+                <h3 className="text-base sm:text-xl font-bold text-foreground truncate">
                   {viewMode === "week" 
                     ? currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })
                     : currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
@@ -743,7 +800,7 @@ const Shifts = () => {
                 <ChevronRight className="w-5 h-5" />
               </Button>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 self-start lg:self-auto">
               <Button 
                 variant={viewMode === "week" ? "default" : "outline"} 
                 size="sm"
@@ -764,7 +821,13 @@ const Shifts = () => {
           </div>
 
           {/* Calendar Grid */}
-          <div className={cn("grid gap-3", viewMode === "week" ? "grid-cols-7" : "grid-cols-7")}>
+          <div className={cn(viewMode === "month" && "overflow-x-auto pb-2")}>
+            <div className={cn(
+              "grid gap-3",
+              viewMode === "week"
+                ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-7"
+                : "grid-cols-7 min-w-[860px] sm:min-w-[980px]"
+            )}>
             {/* Day Headers */}
             {viewMode === "week" ? (
               weekLabels.map((dayName, index) => (
@@ -773,7 +836,7 @@ const Shifts = () => {
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.3 + index * 0.05 }}
-                  className="text-center p-3 rounded-xl font-semibold transition-all duration-300 bg-muted/40 border border-border/30"
+                  className="hidden lg:block text-center p-3 rounded-xl font-semibold transition-all duration-300 bg-muted/40 border border-border/30"
                 >
                   <p className="text-xs font-medium opacity-80 mb-1">{dayName}</p>
                 </motion.div>
@@ -804,7 +867,7 @@ const Shifts = () => {
                   className={cn(
                     "rounded-xl transition-all duration-300 border",
                     viewMode === "week" 
-                      ? "space-y-2 min-h-[180px] p-3"
+                      ? "space-y-2 min-h-[120px] sm:min-h-[150px] lg:min-h-[180px] p-3"
                       : "min-h-[120px] p-2",
                     dayData.isToday 
                       ? "bg-primary/5 border-2 border-primary/20" 
@@ -818,6 +881,11 @@ const Shifts = () => {
                     "mb-2",
                     viewMode === "month" && "flex items-center justify-between"
                   )}>
+                    {viewMode === "week" && (
+                      <p className="text-xs font-medium text-muted-foreground lg:hidden mb-1">
+                        {dayData.day}
+                      </p>
+                    )}
                     <p className={cn(
                       viewMode === "week" ? "text-xl font-bold" : "text-sm font-semibold",
                       dayData.isToday ? "text-primary" : isCurrentMonth ? "text-foreground" : "text-muted-foreground"
@@ -867,6 +935,42 @@ const Shifts = () => {
                                   <Clock className="w-2.5 h-2.5" />
                                   <span>{template.start_time?.slice(0, 5)} - {template.end_time?.slice(0, 5)}</span>
                                 </div>
+                                {activeTab === "team-shifts" && canAssignShifts && (
+                                  <div className="flex items-center gap-1 pt-1">
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-5 w-5 text-primary-foreground/90 hover:bg-white/10"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingShift({ id: shift.id, templateId: shift.templateId });
+                                        setNextTemplateId(shift.templateId);
+                                        setEditShiftOpen(true);
+                                      }}
+                                      title={t("common.edit")}
+                                    >
+                                      <Pencil className="w-3 h-3" />
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-5 w-5 text-primary-foreground/90 hover:bg-white/10"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        confirm(
+                                          t("common.confirmDelete"),
+                                          async () => deleteShift.mutateAsync(shift.id),
+                                          { title: t("common.delete"), confirmText: t("common.delete"), type: "delete" }
+                                        );
+                                      }}
+                                      title={t("common.delete")}
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </Button>
+                                  </div>
+                                )}
                               </div>
                             ) : (
                               <>
@@ -882,6 +986,42 @@ const Shifts = () => {
                                       </div>
                                     )}
                                   </div>
+                                {activeTab === "team-shifts" && canAssignShifts && (
+                                  <div className="flex items-center gap-1">
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-6 w-6 text-primary-foreground/90 hover:bg-white/10"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingShift({ id: shift.id, templateId: shift.templateId });
+                                        setNextTemplateId(shift.templateId);
+                                        setEditShiftOpen(true);
+                                      }}
+                                      title={t("common.edit")}
+                                    >
+                                      <Pencil className="w-3.5 h-3.5" />
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-6 w-6 text-primary-foreground/90 hover:bg-white/10"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        confirm(
+                                          t("common.confirmDelete"),
+                                          async () => deleteShift.mutateAsync(shift.id),
+                                          { title: t("common.delete"), confirmText: t("common.delete"), type: "delete" }
+                                        );
+                                      }}
+                                      title={t("common.delete")}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </Button>
+                                  </div>
+                                )}
                                 </div>
                                 <div className="flex items-center gap-1.5 text-xs opacity-90">
                                   <Clock className="w-3.5 h-3.5" />
@@ -926,7 +1066,8 @@ const Shifts = () => {
               </motion.div>
             );
           })}
-        </div>
+            </div>
+          </div>
       </motion.div>
           </TabsContent>
         )}
@@ -935,7 +1076,11 @@ const Shifts = () => {
       {/* Shift Template Dialog */}
       <ShiftTemplateDialog 
         open={templateDialogOpen} 
-        onOpenChange={setTemplateDialogOpen} 
+        onOpenChange={(open) => {
+          setTemplateDialogOpen(open);
+          if (!open) setEditingTemplate(null);
+        }}
+        editingTemplate={editingTemplate}
       />
 
       {/* Assign Shifts Dialog */}
@@ -943,6 +1088,46 @@ const Shifts = () => {
         open={assignDialogOpen} 
         onOpenChange={setAssignDialogOpen} 
       />
+
+      <Dialog open={editShiftOpen} onOpenChange={setEditShiftOpen}>
+        <DialogContent className="w-[95vw] sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("common.edit")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Select value={nextTemplateId} onValueChange={setNextTemplateId}>
+              <SelectTrigger>
+                <SelectValue placeholder={t("common.select")} />
+              </SelectTrigger>
+              <SelectContent>
+                {shiftTemplates.map((template) => (
+                  <SelectItem key={template.id} value={template.id}>
+                    {template.name} ({template.start_time?.slice(0, 5)} - {template.end_time?.slice(0, 5)})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditShiftOpen(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              onClick={async () => {
+                if (!editingShift?.id || !nextTemplateId) return;
+                await updateShift.mutateAsync({
+                  id: editingShift.id,
+                  payload: { shift_template_id: nextTemplateId },
+                });
+                setEditShiftOpen(false);
+                setEditingShift(null);
+              }}
+            >
+              {t("common.update")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 };

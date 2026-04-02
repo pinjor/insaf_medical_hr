@@ -41,7 +41,7 @@ export const LeaveBalance = ({ employeeId }: LeaveBalanceProps) => {
   return (
     <div className="space-y-6">
       {/* Leave Balance Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {leaveTypes.map((leave, index) => {
           const remaining = leave.total - leave.used;
           const percentage = (leave.used / leave.total) * 100;
@@ -52,14 +52,14 @@ export const LeaveBalance = ({ employeeId }: LeaveBalanceProps) => {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.1 }}
-              className="bg-card rounded-xl p-5 shadow-card border border-border/50"
+              className="bg-card rounded-xl p-4 sm:p-5 shadow-card border border-border/50"
             >
-              <div className="flex items-center gap-3 mb-4">
+              <div className="flex items-center gap-3 mb-4 min-w-0">
                 <div className={`w-10 h-10 rounded-lg bg-${leave.color}/10 flex items-center justify-center`}>
                   <leave.icon className={`w-5 h-5 text-${leave.color}`} />
                 </div>
                 <div>
-                  <p className="text-sm font-medium text-foreground">{leave.type}</p>
+                  <p className="text-sm font-medium text-foreground break-words">{leave.type}</p>
                 </div>
               </div>
               
@@ -104,20 +104,20 @@ export const LeaveBalance = ({ employeeId }: LeaveBalanceProps) => {
               className="p-4 hover:bg-muted/50 transition-colors"
             >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
+                <div className="flex items-start gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
                     <Calendar className="w-5 h-5 text-primary" />
                   </div>
-                  <div>
-                    <p className="font-medium text-foreground">{leave.type}</p>
-                    <p className="text-sm text-muted-foreground">{leave.reason}</p>
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground break-words">{leave.type}</p>
+                    <p className="text-sm text-muted-foreground break-words">{leave.reason}</p>
                     <p className="text-xs text-muted-foreground mt-1">
                       {leave.startDate} {leave.startDate !== leave.endDate && `→ ${leave.endDate}`}
                     </p>
                   </div>
                 </div>
                 
-                <div className="flex items-center gap-3 ml-13 md:ml-0">
+                <div className="flex items-center gap-3 flex-wrap">
                   <Badge variant="secondary" className="font-normal">
                     {leave.days} {leave.days === 1 ? t("profileComponents.leaveBalance.durationDay") : t("profileComponents.leaveBalance.durationDays")}
                   </Badge>

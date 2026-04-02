@@ -77,6 +77,99 @@ router.post("/templates", authenticate, async (req: AuthRequest, res) => {
   }
 });
 
+// Update shift template (Admin and Manager only)
+router.put("/templates/:id", authenticate, async (req: AuthRequest, res) => {
+  const userRole = (req.user?.role || "employee") as string;
+  if (userRole !== "admin" && userRole !== "manager") {
+    return res.status(403).json({ error: "Only admins and managers can update shift templates" });
+  }
+
+  try {
+    const { name, start_time, end_time, color, break_duration_minutes } = req.body;
+    if (!name || !start_time || !end_time) {
+      return res.status(400).json({ error: "Name, start_time, and end_time are required" });
+    }
+
+    const timeRegex = /^([0-1][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/;
+    if (!timeRegex.test(start_time) || !timeRegex.test(end_time)) {
+      return res.status(400).json({ error: "Invalid time format. Use HH:MM:SS" });
+    }
+
+    const [startHour, startMin] = start_time.split(":").map(Number);
+    const [endHour, endMin] = end_time.split(":").map(Number);
+    if (startHour * 60 + startMin === endHour * 60 + endMin) {
+      return res.status(400).json({ error: "Start time and end time cannot be the same" });
+    }
+
+    const result = await pool.query(
+      `UPDATE shift_templates
+       SET name = $1, start_time = $2, end_time = $3, color = $4, break_duration_minutes = $5
+       WHERE id = $6
+       RETURNING *`,
+      [name, start_time, end_time, color || null, break_duration_minutes || 0, req.params.id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Shift template not found" });
+    }
+
+    const metadata = getRequestMetadata(req);
+    await auditService.log({
+      user_id: req.userId,
+      action: "SHIFT_TEMPLATE_UPDATED",
+      entity_type: "shift_template",
+      entity_id: req.params.id,
+      new_values: { name, start_time, end_time, color },
+      ...metadata,
+    });
+
+    res.json(result.rows[0]);
+  } catch (error: any) {
+    console.error("Update shift template error:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Delete shift template (Admin and Manager only)
+router.delete("/templates/:id", authenticate, async (req: AuthRequest, res) => {
+  const userRole = (req.user?.role || "employee") as string;
+  if (userRole !== "admin" && userRole !== "manager") {
+    return res.status(403).json({ error: "Only admins and managers can delete shift templates" });
+  }
+
+  try {
+    const inUse = await pool.query(
+      "SELECT COUNT(*)::int AS count FROM shifts WHERE shift_template_id = $1",
+      [req.params.id]
+    );
+    if ((inUse.rows[0]?.count || 0) > 0) {
+      return res.status(400).json({ error: "Cannot delete template that is assigned to shifts" });
+    }
+
+    const result = await pool.query(
+      "DELETE FROM shift_templates WHERE id = $1 RETURNING id",
+      [req.params.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Shift template not found" });
+    }
+
+    const metadata = getRequestMetadata(req);
+    await auditService.log({
+      user_id: req.userId,
+      action: "SHIFT_TEMPLATE_DELETED",
+      entity_type: "shift_template",
+      entity_id: req.params.id,
+      ...metadata,
+    });
+
+    res.status(204).send();
+  } catch (error: any) {
+    console.error("Delete shift template error:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // Get employee shifts (must be before generic routes)
 router.get("/employee/:employeeId", authenticate, async (req, res) => {
   try {

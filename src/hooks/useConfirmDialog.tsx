@@ -80,14 +80,14 @@ export const useConfirmDialog = () => {
 
   const Dialog = () => (
     <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
-      <AlertDialogContent className={`bg-gradient-to-br ${getGradientClass()} border-2 shadow-2xl backdrop-blur-xl ring-2 ring-primary/20`}>
+      <AlertDialogContent className={`w-[95vw] sm:max-w-lg max-h-[85vh] overflow-y-auto p-4 sm:p-6 bg-gradient-to-br ${getGradientClass()} border-2 shadow-2xl backdrop-blur-xl ring-2 ring-primary/20`}>
         <motion.div
           initial={{ scale: 0.9, opacity: 0, y: 20 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
           transition={{ duration: 0.3, type: "spring", stiffness: 300 }}
         >
           <AlertDialogHeader className="space-y-4 pb-2">
-            <div className="flex items-start gap-4">
+            <div className="flex items-start gap-3 sm:gap-4">
               <motion.div
                 initial={{ scale: 0, rotate: -180 }}
                 animate={{ scale: 1, rotate: 0 }}
@@ -97,10 +97,10 @@ export const useConfirmDialog = () => {
                 {getIcon()}
               </motion.div>
               <div className="flex-1">
-                <AlertDialogTitle className="text-2xl font-bold text-foreground mb-2">
+                <AlertDialogTitle className="text-lg sm:text-2xl font-bold text-foreground mb-2 break-words pr-2">
                   {options.title}
                 </AlertDialogTitle>
-                <AlertDialogDescription className="text-base text-muted-foreground leading-relaxed">
+                <AlertDialogDescription className="text-sm sm:text-base text-muted-foreground leading-relaxed break-words">
                   {options.description}
                 </AlertDialogDescription>
               </div>

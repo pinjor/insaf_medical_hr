@@ -258,3 +258,20 @@ export const useUpdateRunAttendance = () => {
     onError: (error: any) => toast.error(error.message || i18n.t("payrollToasts.runAttendanceUpdateFailed")),
   });
 };
+
+export const useRecalculateRunAttendance = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => payrollService.recalculateRunAttendance(id),
+    onSuccess: () => {
+      qc.invalidateQueries({
+        predicate: (q) =>
+          Array.isArray(q.queryKey) &&
+          q.queryKey[0] === "payroll" &&
+          (q.queryKey[1] === "runs" || q.queryKey[q.queryKey.length - 1] === "items"),
+      });
+      toast.success(i18n.t("payrollToasts.runAttendanceRecalculated", "Attendance recalculated"));
+    },
+    onError: (error: any) => toast.error(error.message || i18n.t("payrollToasts.runAttendanceRecalcFailed", "Failed to recalculate attendance")),
+  });
+};

@@ -61,6 +61,16 @@ export const shiftService = {
     return apiClient.post<ShiftTemplate>("/shifts/templates", template);
   },
 
+  // Update shift template
+  async updateTemplate(id: string, template: Partial<ShiftTemplate>): Promise<ShiftTemplate> {
+    return apiClient.put<ShiftTemplate>(`/shifts/templates/${id}`, template);
+  },
+
+  // Delete shift template
+  async deleteTemplate(id: string): Promise<void> {
+    await apiClient.delete(`/shifts/templates/${id}`);
+  },
+
   // Bulk create shifts
   async bulkCreate(data: {
     employee_ids: string[];

@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft } from "lucide-react";
-import { usePayrollRuns, usePayrollRunItems, useGeneratePayslipFromRunItem } from "@/hooks/usePayroll";
+import { usePayrollRuns, usePayrollRunItems, useGeneratePayslipFromRunItem, useRecalculateRunAttendance } from "@/hooks/usePayroll";
 import { Switch } from "@/components/ui/switch";
 import { payrollService } from "@/services/payroll";
 import { useTranslation } from "react-i18next";
@@ -40,6 +40,7 @@ const PayrollRunDetail = () => {
   // Fetch items for the run
   const { data: items = [], isLoading } = usePayrollRunItems(id);
   const generatePayslip = useGeneratePayslipFromRunItem();
+  const recalc = useRecalculateRunAttendance();
   const [generatedItemIds, setGeneratedItemIds] = useState<Set<string>>(new Set());
   const [showAttendance, setShowAttendance] = useState(true);
 
@@ -58,40 +59,57 @@ const PayrollRunDetail = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
           <ArrowLeft className="w-5 h-5" />
         </Button>
-        <div>
-          <h1 className="text-2xl font-bold">{run?.title || t("payrollRunDetail.fallbackTitle")}</h1>
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold break-words">{run?.title || t("payrollRunDetail.fallbackTitle")}</h1>
         </div>
         <div className="flex-1" />
-        {id && (
-          <Button
-            variant="outline"
-            onClick={async () => {
-              const pdfUrl = payrollService.runReportPdfUrl(id, showAttendance);
-              const resp = await fetch(pdfUrl, { credentials: "include" });
-              if (!resp.ok) return;
-              const blob = await resp.blob();
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `payroll-run-${String(id).slice(0, 8)}.pdf`;
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              URL.revokeObjectURL(url);
-            }}
-          >
-            {t("payrollRunDetail.exportPdf")}
-          </Button>
-        )}
-        {run && (
-          <Badge className={run.status === "completed" ? "bg-success/10 text-success" : "bg-info/10 text-info"}>
-            {run.status === "completed" ? t("payroll.completed") : run.status}
-          </Badge>
-        )}
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          {id && (
+            <Button
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={async () => {
+                const pdfUrl = payrollService.runReportPdfUrl(id, showAttendance);
+                const resp = await fetch(pdfUrl, { credentials: "include" });
+                if (!resp.ok) return;
+                const blob = await resp.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `payroll-run-${String(id).slice(0, 8)}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              {t("payrollRunDetail.exportPdf")}
+            </Button>
+          )}
+          {id && (
+            <Button
+              variant="ghost"
+              className="w-full sm:w-auto"
+              disabled={recalc.isPending}
+              onClick={async () => {
+                try {
+                  await recalc.mutateAsync(id);
+                } catch {}
+              }}
+            >
+              {recalc.isPending ? t("payrollRunDetail.recalculating", "Recalculating...") : t("payrollRunDetail.recalculateAttendance", "Recalculate Attendance")}
+            </Button>
+          )}
+          {run && (
+            <Badge className={run.status === "completed" ? "bg-success/10 text-success whitespace-nowrap" : "bg-info/10 text-info whitespace-nowrap"}>
+              {run.status === "completed" ? t("payroll.completed") : run.status}
+            </Badge>
+          )}
+        </div>
       </div>
 
       {run && (
@@ -115,15 +133,13 @@ const PayrollRunDetail = () => {
                   </Badge>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="space-y-2 min-w-0">
                 <div className="text-sm text-muted-foreground">{t("common.status")}</div>
-                <div className="mt-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge className={run.status === "completed" ? "bg-success/10 text-success" : "bg-info/10 text-info"}>
                     {run.status === "completed" ? t("payroll.completed") : run.status}
                   </Badge>
-                </div>
-                <div className="mt-1 flex items-center gap-3">
-                  <Badge className={showAttendance ? "bg-primary/10 text-primary" : "bg-muted text-foreground/70"}>
+                  <Badge className={showAttendance ? "bg-primary/10 text-primary break-words" : "bg-muted text-foreground/70 break-words"}>
                     {t("payrollRunDetail.viewingAttendance", {
                       mode: showAttendance ? t("payrollRunDetail.attendanceOn") : t("payrollRunDetail.attendanceOff"),
                     })}
@@ -149,7 +165,7 @@ const PayrollRunDetail = () => {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card><CardContent className="p-4"><div className="text-muted-foreground">{t("payrollRunDetail.totalEmployees")}</div><div className="text-2xl font-semibold">{aggregates.totalEmployees}</div></CardContent></Card>
         <Card><CardContent className="p-4"><div className="text-muted-foreground">{t("payroll.grossPay")}</div><div className="text-2xl font-semibold">{currency(aggregates.gross)}</div></CardContent></Card>
         <Card><CardContent className="p-4"><div className="text-muted-foreground">{t("payrollRunDetail.totalDeductions")}</div><div className="text-2xl font-semibold text-destructive">{currency(aggregates.deductions)}</div></CardContent></Card>
@@ -285,7 +301,7 @@ const PayrollRunDetail = () => {
       </Card>
 
       {componentsOpen && (
-        <div className="fixed right-2 top-16 z-40 w-full max-w-md">
+        <div className="fixed inset-x-2 sm:inset-x-auto sm:right-2 top-16 z-40 w-auto sm:w-full sm:max-w-md">
           <Card className="shadow-xl border bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80 rounded-lg">
             <CardContent className="p-0 max-h-[70vh] flex flex-col">
               <div className="px-4 py-3 border-b flex items-start justify-between">

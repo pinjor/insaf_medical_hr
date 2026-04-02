@@ -69,7 +69,18 @@ export const useBiometricSyncRuns = (machineId?: string) =>
 export const useBiometricMappings = () =>
   useQuery({
     queryKey: ["biometric-mappings"],
-    queryFn: biometricIntegrationService.getMappings,
+    queryFn: async () => {
+      try {
+        return await biometricIntegrationService.getMappings();
+      } catch (error: any) {
+        // Backend may return 500 when mapping table/view is unavailable; keep UI usable.
+        const status = error?.status || error?.response?.status;
+        if (status >= 500) return [];
+        throw error;
+      }
+    },
+    retry: false,
+    refetchOnWindowFocus: false,
   });
 
 export const useCreateBiometricMapping = () => {
