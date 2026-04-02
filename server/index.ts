@@ -26,6 +26,7 @@ import attendanceReconciliationRoutes from "./routes/attendance-reconciliation.j
 import attendanceCorrectionsRoutes from "./routes/attendanceCorrections.js";
 import biometricIntegrationRoutes from "./routes/biometric-integration.js";
 import payrollRoutes from "./routes/payroll.js";
+import iclockRoutes from "./routes/iclock.js";
 import PDFDocument from "pdfkit";
 import { authenticate } from "./middleware/auth.js";
 import { requireManagerOrAdmin } from "./middleware/authorize.js";
@@ -134,6 +135,8 @@ app.use("/api/attendance-reconciliation", attendanceReconciliationRoutes);
 app.use("/api/attendance-corrections", attendanceCorrectionsRoutes);
 app.use("/api/biometric-integration", biometricIntegrationRoutes);
 app.use("/api/payroll", payrollRoutes);
+// ZKTeco device push endpoints (outside /api, plaintext)
+app.use("/iclock", iclockRoutes);
 console.log("✅ [SERVER] Attendance corrections routes registered at /api/attendance-corrections");
 
 // Dev-only hotfix fallback routes. Production must use canonical router handlers.

@@ -78,7 +78,7 @@ router.post("/register", registerRateLimit, async (req, res) => {
     }
     const token = jwt.sign(
       { userId: user.id, email: user.email, emailVerified: false },
-      secret,
+      secret as string,
       { expiresIn: "2h" }
     );
 
@@ -301,7 +301,7 @@ router.post("/login", loginRateLimit, async (req, res) => {
         emailVerified: user.email_verified,
         mustChangePassword: !!user.must_change_password,
       },
-      secret,
+      secret as string,
       { expiresIn }
     );
 

@@ -106,7 +106,7 @@ router.put("/templates/:id", authenticate, async (req: AuthRequest, res) => {
        SET name = $1, start_time = $2, end_time = $3, color = $4, break_duration_minutes = $5
        WHERE id = $6
        RETURNING *`,
-      [name, start_time, end_time, color || null, break_duration_minutes || 0, req.params.id]
+      [name, start_time, end_time, color || null, break_duration_minutes || 0, getParamAsString(req.params.id as any)]
     );
 
     if (result.rows.length === 0) {
@@ -118,7 +118,7 @@ router.put("/templates/:id", authenticate, async (req: AuthRequest, res) => {
       user_id: req.userId,
       action: "SHIFT_TEMPLATE_UPDATED",
       entity_type: "shift_template",
-      entity_id: req.params.id,
+      entity_id: getParamAsString(req.params.id as any),
       new_values: { name, start_time, end_time, color },
       ...metadata,
     });
@@ -140,7 +140,7 @@ router.delete("/templates/:id", authenticate, async (req: AuthRequest, res) => {
   try {
     const inUse = await pool.query(
       "SELECT COUNT(*)::int AS count FROM shifts WHERE shift_template_id = $1",
-      [req.params.id]
+      [getParamAsString(req.params.id as any)]
     );
     if ((inUse.rows[0]?.count || 0) > 0) {
       return res.status(400).json({ error: "Cannot delete template that is assigned to shifts" });
@@ -148,7 +148,7 @@ router.delete("/templates/:id", authenticate, async (req: AuthRequest, res) => {
 
     const result = await pool.query(
       "DELETE FROM shift_templates WHERE id = $1 RETURNING id",
-      [req.params.id]
+      [getParamAsString(req.params.id as any)]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "Shift template not found" });
@@ -159,7 +159,7 @@ router.delete("/templates/:id", authenticate, async (req: AuthRequest, res) => {
       user_id: req.userId,
       action: "SHIFT_TEMPLATE_DELETED",
       entity_type: "shift_template",
-      entity_id: req.params.id,
+      entity_id: getParamAsString(req.params.id as any),
       ...metadata,
     });
 
@@ -173,7 +173,8 @@ router.delete("/templates/:id", authenticate, async (req: AuthRequest, res) => {
 // Get employee shifts (must be before generic routes)
 router.get("/employee/:employeeId", authenticate, async (req, res) => {
   try {
-    const { startDate, endDate } = req.query;
+    const startDate = getParamAsString(req.query.startDate as any);
+    const endDate = getParamAsString(req.query.endDate as any);
     let query = "SELECT * FROM shifts WHERE employee_id = $1";
     const params: any[] = [req.params.employeeId];
 
@@ -365,7 +366,8 @@ router.post("/bulk", authenticate, async (req: AuthRequest, res) => {
 router.get("/", authenticate, async (req: AuthRequest, res) => {
   try {
     const userRole = (req.user?.role || "employee") as string;
-    const { startDate, endDate } = req.query;
+    const startDate = getParamAsString(req.query.startDate as any);
+    const endDate = getParamAsString(req.query.endDate as any);
     
     let query = "SELECT * FROM shifts WHERE 1=1";
     const params: any[] = [];
@@ -451,7 +453,7 @@ router.get("/by-date/:date", authenticate, async (req, res) => {
 // Get roster by shift template and date (who is on this shift today)
 router.get("/by-template/:templateId", authenticate, async (req, res) => {
   try {
-    const { date } = req.query;
+    const date = getParamAsString(req.query.date as any);
     const targetDate = date || new Date().toISOString().split("T")[0];
     
     const result = await pool.query(
@@ -621,7 +623,7 @@ router.put("/:id", authenticate, async (req: AuthRequest, res) => {
     // Get existing shift
     const existingResult = await client.query(
       "SELECT * FROM shifts WHERE id = $1",
-      [req.params.id]
+      [getParamAsString(req.params.id as any)]
     );
 
     if (existingResult.rows.length === 0) {
@@ -772,7 +774,7 @@ router.delete("/:id", authenticate, async (req: AuthRequest, res) => {
     const existingResult = await pool.query("SELECT * FROM shifts WHERE id = $1", [req.params.id]);
     
     const result = await pool.query("DELETE FROM shifts WHERE id = $1 RETURNING *", [
-      req.params.id,
+      getParamAsString(req.params.id as any),
     ]);
 
     if (result.rows.length === 0) {
