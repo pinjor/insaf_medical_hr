@@ -21,7 +21,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
-import { format } from "date-fns";
+import { formatAppDate } from "@/lib/app-timezone";
 import { useTranslation } from "react-i18next";
 
 const Leave = () => {
@@ -48,9 +48,12 @@ const Leave = () => {
   const { data: leaveTypes = [] } = useLeaveTypes();
   const { data: employees = [] } = useEmployees();
   const { isAdmin, isManagerOrAdmin } = useRole();
-  // Try to get balance for current employee, or first employee if current employee doesn't have balance
-  const employeeIdForBalance = currentEmployee?.id || employees[0]?.id || "";
-  const { data: leaveBalanceData = [], isLoading: balanceLoading } = useLeaveBalance(employeeIdForBalance, new Date().getFullYear());
+  const {
+    data: leaveBalanceData = [],
+    isLoading: balanceLoading,
+    isError: balanceError,
+    error: balanceErrorDetail,
+  } = useLeaveBalance(new Date().getFullYear());
   
   // Real data only - no demo fallback
   const leaveBalance = useMemo(() => {
@@ -287,13 +290,13 @@ const Leave = () => {
       await loadAutoTable();
       const doc = new jsPDF({ unit: "pt", format: "a4" });
       const title = t("leavePage.pdfTitle");
-      const subtitle = format(new Date(), "PPP");
+      const subtitle = formatAppDate(new Date(), "PPP");
       const rows = filteredHistoryRequests
         .map((r: any, i: number) => {
           const empName = employeeMap.get(r.employee_id)?.full_name || (r as any).employee_name || "-";
           const type = leaveTypes.find((lt: any) => lt.id === r.leave_type_id)?.name || (r as any).leave_type_name || "-";
-          const start = r.start_date ? format(new Date(r.start_date), "yyyy-MM-dd") : "-";
-          const end = r.end_date ? format(new Date(r.end_date), "yyyy-MM-dd") : "-";
+          const start = r.start_date ? formatAppDate(new Date(r.start_date)) : "-";
+          const end = r.end_date ? formatAppDate(new Date(r.end_date)) : "-";
           const days = r.days || r.total_days || "-";
           return [String(i + 1), empName, type, start, end, String(days)];
         });
@@ -501,6 +504,13 @@ const Leave = () => {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />
             </div>
+          ) : balanceError ? (
+            <div className="bg-destructive/10 rounded-xl p-8 text-center border-2 border-dashed border-destructive/30">
+              <p className="text-destructive font-medium">{t("leavePage.balanceLoadError")}</p>
+              <p className="text-sm text-muted-foreground mt-2 break-words">
+                {(balanceErrorDetail as Error)?.message || ""}
+              </p>
+            </div>
           ) : leaveBalance.length === 0 ? (
             <div className="bg-muted/30 rounded-xl p-8 text-center border-2 border-dashed border-border">
               <CalendarDays className="w-10 h-10 mx-auto text-muted-foreground mb-3" />
@@ -511,9 +521,13 @@ const Leave = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {leaveBalance.map((balance, index) => {
                 const leaveType = leaveTypes.find(lt => lt.id === balance.leave_type_id);
-                if (!leaveType) return null;
+                const displayName =
+                  balance.leave_type_name ||
+                  leaveType?.name ||
+                  t("leavePage.leaveTypeFallback");
                 
-                const usagePercentage = (balance.used_days / balance.total_days) * 100;
+                const usagePercentage =
+                  balance.total_days > 0 ? (balance.used_days / balance.total_days) * 100 : 0;
                 
                 const getLeaveTypeColor = (name: string) => {
                   if (name.includes('Annual') || name.includes('Vacation')) {
@@ -555,11 +569,11 @@ const Leave = () => {
                   }
                 };
                 
-                const colors = getLeaveTypeColor(leaveType.name);
+                const colors = getLeaveTypeColor(displayName);
                 
                 return (
                   <motion.div
-                    key={balance.id}
+                    key={balance.leave_type_id}
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ delay: index * 0.05 }}
@@ -574,7 +588,7 @@ const Leave = () => {
                       <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center", colors.iconBg)}>
                         <CalendarDays className={cn("w-4 h-4", colors.icon)} />
                       </div>
-                      <p className="text-sm font-semibold text-foreground break-words">{leaveType.name}</p>
+                      <p className="text-sm font-semibold text-foreground break-words">{displayName}</p>
                     </div>
                     
                     <div className="mb-3">
@@ -815,7 +829,7 @@ const Leave = () => {
                             </div>
                             <div className="flex items-center gap-2 text-sm mb-1 flex-wrap min-w-0" style={{ fontSize: '14px', color: '#718096' }}>
                               <span className="font-medium" style={{ color: '#2d3748', fontWeight: '500' }}>
-                                {format(new Date(request.start_date), "MMM d, yyyy")} - {format(new Date(request.end_date), "MMM d, yyyy")}
+                                {formatAppDate(new Date(request.start_date), "MMM d, yyyy")} - {formatAppDate(new Date(request.end_date), "MMM d, yyyy")}
                               </span>
                               <span style={{ color: '#718096' }}>•</span>
                               <span style={{ color: '#718096' }}>
@@ -1047,7 +1061,7 @@ const Leave = () => {
                                 </Badge>
                               </div>
                               <p className="text-xs text-muted-foreground mb-1 break-words">
-                                {format(new Date(request.start_date), "MMM d, yyyy")} - {format(new Date(request.end_date), "MMM d, yyyy")}
+                                {formatAppDate(new Date(request.start_date), "MMM d, yyyy")} - {formatAppDate(new Date(request.end_date), "MMM d, yyyy")}
                               </p>
                               {request.reason && (
                                 <p className="text-xs text-muted-foreground italic break-words">
@@ -1059,7 +1073,7 @@ const Leave = () => {
                           <div className="text-left sm:text-right sm:pl-4">
                             <p className="text-xs text-muted-foreground">{t("leavePage.approvedOn")}</p>
                             <p className="text-sm font-medium text-foreground whitespace-nowrap">
-                              {format(new Date(request.updated_at), "MMM d, yyyy")}
+                              {formatAppDate(new Date(request.updated_at), "MMM d, yyyy")}
                             </p>
                           </div>
                         </div>

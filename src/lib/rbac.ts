@@ -138,6 +138,7 @@ export const menuItemsWithRoles: MenuItem[] = [
     children: [
       { path: "/payroll/components", labelKey: "nav.payrollComponents", icon: "FlaskConical" },
       { path: "/payroll/employee-salaries", labelKey: "nav.payrollEmployeeSalaries", icon: "ClipboardList" },
+      { path: "/payroll/monthly-bonuses", labelKey: "nav.payrollMonthlyBonuses", icon: "Gift" },
       { path: "/payroll/runs", labelKey: "nav.payrollRuns", icon: "ListChecks" },
       { path: "/payroll/payslips", labelKey: "nav.payrollPayslips", icon: "FileText" },
     ],

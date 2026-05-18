@@ -26,6 +26,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { format } from "date-fns";
+import { formatAppDate } from "@/lib/app-timezone";
 
 const Expenses = () => {
   const { t } = useTranslation();
@@ -322,7 +323,7 @@ const Expenses = () => {
       const link = document.createElement("a");
       const url = URL.createObjectURL(blob);
       link.setAttribute("href", url);
-      link.setAttribute("download", `expenses-${new Date().toISOString().split('T')[0]}.csv`);
+      link.setAttribute("download", `expenses-${formatAppDate(new Date())}.csv`);
       link.style.visibility = "hidden";
       document.body.appendChild(link);
       link.click();

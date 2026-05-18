@@ -72,3 +72,20 @@ export async function runMigrations() {
     throw error;
   }
 }
+
+const isMain = process.argv[1]?.replace(/\\/g, "/").endsWith("server/db/migrate.ts");
+if (isMain) {
+  runMigrations()
+    .then(async () => {
+      await pool.end();
+      process.exit(0);
+    })
+    .catch(async () => {
+      try {
+        await pool.end();
+      } catch {
+        /* ignore */
+      }
+      process.exit(1);
+    });
+}

@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
+import { appTodayDateString } from "@/lib/app-timezone";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { useClockIn, useClockOut, usePunchRecords } from "@/hooks/useAttendance";
 import { 
@@ -44,7 +45,7 @@ export const PunchClock = () => {
   const [showFullLocation, setShowFullLocation] = useState(false);
   const [currentShift, setCurrentShift] = useState<ShiftInfo | null>(null);
   
-  const today = new Date().toISOString().split("T")[0];
+  const today = appTodayDateString();
   const { data: punchRecords = [] } = usePunchRecords(currentEmployee?.id || "", today);
   const clockInMutation = useClockIn();
   const clockOutMutation = useClockOut();

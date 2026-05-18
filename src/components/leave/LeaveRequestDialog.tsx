@@ -26,6 +26,7 @@ import { useCreateLeaveRequest, useLeaveTypes } from "@/hooks/useLeave";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { appTodayDateString } from "@/lib/app-timezone";
 
 const leaveRequestSchema = z.object({
   leave_type_id: z.string().min(1, "Leave type is required"),
@@ -65,8 +66,8 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
   } = useForm<LeaveRequestFormData>({
     resolver: zodResolver(leaveRequestSchema),
     defaultValues: {
-      start_date: new Date().toISOString().split("T")[0],
-      end_date: new Date().toISOString().split("T")[0],
+      start_date: appTodayDateString(),
+      end_date: appTodayDateString(),
     },
   });
 
@@ -145,7 +146,7 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
                 id="start_date"
                 type="date"
                 {...register("start_date")}
-                min={new Date().toISOString().split("T")[0]}
+                min={appTodayDateString()}
               />
               {errors.start_date && (
                 <p className="text-sm text-destructive">{errors.start_date.message}</p>
@@ -157,7 +158,7 @@ export const LeaveRequestDialog = ({ open, onOpenChange }: LeaveRequestDialogPro
                 id="end_date"
                 type="date"
                 {...register("end_date")}
-                min={startDate || new Date().toISOString().split("T")[0]}
+                min={startDate || appTodayDateString()}
               />
               {errors.end_date && (
                 <p className="text-sm text-destructive">{errors.end_date.message}</p>

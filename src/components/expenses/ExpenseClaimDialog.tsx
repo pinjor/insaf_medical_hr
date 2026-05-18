@@ -27,6 +27,7 @@ import { useCreateExpense, useExpenseCategories } from "@/hooks/useExpenses";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { appTodayDateString } from "@/lib/app-timezone";
 
 type ExpenseFormData = {
   category_id: string;
@@ -70,7 +71,7 @@ export const ExpenseClaimDialog = ({ open, onOpenChange }: ExpenseClaimDialogPro
     resolver: zodResolver(expenseSchema),
     defaultValues: {
       category_id: "", // Initialize as empty string to keep it controlled
-      expense_date: new Date().toISOString().split("T")[0],
+      expense_date: appTodayDateString(),
       title: "",
       amount: 0,
       description: "",
@@ -209,7 +210,7 @@ export const ExpenseClaimDialog = ({ open, onOpenChange }: ExpenseClaimDialogPro
                 id="expense_date"
                 type="date"
                 {...register("expense_date")}
-                max={new Date().toISOString().split("T")[0]}
+                max={appTodayDateString()}
               />
               {errors.expense_date && (
                 <p className="text-sm text-destructive">{errors.expense_date.message}</p>

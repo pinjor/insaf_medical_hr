@@ -3,6 +3,8 @@ import { pool } from "../db/connection.js";
 import { authenticate, AuthRequest } from "../middleware/auth.js";
 import { requireAdmin } from "../middleware/authorize.js";
 import { decryptSecret, encryptSecret } from "../services/secrets.js";
+import { aggregatePunchForAttendance } from "../lib/attendance-time.js";
+import { getWorkHoursSettings, upsertAttendanceFromPunches } from "../lib/attendance-shift.js";
 
 const router = express.Router();
 
@@ -393,6 +395,132 @@ router.get("/machines/:id/sync-runs", authenticate, requireAdmin, async (req, re
   }
 });
 
+// Sync and process raw logs for all active machines
+router.post("/sync-all", authenticate, requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const { rows: machines } = await pool.query(
+      `SELECT * FROM biometric_machines WHERE is_active = true ORDER BY created_at ASC`
+    );
+
+    if (machines.length === 0) {
+      return res.json({ totalMachines: 0, results: [] });
+    }
+
+    const results: any[] = [];
+
+    for (const machine of machines) {
+      const machineResult: any = { machineId: machine.id, name: machine.name };
+      try {
+        // Pull logs (same logic as /machines/:id/sync)
+        const logsUrl = new URL(machine.logs_endpoint || "/logs", machine.base_url).toString();
+        const response = await fetchWithRetry(
+          logsUrl,
+          { method: "GET", headers: buildHeaders(machine) },
+          2,
+          10000,
+          1200
+        );
+        if (!response.ok) {
+          throw new Error(`Machine responded with HTTP ${response.status}`);
+        }
+        const payload = await response.json();
+        const logs = normalizeLogs(payload);
+
+        let insertedCount = 0;
+        for (const log of logs) {
+          const insertResult = await pool.query(
+            `INSERT INTO biometric_raw_logs
+             (machine_id, machine_user_id, punch_time, punch_type, external_log_id, raw_payload)
+             VALUES ($1,$2,$3,$4,$5,$6)
+             ON CONFLICT (machine_id, external_log_id) DO NOTHING`,
+            [
+              machine.id,
+              log.machineUserId,
+              log.punchTime,
+              log.punchType,
+              log.externalLogId,
+              JSON.stringify(log.rawPayload),
+            ]
+          );
+          insertedCount += insertResult.rowCount || 0;
+        }
+
+        await pool.query(
+          `UPDATE biometric_machines
+           SET last_sync_at = NOW(), updated_at = NOW()
+           WHERE id = $1`,
+          [machine.id]
+        );
+
+        machineResult.fetched = logs.length;
+        machineResult.inserted = insertedCount;
+
+        // Process raw into attendance (same core as /machines/:id/process-raw)
+        const rawRes = await pool.query(
+          `SELECT id, machine_user_id, punch_time
+           FROM biometric_raw_logs
+           WHERE machine_id = $1 AND processed = false
+           ORDER BY punch_time ASC
+           LIMIT 5000`,
+          [machine.id]
+        );
+        const raw = rawRes.rows;
+
+        if (raw.length > 0) {
+          const userIds = Array.from(new Set(raw.map((r: any) => r.machine_user_id)));
+          const mapRes = await pool.query(
+            `SELECT machine_user_id, employee_id
+             FROM biometric_employee_mappings
+             WHERE machine_id = $1 AND is_active = true AND machine_user_id = ANY($2::text[])`,
+            [machine.id, userIds]
+          );
+          const idMap = new Map<string, string>();
+          for (const m of mapRes.rows) idMap.set(String(m.machine_user_id), String(m.employee_id));
+
+          type Agg = { employee_id: string; date: string; min: string; max: string };
+          const aggregates = new Map<string, Agg>();
+          for (const r of raw) {
+            const emp = idMap.get(String(r.machine_user_id));
+            if (!emp) continue;
+            const { date, iso } = aggregatePunchForAttendance(r.punch_time);
+            const key = `${emp}|${date}`;
+            const cur = aggregates.get(key) || { employee_id: emp, date, min: iso, max: iso };
+            if (iso < cur.min) cur.min = iso;
+            if (iso > cur.max) cur.max = iso;
+            aggregates.set(key, cur);
+          }
+
+          const workHours = await getWorkHoursSettings(pool);
+          let upserts = 0;
+          for (const agg of aggregates.values()) {
+            await upsertAttendanceFromPunches(pool, agg, workHours);
+            upserts += 1;
+          }
+
+          const ids = raw.map((r: any) => r.id);
+          await pool.query(`UPDATE biometric_raw_logs SET processed = true WHERE id = ANY($1::uuid[])`, [ids]);
+
+          machineResult.processedRaw = raw.length;
+          machineResult.attendanceUpserts = upserts;
+        } else {
+          machineResult.processedRaw = 0;
+          machineResult.attendanceUpserts = 0;
+        }
+
+        machineResult.status = "success";
+      } catch (err: any) {
+        machineResult.status = "failed";
+        machineResult.error = err?.message || "Sync/process failed";
+      }
+      results.push(machineResult);
+    }
+
+    res.json({ totalMachines: machines.length, results });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message || "Failed to sync all machines" });
+  }
+});
+
 router.get("/machines/:id/raw-logs", authenticate, requireAdmin, async (req, res) => {
   try {
     const limit = Math.min(Number(req.query.limit || 100), 500);
@@ -500,8 +628,7 @@ router.post("/machines/:id/process-raw", authenticate, requireAdmin, async (req:
     for (const r of raw) {
       const emp = idMap.get(String(r.machine_user_id));
       if (!emp) continue;
-      const iso = new Date(r.punch_time).toISOString();
-      const date = iso.slice(0, 10);
+      const { date, iso } = aggregatePunchForAttendance(r.punch_time);
       const key = `${emp}|${date}`;
       const cur = aggregates.get(key) || { employee_id: emp, date, min: iso, max: iso };
       if (iso < cur.min) cur.min = iso;
@@ -509,19 +636,10 @@ router.post("/machines/:id/process-raw", authenticate, requireAdmin, async (req:
       aggregates.set(key, cur);
     }
 
+    const workHours = await getWorkHoursSettings(client);
     let upserts = 0;
     for (const agg of aggregates.values()) {
-      await client.query(
-        `INSERT INTO attendance (employee_id, date, clock_in, clock_out, status)
-         VALUES ($1, $2, $3, $4, 'present')
-         ON CONFLICT (employee_id, date)
-         DO UPDATE SET 
-           clock_in = LEAST(COALESCE(attendance.clock_in, $3), $3),
-           clock_out = GREATEST(COALESCE(attendance.clock_out, $4), $4),
-           status = COALESCE(attendance.status, 'present'),
-           updated_at = NOW()`,
-        [agg.employee_id, agg.date, agg.min, agg.max]
-      );
+      await upsertAttendanceFromPunches(client, agg, workHours);
       upserts += 1;
     }
 

@@ -20,7 +20,7 @@ export const CorrectionRequestList = () => {
   const { t } = useTranslation();
   const { data: requests = [], isLoading } = useMyCorrectionRequests();
   const cancelRequest = useCancelCorrectionRequest();
-  const confirm = useConfirmDialog();
+  const { confirm, Dialog: ConfirmDialog } = useConfirmDialog();
 
   const handleCancel = (request: AttendanceCorrectionRequest) => {
     if (request.status !== "pending") return;
@@ -68,6 +68,7 @@ export const CorrectionRequestList = () => {
   }
 
   return (
+    <>
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
@@ -194,5 +195,7 @@ export const CorrectionRequestList = () => {
         })}
       </div>
     </motion.div>
+    <ConfirmDialog />
+    </>
   );
 };

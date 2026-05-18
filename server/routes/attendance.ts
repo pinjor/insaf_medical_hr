@@ -2,6 +2,56 @@ import express from "express";
 import { pool } from "../db/connection.js";
 import { authenticate, AuthRequest } from "../middleware/auth.js";
 import { auditService, getRequestMetadata } from "../services/audit.js";
+import { attendanceDateInAppTz, hoursBetweenClock } from "../lib/attendance-time.js";
+import {
+  ATTENDANCE_SHIFT_JOINS_SQL,
+  ATTENDANCE_SHIFT_SELECT_SQL,
+  evaluateAttendanceStatus,
+  getWorkHoursSettings,
+  resolveEmployeeShift,
+  type WorkHoursSettings,
+} from "../lib/attendance-shift.js";
+
+function enrichAttendanceRow(row: Record<string, any>, settings?: WorkHoursSettings) {
+  if (row.date != null) {
+    row = { ...row, date: attendanceDateInAppTz(row.date) };
+  }
+  const hours =
+    row.hours_worked != null && row.hours_worked !== ""
+      ? Number(row.hours_worked)
+      : hoursBetweenClock(row.clock_in, row.clock_out);
+
+  const shift =
+    row.shift_start_time && row.shift_end_time
+      ? {
+          shift_id: row.resolved_shift_id || row.shift_id || null,
+          shift_name: row.shift_name || null,
+          start_time: new Date(row.shift_start_time),
+          end_time: new Date(row.shift_end_time),
+          shift_date: String(row.date).slice(0, 10),
+        }
+      : null;
+
+  const status =
+    row.status === "leave"
+      ? "leave"
+      : evaluateAttendanceStatus({
+          shift,
+          clockIn: row.clock_in,
+          clockOut: row.clock_out,
+          currentStatus: row.status,
+          gracePeriodMinutes: settings?.lateGracePeriod ?? 15,
+          earlyLeaveMarginMinutes: settings?.earlyLeaveMargin ?? 15,
+        });
+
+  const { resolved_shift_id: _rs, ...rest } = row;
+  return {
+    ...rest,
+    shift_id: row.shift_id || row.resolved_shift_id || null,
+    hours_worked: hours != null && !Number.isNaN(hours) ? hours : row.hours_worked,
+    status,
+  };
+}
 
 const router = express.Router();
 
@@ -87,17 +137,18 @@ router.get("/date/:date", authenticate, async (req: AuthRequest, res) => {
       }
     }
     
-    // Get all attendance records for the date with employee details
+    const workHours = await getWorkHoursSettings(pool);
+
+    // Get all attendance records for the date with employee details + resolved shift
     let attendanceQuery = `SELECT a.*, 
                                  e.full_name as employee_name,
                                  e.employee_id as employee_code,
                                  e.department,
                                  e.email as employee_email,
-                                 s.start_time as shift_start_time,
-                                 s.end_time as shift_end_time
+                                 ${ATTENDANCE_SHIFT_SELECT_SQL}
                           FROM attendance a
                           LEFT JOIN employees e ON a.employee_id = e.id
-                          LEFT JOIN shifts s ON a.shift_id = s.id
+                          ${ATTENDANCE_SHIFT_JOINS_SQL}
                           WHERE a.date = $1`;
     const attendanceParams: any[] = [date];
     
@@ -158,9 +209,73 @@ router.get("/date/:date", authenticate, async (req: AuthRequest, res) => {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     }));
+
+    // Employees with a rostered shift but no attendance row yet (show shift + absent)
+    let scheduledQuery = `
+      SELECT s.id AS shift_id,
+             s.employee_id,
+             s.shift_date AS date,
+             s.start_time AS shift_start_time,
+             s.end_time AS shift_end_time,
+             st.name AS shift_name,
+             e.full_name AS employee_name,
+             e.employee_id AS employee_code,
+             e.department,
+             e.email AS employee_email
+      FROM shifts s
+      JOIN shift_templates st ON st.id = s.shift_template_id
+      JOIN employees e ON e.id = s.employee_id
+      WHERE s.shift_date = $1::date
+        AND s.status <> 'cancelled'
+        AND e.status = 'active'
+        AND NOT EXISTS (
+          SELECT 1 FROM attendance a
+          WHERE a.employee_id = s.employee_id AND a.date = $1::date
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM leave_requests lr
+          WHERE lr.employee_id = s.employee_id
+            AND $1::date BETWEEN lr.start_date AND lr.end_date
+            AND lr.status = 'approved'
+            AND (lr.is_partial = false OR lr.is_partial IS NULL)
+        )`;
+    const scheduledParams: any[] = [date];
+    if (userRole === "manager" && managerEmployeeId) {
+      scheduledQuery += ` AND s.employee_id IN (
+        SELECT id FROM employees WHERE manager_id = $2
+      )`;
+      scheduledParams.push(managerEmployeeId);
+    }
+    const scheduledResult = await pool.query(scheduledQuery, scheduledParams);
+    const scheduledAttendanceRecords = scheduledResult.rows.map((row) =>
+      enrichAttendanceRow(
+        {
+          id: `scheduled-${row.shift_id}`,
+          employee_id: row.employee_id,
+          shift_id: row.shift_id,
+          date: row.date,
+          clock_in: null,
+          clock_out: null,
+          status: "absent",
+          hours_worked: null,
+          employee_name: row.employee_name,
+          employee_code: row.employee_code,
+          department: row.department,
+          employee_email: row.employee_email,
+          shift_name: row.shift_name,
+          shift_start_time: row.shift_start_time,
+          shift_end_time: row.shift_end_time,
+        },
+        workHours
+      )
+    );
     
     // Merge attendance records with leave records
-    const allRecords = [...attendanceResult.rows, ...leaveAttendanceRecords];
+    const allRecords: Record<string, any>[] = [
+      ...attendanceResult.rows.map((r) => enrichAttendanceRow(r, workHours)),
+      ...leaveAttendanceRecords,
+      ...scheduledAttendanceRecords,
+    ];
     
     // Sort by employee_id and clock_in
     allRecords.sort((a, b) => {
@@ -196,25 +311,31 @@ router.get("/employee/:employeeId", authenticate, async (req: AuthRequest, res) 
       }
     }
 
-    let query = "SELECT * FROM attendance WHERE employee_id = $1";
+    const workHours = await getWorkHoursSettings(pool);
+    let query = `SELECT a.*,
+                        ${ATTENDANCE_SHIFT_SELECT_SQL}
+                 FROM attendance a
+                 LEFT JOIN employees e ON e.id = a.employee_id
+                 ${ATTENDANCE_SHIFT_JOINS_SQL}
+                 WHERE a.employee_id = $1`;
     const params: any[] = [req.params.employeeId];
 
     if (startDate) {
-      query += " AND date >= $2";
+      query += " AND a.date >= $2";
       params.push(startDate);
       if (endDate) {
-        query += " AND date <= $3";
+        query += " AND a.date <= $3";
         params.push(endDate);
       }
     } else if (endDate) {
-      query += " AND date <= $2";
+      query += " AND a.date <= $2";
       params.push(endDate);
     }
 
-    query += " ORDER BY date DESC";
+    query += " ORDER BY a.date DESC";
 
     const result = await pool.query(query, params);
-    res.json(result.rows);
+    res.json(result.rows.map((r) => enrichAttendanceRow(r, workHours)));
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

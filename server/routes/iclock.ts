@@ -1,5 +1,6 @@
 import express from "express";
 import { pool } from "../db/connection.js";
+import { dhakaWallClockToIso } from "../lib/attendance-time.js";
 
 // Router to handle ZKTeco ADMS-compatible endpoints (/iclock/*)
 // Devices usually send plain text bodies; use text parser only for this router.
@@ -75,9 +76,9 @@ router.all("/cdata", async (req, res) => {
         parts.TIME || parts.CHECKTIME || parts.LOGTIME || parts.DATE || "";
       const type = parts.STATUS || parts.CHECKTYPE || parts.VERIFY || parts.TYPE || "";
       if (!userId || !time) continue;
-      const d = new Date(time.replace("T", " "));
-      if (Number.isNaN(d.getTime())) continue;
-      parsed.push({ userId: String(userId), punchTime: d.toISOString(), punchType: String(type || ""), raw: line });
+      const punchIso = dhakaWallClockToIso(time);
+      if (!punchIso) continue;
+      parsed.push({ userId: String(userId), punchTime: punchIso, punchType: String(type || ""), raw: line });
     }
 
     // Insert raw logs; de-duplicate by machine_id + user + punch_time

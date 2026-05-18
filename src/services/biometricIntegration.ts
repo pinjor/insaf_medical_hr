@@ -63,6 +63,9 @@ export const biometricIntegrationService = {
   processRaw: (id: string): Promise<{ processed_raw: number; attendance_upserts: number }> =>
     apiClient.post(`/biometric-integration/machines/${id}/process-raw`),
 
+  syncAll: (): Promise<{ totalMachines: number; results: any[] }> =>
+    apiClient.post(`/biometric-integration/sync-all`),
+
   getMappings: (): Promise<BiometricMapping[]> =>
     apiClient.get("/biometric-integration/mappings"),
 

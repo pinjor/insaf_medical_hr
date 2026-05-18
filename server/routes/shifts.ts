@@ -1,4 +1,5 @@
 import express from "express";
+import { attendanceDateInAppTz } from "../lib/attendance-time.js";
 import { pool } from "../db/connection.js";
 import { authenticate, AuthRequest } from "../middleware/auth.js";
 import { auditService, getRequestMetadata } from "../services/audit.js";
@@ -262,7 +263,7 @@ router.post("/bulk", authenticate, async (req: AuthRequest, res) => {
 
     // Generate shifts for each day in the range
     for (let date = new Date(startDate); date <= endDate; date.setDate(date.getDate() + 1)) {
-      const dateStr = date.toISOString().split("T")[0];
+      const dateStr = attendanceDateInAppTz(date);
       
       // Skip past dates
       if (date < today) {
@@ -287,12 +288,17 @@ router.post("/bulk", authenticate, async (req: AuthRequest, res) => {
 
           if (overlapCheck.rows.length > 0) {
             // Shift already exists for this date, skip or update
+            const shiftStartUpd = new Date(`${dateStr}T${template.start_time}`);
+            const shiftEndUpd = new Date(`${dateStr}T${template.end_time}`);
+            if (shiftEndUpd <= shiftStartUpd) {
+              shiftEndUpd.setDate(shiftEndUpd.getDate() + 1);
+            }
             const updateResult = await client.query(
               `UPDATE shifts 
                SET shift_template_id = $1, start_time = $2, end_time = $3, status = 'scheduled', updated_at = NOW()
                WHERE id = $4
                RETURNING *`,
-              [shift_template_id, template.start_time, template.end_time, overlapCheck.rows[0].id]
+              [shift_template_id, shiftStartUpd, shiftEndUpd, overlapCheck.rows[0].id]
             );
             createdShifts.push(updateResult.rows[0]);
             continue;

@@ -8,6 +8,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { formatAppDate } from "@/lib/app-timezone";
 import { toast } from "sonner";
 import { useShiftTemplates, useShifts, useEmployeeShifts, useDeleteShiftTemplate, useUpdateShift, useDeleteShift } from "@/hooks/useShifts";
 import { ShiftTemplateDialog } from "@/components/shifts/ShiftTemplateDialog";
@@ -193,7 +194,7 @@ const Shifts = () => {
   const deleteTemplate = useDeleteShiftTemplate();
   const updateShift = useUpdateShift();
   const deleteShift = useDeleteShift();
-  const confirm = useConfirmDialog();
+  const { confirm, Dialog: ConfirmDialog } = useConfirmDialog();
   const { data: employees = [] } = useEmployees();
   
   // Create employee map for quick lookup
@@ -219,8 +220,8 @@ const Shifts = () => {
       end.setHours(23, 59, 59, 999);
       
       return {
-        start: start.toISOString().split("T")[0],
-        end: end.toISOString().split("T")[0],
+        start: formatAppDate(start),
+        end: formatAppDate(end),
       };
     } else {
       // Month view - get first and last day of the month
@@ -232,8 +233,8 @@ const Shifts = () => {
       end.setHours(23, 59, 59, 999);
       
       return {
-        start: start.toISOString().split("T")[0],
-        end: end.toISOString().split("T")[0],
+        start: formatAppDate(start),
+        end: formatAppDate(end),
       };
     }
   }, [currentDate, viewMode]);
@@ -281,14 +282,14 @@ const Shifts = () => {
     
     // Initialize all days with empty arrays
     calendarDays.forEach((day) => {
-      const dateKey = day.fullDate.toISOString().split("T")[0];
+      const dateKey = formatAppDate(day.fullDate);
       grouped.set(dateKey, []);
     });
     
     // Group shifts by date
     shifts.forEach((shift) => {
       const shiftDate = new Date(shift.shift_date);
-      const dateKey = shiftDate.toISOString().split("T")[0];
+      const dateKey = formatAppDate(shiftDate);
       
       const template = templateMap.get(shift.shift_template_id);
       
@@ -308,7 +309,7 @@ const Shifts = () => {
     
     // Convert to array format matching calendarDays
     return calendarDays.map((day) => {
-      const dateKey = day.fullDate.toISOString().split("T")[0];
+      const dateKey = formatAppDate(day.fullDate);
       return {
         ...day,
         shifts: grouped.get(dateKey) || [],
@@ -1128,6 +1129,8 @@ const Shifts = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog />
     </>
   );
 };

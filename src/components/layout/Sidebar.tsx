@@ -26,7 +26,8 @@ import {
   ClipboardList,
   ListChecks,
   FileText,
-  Banknote
+  Banknote,
+  Gift
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -53,6 +54,7 @@ const iconMap: Record<string, any> = {
   ListChecks,
   FileText,
   Banknote,
+  Gift,
   User,
   AlertCircle,
   CalendarDays,

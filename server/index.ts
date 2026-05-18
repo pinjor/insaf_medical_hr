@@ -32,9 +32,14 @@ import { authenticate } from "./middleware/auth.js";
 import { requireManagerOrAdmin } from "./middleware/authorize.js";
 import { corsOptions, securityHeaders, errorHandler } from "./middleware/security.js";
 import { apiRateLimit } from "./middleware/rateLimit.js";
-import { startDailyAttendanceJobs } from "./services/cron.js";
+import { startDailyAttendanceJobs, startZKImportBridge } from "./services/cron.js";
 
 dotenv.config();
+
+// Bangladesh business time for cron, logging, and Date interpretation (override with TZ= in production if needed).
+if (!process.env.TZ) {
+  process.env.TZ = "Asia/Dhaka";
+}
 
 // Validate required environment variables
 const requiredEnvVars = ["JWT_SECRET", "DB_PASSWORD"];
@@ -402,6 +407,8 @@ async function startServer() {
     // Start daily cron jobs for attendance automation
     if (process.env.DISABLE_CRON !== "true") {
       startDailyAttendanceJobs();
+      // Optional minute-based bridge from ZKTeco Time.NET -> app pipeline
+      startZKImportBridge();
     } else {
       console.log("⚠️  Cron jobs disabled (DISABLE_CRON=true)");
     }

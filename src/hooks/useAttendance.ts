@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { appTodayDateString } from "@/lib/app-timezone";
 import { attendanceService, Attendance, PunchRecord } from "@/services/attendance";
 import { toast } from "sonner";
 import i18n from "@/i18n/config";
@@ -7,6 +8,8 @@ export const useAttendance = (date: string) => {
   return useQuery({
     queryKey: ["attendance", date],
     queryFn: () => attendanceService.getByDate(date),
+    refetchInterval: 10000,
+    refetchOnWindowFocus: true,
   });
 };
 
@@ -15,6 +18,8 @@ export const useEmployeeAttendance = (employeeId: string, startDate?: string, en
     queryKey: ["attendance", "employee", employeeId, startDate, endDate],
     queryFn: () => attendanceService.getByEmployee(employeeId, startDate, endDate),
     enabled: !!employeeId,
+    refetchInterval: 10000,
+    refetchOnWindowFocus: true,
   });
 };
 
@@ -23,6 +28,8 @@ export const usePunchRecords = (employeeId: string, date?: string) => {
     queryKey: ["punch-records", employeeId, date],
     queryFn: () => attendanceService.getPunchRecords(employeeId, date),
     enabled: !!employeeId,
+    refetchInterval: 10000,
+    refetchOnWindowFocus: true,
   });
 };
 
@@ -33,7 +40,7 @@ export const useClockIn = () => {
     mutationFn: ({ employeeId, latitude, longitude }: { employeeId: string; latitude?: number; longitude?: number }) =>
       attendanceService.clockIn(employeeId, latitude, longitude),
     onSuccess: (_, variables) => {
-      const today = new Date().toISOString().split("T")[0];
+      const today = appTodayDateString();
       queryClient.invalidateQueries({ queryKey: ["attendance", today] });
       queryClient.invalidateQueries({ queryKey: ["attendance", "employee", variables.employeeId] });
       queryClient.invalidateQueries({ queryKey: ["punch-records", variables.employeeId] });
@@ -54,7 +61,7 @@ export const useClockOut = () => {
     mutationFn: ({ employeeId, latitude, longitude }: { employeeId: string; latitude?: number; longitude?: number }) =>
       attendanceService.clockOut(employeeId, latitude, longitude),
     onSuccess: (_, variables) => {
-      const today = new Date().toISOString().split("T")[0];
+      const today = appTodayDateString();
       queryClient.invalidateQueries({ queryKey: ["attendance", today] });
       queryClient.invalidateQueries({ queryKey: ["attendance", "employee", variables.employeeId] });
       queryClient.invalidateQueries({ queryKey: ["punch-records", variables.employeeId] });
@@ -75,7 +82,7 @@ export const useUpdateAttendance = () => {
     mutationFn: ({ id, updates }: { id: string; updates: Partial<Attendance> }) =>
       attendanceService.update(id, updates),
     onSuccess: (data) => {
-      const date = data.date || new Date().toISOString().split("T")[0];
+      const date = data.date || appTodayDateString();
       queryClient.invalidateQueries({ queryKey: ["attendance", date] });
       queryClient.invalidateQueries({ queryKey: ["attendance", "employee", data.employee_id] });
       toast.success(i18n.t("attendanceToast.updateSuccess"));

@@ -25,6 +25,7 @@ export interface Attendance {
   employee_email?: string;
   shift_start_time?: string;
   shift_end_time?: string;
+  shift_name?: string;
 }
 
 export interface PunchRecord {

@@ -1,13 +1,14 @@
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Plus, UserPlus, Clock, FileText, Plane } from "lucide-react";
+import { Plus, UserPlus, Clock, FileText, Plane, RefreshCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRole } from "@/hooks/useRole";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
+import { useSyncAllBiometric } from "@/hooks/useBiometricIntegration";
 
-type ActionId = "addEmployee" | "logAttendance" | "newReport" | "requestLeave" | "myReports";
+type ActionId = "addEmployee" | "logAttendance" | "newReport" | "requestLeave" | "myReports" | "syncBiometric";
 
 type ActionDef = {
   id: ActionId;
@@ -31,6 +32,11 @@ const adminActions: ActionDef[] = [
     icon: FileText,
     color: "bg-info/10 text-info hover:bg-info/20",
   },
+  {
+    id: "syncBiometric",
+    icon: RefreshCcw,
+    color: "bg-accent/10 text-accent-foreground hover:bg-accent/20",
+  },
 ];
 
 const employeeActions: ActionDef[] = [
@@ -51,6 +57,7 @@ export const QuickActions = () => {
   const navigate = useNavigate();
   const { isAdmin, isManagerOrAdmin } = useRole();
   const actions = isAdmin || isManagerOrAdmin ? adminActions : employeeActions;
+  const syncAll = useSyncAllBiometric();
 
   const handleAction = (id: ActionId) => {
     switch (id) {
@@ -72,6 +79,10 @@ export const QuickActions = () => {
         break;
       case "myReports":
         navigate("/reports");
+        break;
+      case "syncBiometric":
+        if (syncAll.isPending) return;
+        syncAll.mutate();
         break;
       default:
         toast.info(t("dashboard.toastFeature", { label: id }));

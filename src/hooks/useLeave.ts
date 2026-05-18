@@ -10,11 +10,12 @@ export const useLeaveTypes = () => {
   });
 };
 
-export const useLeaveBalance = (employeeId: string, year?: number) => {
+export const useLeaveBalance = (year?: number, options?: { enabled?: boolean }) => {
+  const y = year ?? new Date().getFullYear();
   return useQuery({
-    queryKey: ["leave-balance", employeeId, year],
-    queryFn: () => leaveService.getBalance(employeeId, year),
-    enabled: !!employeeId,
+    queryKey: ["leave-balance", "me", y],
+    queryFn: () => leaveService.getMyBalance(y),
+    enabled: options?.enabled !== false,
   });
 };
 

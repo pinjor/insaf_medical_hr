@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { useCreateEmployee, useEmployees } from "@/hooks/useEmployees";
 import { Loader2 } from "lucide-react";
 import { ImageUpload } from "@/components/employee/ImageUpload";
+import { appTodayDateString } from "@/lib/app-timezone";
 
 function buildEmployeeSchema(t: TFunction) {
   return z.object({
@@ -72,7 +73,7 @@ export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEm
     resolver: zodResolver(employeeSchema as any),
     defaultValues: {
       status: "active",
-      join_date: new Date().toISOString().split("T")[0],
+      join_date: appTodayDateString(),
     },
   });
 
@@ -90,7 +91,7 @@ export const AddEmployeeDialog = ({ open, onOpenChange, onEmployeeAdded }: AddEm
         location: data.location,
         address: data.address,
         emergency_contact: data.emergency_contact,
-        join_date: data.join_date || new Date().toISOString().split("T")[0],
+        join_date: data.join_date || appTodayDateString(),
         status: data.status,
         employee_id: employeeId,
         manager_id: data.manager_id || undefined,

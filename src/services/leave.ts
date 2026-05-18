@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api-client";
+import { employeeService } from "@/services/employees";
 
 export interface LeaveType {
   id: string;
@@ -19,6 +20,8 @@ export interface LeaveBalance {
   year: number;
   created_at: string;
   updated_at: string;
+  /** Present on API responses (join); use for display when leave types list is unavailable */
+  leave_type_name?: string;
 }
 
 export interface LeaveRequest {
@@ -48,10 +51,29 @@ export const leaveService = {
     return apiClient.get<LeaveType[]>("/leave/types");
   },
 
-  // Get leave balance for an employee
+  // Get leave balance for an employee (admin / HR viewing a specific person)
   async getBalance(employeeId: string, year?: number): Promise<LeaveBalance[]> {
     const currentYear = year || new Date().getFullYear();
     return apiClient.get<LeaveBalance[]>(`/leave/balance/${employeeId}?year=${currentYear}`);
+  },
+
+  /**
+   * Logged-in user's balance: `/leave/balance/me` (JWT → employee; policy rows if no employee row).
+   * On 404 (older backend without `/me`), falls back to `/leave/balance/:employeeId` when `GET /employees/me` returns an id.
+   */
+  async getMyBalance(year?: number): Promise<LeaveBalance[]> {
+    const currentYear = year ?? new Date().getFullYear();
+    const q = `/leave/balance/me?year=${currentYear}`;
+    try {
+      return await apiClient.get<LeaveBalance[]>(q);
+    } catch (e: any) {
+      if (e?.status !== 404) throw e;
+      const me = await employeeService.getMe();
+      if (me?.id) {
+        return apiClient.get<LeaveBalance[]>(`/leave/balance/${me.id}?year=${currentYear}`);
+      }
+      throw e;
+    }
   },
 
   // Get leave requests

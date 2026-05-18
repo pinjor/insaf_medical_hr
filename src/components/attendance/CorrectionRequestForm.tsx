@@ -21,6 +21,7 @@ import {
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { formatAppDate } from "@/lib/app-timezone";
 import { useCreateCorrectionRequest } from "@/hooks/useAttendanceCorrections";
 import { useEmployeeAttendance } from "@/hooks/useAttendance";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
@@ -53,7 +54,7 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
   const createRequest = useCreateCorrectionRequest();
 
   // Get attendance for selected date
-  const dateString = selectedDate ? format(selectedDate, "yyyy-MM-dd") : "";
+  const dateString = selectedDate ? formatAppDate(selectedDate) : "";
   const { data: attendanceData = [] } = useEmployeeAttendance(
     currentEmployee?.id || "",
     dateString,
@@ -130,7 +131,7 @@ export const CorrectionRequestForm = ({ onSuccess }: CorrectionRequestFormProps)
       // Build the request data based on correction type
       const requestData: any = {
         attendance_id: attendanceId,
-        request_date: format(selectedDate, "yyyy-MM-dd"),
+        request_date: formatAppDate(selectedDate),
         reason: reason.trim(),
       };
 

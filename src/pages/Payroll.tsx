@@ -44,6 +44,7 @@ import {
 import { payrollService } from "@/services/payroll";
 import { useTranslation } from "react-i18next";
 import { POPUP_TEMPLATE_CLASS } from "@/components/ui/popup-template";
+import { MonthlyBonusesSection } from "@/pages/payroll/MonthlyBonusesSection";
 
 const Payroll = () => {
   const { t } = useTranslation();
@@ -77,6 +78,8 @@ const Payroll = () => {
     type: "earning",
     calculation_type: "fixed",
     value: "",
+    scope: "recurring" as "recurring" | "monthly",
+    percentage_base: "basic" as "basic" | "gross",
   });
   const [editingComponentId, setEditingComponentId] = useState<string | null>(null);
   const [salaryForm, setSalaryForm] = useState({
@@ -193,9 +196,16 @@ const Payroll = () => {
       type: "earning",
       calculation_type: "fixed",
       value: "",
+      scope: "recurring",
+      percentage_base: "basic",
     });
     setEditingComponentId(null);
   };
+
+  const recurringComponents = useMemo(
+    () => components.filter((c) => (c as any).scope !== "monthly"),
+    [components]
+  );
 
   const selectedComponentsSummary = useMemo(() => {
     if (!addSalaryComponentIds.length) return "";
@@ -214,7 +224,7 @@ const Payroll = () => {
     (baseAmount: number, selectedIds: string[], overrides?: Record<string, { checked: boolean; value: string }>) => {
       let earnings = 0;
       let deductions = 0;
-      for (const c of components) {
+      for (const c of recurringComponents) {
         const isSelected =
           overrides
             ? Boolean(overrides[c.id]?.checked)
@@ -239,7 +249,7 @@ const Payroll = () => {
         net: Number(net.toFixed(2)),
       };
     },
-    [components]
+    [recurringComponents]
   );
 
 
@@ -454,6 +464,36 @@ const Payroll = () => {
                     className="rounded-xl"
                   />
                 </div>
+                <div>
+                  <Label>{t("monthlyBonus.componentScope")}</Label>
+                  <Select
+                    value={componentForm.scope}
+                    onValueChange={(v) => setComponentForm((p) => ({ ...p, scope: v as "recurring" | "monthly" }))}
+                  >
+                    <SelectTrigger className="rounded-xl w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="recurring">{t("monthlyBonus.scopeRecurring")}</SelectItem>
+                      <SelectItem value="monthly">{t("monthlyBonus.scopeMonthly")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {componentForm.calculation_type === "percentage" && (
+                  <div>
+                    <Label>{t("monthlyBonus.percentageBase")}</Label>
+                    <Select
+                      value={componentForm.percentage_base}
+                      onValueChange={(v) =>
+                        setComponentForm((p) => ({ ...p, percentage_base: v as "basic" | "gross" }))
+                      }
+                    >
+                      <SelectTrigger className="rounded-xl w-full"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="basic">{t("monthlyBonus.baseBasic")}</SelectItem>
+                        <SelectItem value="gross">{t("monthlyBonus.baseGross")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <div className="md:col-span-2">
                   <Label>{t("payroll.descOptional")}</Label>
                   <Textarea
@@ -511,6 +551,9 @@ const Payroll = () => {
                     <Badge className={c.calculation_type === "percentage" ? "bg-info/10 text-info" : "bg-muted/40 text-foreground/70"}>
                       {c.calculation_type}
                     </Badge>
+                    {(c as any).scope === "monthly" && (
+                      <Badge variant="outline">{t("monthlyBonus.monthlyOnly")}</Badge>
+                    )}
                     <span className="font-semibold">
                       {c.calculation_type === "percentage"
                         ? `${Number(c.value).toFixed(2)}%`
@@ -530,6 +573,8 @@ const Payroll = () => {
                           type: c.type || "earning",
                           calculation_type: c.calculation_type || "fixed",
                           value: String(Number(c.value || 0)),
+                          scope: ((c as any).scope === "monthly" ? "monthly" : "recurring") as "recurring" | "monthly",
+                          percentage_base: ((c as any).percentage_base === "gross" ? "gross" : "basic") as "basic" | "gross",
                         });
                         setCreateComponentOpen(true);
                       }}
@@ -690,7 +735,7 @@ const Payroll = () => {
                             status: s.status || "active",
                             notes: s.notes || "Salary setup for employee",
                           });
-                          const activeComponents = components.filter((c) => c.is_active);
+                          const activeComponents = recurringComponents.filter((c) => c.is_active);
                           const existingAssigned = (s.components || []) as any[];
                           const initial: Record<string, { checked: boolean; value: string }> = {};
                           for (const c of activeComponents) {
@@ -768,7 +813,7 @@ const Payroll = () => {
                                   notes: s.notes || "Salary setup for employee",
                                 });
                                 // Initialize component edit state using current active components and existing assigned ones
-                                const activeComponents = components.filter((c) => c.is_active);
+                                const activeComponents = recurringComponents.filter((c) => c.is_active);
                                 const existingAssigned = (s.components || []) as any[];
                                 const initial: Record<string, { checked: boolean; value: string }> = {};
                                 for (const c of activeComponents) {
@@ -1249,7 +1294,7 @@ const Payroll = () => {
                   <Select value={addComponentForm.component_id} onValueChange={(v) => setAddComponentForm((p) => ({ ...p, component_id: v }))}>
                     <SelectTrigger><SelectValue placeholder={t("payroll.selectComponent")} /></SelectTrigger>
                     <SelectContent>
-                      {components.filter((c) => c.is_active).map((c) => (
+                      {recurringComponents.filter((c) => c.is_active).map((c) => (
                         <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
                       ))}
                     </SelectContent>
@@ -1603,6 +1648,8 @@ const Payroll = () => {
           </div>
         </div>
       )}
+
+      {tab === "monthly-bonuses" && <MonthlyBonusesSection />}
 
         {tab === "payslips" && (
         <div className="space-y-4">

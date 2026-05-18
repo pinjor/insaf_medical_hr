@@ -22,10 +22,13 @@ import {
 /* removed advanced Select filters */
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 // Removed Tabs in favor of sidebar-controlled sections
-import { format, subDays, startOfMonth, endOfMonth } from "date-fns";
+import { subDays, startOfMonth, endOfMonth } from "date-fns";
+import { formatAppDate, formatAppTime, normalizeAppDateString } from "@/lib/app-timezone";
+import { useShifts, useShiftTemplates } from "@/hooks/useShifts";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useAttendance, useEmployeeAttendance } from "@/hooks/useAttendance";
+import type { Attendance } from "@/services/attendance";
 import { useEmployees } from "@/hooks/useEmployees";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { useRole } from "@/hooks/useRole";
@@ -36,7 +39,7 @@ import { CorrectionRequestForm } from "@/components/attendance/CorrectionRequest
 import { CorrectionRequestList } from "@/components/attendance/CorrectionRequestList";
 import { PendingCorrectionsPanel } from "@/components/attendance/PendingCorrectionsPanel";
 import { PunchClock } from "@/components/attendance/PunchClock";
-import { Attendance } from "@/services/attendance";
+import { Attendance, attendanceService } from "@/services/attendance";
 import { employeeService } from "@/services/employees";
 import { useQuery } from "@tanstack/react-query";
 import { FileDown } from "lucide-react";
@@ -60,6 +63,10 @@ const Attendance = () => {
   const [teamDepartment, setTeamDepartment] = useState<string>("all");
   const [teamStartDate, setTeamStartDate] = useState<Date>(new Date());
   const [teamEndDate, setTeamEndDate] = useState<Date>(new Date());
+  const [appliedTeamEmployeeQuery, setAppliedTeamEmployeeQuery] = useState("");
+  const [appliedTeamDepartment, setAppliedTeamDepartment] = useState<string>("all");
+  const [appliedTeamStartDate, setAppliedTeamStartDate] = useState<Date>(new Date());
+  const [appliedTeamEndDate, setAppliedTeamEndDate] = useState<Date>(new Date());
   const [isListening, setIsListening] = useState(false);
   const [myAttendancePage, setMyAttendancePage] = useState(1);
   const [myAttendancePerPage, setMyAttendancePerPage] = useState(10);
@@ -77,6 +84,16 @@ const Attendance = () => {
       absent: { label: t("attendancePage.statusAbsent"), color: "bg-destructive/10 text-destructive", icon: XCircle },
       leave: { label: t("attendancePage.statusLeave"), color: "bg-info/10 text-info", icon: AlertCircle },
       late: { label: t("attendancePage.statusLate"), color: "bg-warning/10 text-warning", icon: Clock },
+      "early-leave": {
+        label: t("attendancePage.statusEarlyLeave", "Early leave"),
+        color: "bg-orange-500/10 text-orange-600",
+        icon: Clock,
+      },
+      "half-day": {
+        label: t("attendancePage.statusHalfDay", "Half day"),
+        color: "bg-amber-500/10 text-amber-700",
+        icon: Clock,
+      },
     }),
     [t]
   );
@@ -85,7 +102,7 @@ const Attendance = () => {
     [t]
   );
   
-  const dateString = selectedDate.toISOString().split("T")[0];
+  const dateString = formatAppDate(selectedDate);
   const { data: allAttendanceData = [], isLoading: isLoadingAll } = useAttendance(dateString);
   const { data: employees = [] } = useEmployees();
   const employeeMap = useMemo(() => new Map(employees.map(e => [e.id, e])), [employees]);
@@ -97,6 +114,44 @@ const Attendance = () => {
     return Array.from(set).sort();
   }, [employees]);
   const { data: systemSettings } = useSettings();
+  const teamRangeStart = formatAppDate(appliedTeamStartDate);
+  const teamRangeEnd = formatAppDate(appliedTeamEndDate);
+  const { data: teamShifts = [] } = useShifts(teamRangeStart, teamRangeEnd);
+  const { data: shiftTemplates = [] } = useShiftTemplates();
+  const shiftTemplateById = useMemo(
+    () => new Map(shiftTemplates.map((t) => [t.id, t])),
+    [shiftTemplates]
+  );
+  const rosterShiftByEmployeeDate = useMemo(() => {
+    const map = new Map<
+      string,
+      Pick<Attendance, "shift_id" | "shift_name" | "shift_start_time" | "shift_end_time">
+    >();
+    for (const shift of teamShifts) {
+      if (shift.status === "cancelled") continue;
+      const day = normalizeAppDateString(shift.shift_date);
+      const template = shiftTemplateById.get(shift.shift_template_id);
+      map.set(`${shift.employee_id}|${day}`, {
+        shift_id: shift.id,
+        shift_name: template?.name,
+        shift_start_time: shift.start_time,
+        shift_end_time: shift.end_time,
+      });
+    }
+    return map;
+  }, [teamShifts, shiftTemplateById]);
+
+  const attachRosterShift = (record: Attendance, day: string): Attendance => {
+    const normalizedDate = normalizeAppDateString(record.date) || day;
+    if (record.shift_name?.trim()) {
+      return { ...record, date: normalizedDate };
+    }
+    const roster = rosterShiftByEmployeeDate.get(`${record.employee_id}|${day}`);
+    if (!roster) {
+      return { ...record, date: normalizedDate };
+    }
+    return { ...record, date: normalizedDate, ...roster };
+  };
   
   // Debug: Log attendance data when it changes
   useEffect(() => {
@@ -159,27 +214,104 @@ const Attendance = () => {
   }, [shouldShowTeamAttendance, activeTab]);
   
   // Get my attendance (day-to-day)
-  const myAttendanceStart = myAttendanceStartDate.toISOString().split("T")[0];
-  const myAttendanceEnd = myAttendanceEndDate.toISOString().split("T")[0];
+  const myAttendanceStart = formatAppDate(myAttendanceStartDate);
+  const myAttendanceEnd = formatAppDate(myAttendanceEndDate);
   const { data: myAttendanceData = [], isLoading: isLoadingMyAttendance } = useEmployeeAttendance(
     currentEmployee?.id || "",
     myAttendanceStart,
     myAttendanceEnd
   );
+
+  const { data: teamAttendanceData = [], isLoading: isLoadingTeamAttendance } = useQuery({
+    queryKey: [
+      "team-attendance-range",
+      formatAppDate(appliedTeamStartDate),
+      formatAppDate(appliedTeamEndDate),
+      shouldShowTeamAttendance,
+      activeTab,
+    ],
+    queryFn: async () => {
+      const start = new Date(appliedTeamStartDate);
+      const end = new Date(appliedTeamEndDate);
+      if (start > end) {
+        return [] as Attendance[];
+      }
+      const rows: Attendance[] = [];
+      const cursor = new Date(start);
+      // Keep request volume bounded and responsive.
+      const maxDays = 31;
+      let dayCount = 0;
+      while (cursor <= end && dayCount < maxDays) {
+        const dateStr = formatAppDate(cursor);
+        const dayRows = await attendanceService.getByDate(dateStr);
+        rows.push(...dayRows);
+        cursor.setDate(cursor.getDate() + 1);
+        dayCount += 1;
+      }
+      return rows;
+    },
+    enabled: shouldShowTeamAttendance && activeTab === "team-attendance",
+  });
+
+  const applyTeamFilters = () => {
+    setAppliedTeamStartDate(teamStartDate);
+    setAppliedTeamEndDate(teamEndDate);
+    setAppliedTeamEmployeeQuery(teamEmployeeQuery.trim());
+    setAppliedTeamDepartment(teamDepartment);
+    setSelectedDate(teamStartDate);
+  };
   
   // Filter attendance data based on role
   const attendanceData = useMemo(() => {
     let filtered = [];
+    const sourceData = activeTab === "team-attendance" ? teamAttendanceData : allAttendanceData;
     if (isAdmin) {
       // Admin sees all attendance
-      filtered = allAttendanceData;
+      filtered = sourceData;
     } else if (isManagerOrAdmin && subordinates.length > 0) {
       // Manager sees only subordinates' attendance
       const subordinateIds = new Set(subordinates.map(s => s.id));
-      filtered = allAttendanceData.filter(a => subordinateIds.has(a.employee_id));
+      filtered = sourceData.filter(a => subordinateIds.has(a.employee_id));
     } else {
       // Employee sees empty (they use My Attendance tab)
       filtered = [];
+    }
+
+    // For single-day team view, ensure all active employees are visible (missing rows appear as absent).
+    const isSingleDay =
+      formatAppDate(appliedTeamStartDate) === formatAppDate(appliedTeamEndDate);
+    if (activeTab === "team-attendance" && isSingleDay) {
+      const day = formatAppDate(appliedTeamStartDate);
+      filtered = filtered.map((a: Attendance) => attachRosterShift(a, day));
+      const existing = new Set(
+        filtered
+          .filter((a: Attendance) => normalizeAppDateString(a.date) === day)
+          .map((a: Attendance) => a.employee_id)
+      );
+      const expectedEmployees =
+        isAdmin
+          ? employees.filter((e: any) => e.status === "active")
+          : subordinates.filter((e: any) => e.status === "active");
+      for (const emp of expectedEmployees as any[]) {
+        if (existing.has(emp.id)) continue;
+        const roster = rosterShiftByEmployeeDate.get(`${emp.id}|${day}`);
+        filtered.push({
+          id: `absent-${emp.id}-${day}`,
+          employee_id: emp.id,
+          date: day,
+          status: "absent",
+          clock_in: null,
+          clock_out: null,
+          hours_worked: 0,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          ...(roster || {}),
+        } as Attendance);
+      }
+    } else if (activeTab === "team-attendance") {
+      filtered = filtered.map((a: Attendance) =>
+        attachRosterShift(a, normalizeAppDateString(a.date))
+      );
     }
     
     // Build lateness helpers from Settings
@@ -214,8 +346,8 @@ const Attendance = () => {
       filtered = filtered.filter((a: any) => a.status === selectedStatusFilter);
     }
     // Apply employee name filter (team view)
-    if (teamEmployeeQuery.trim()) {
-      const q = teamEmployeeQuery.toLowerCase();
+    if (appliedTeamEmployeeQuery.trim()) {
+      const q = appliedTeamEmployeeQuery.toLowerCase();
       filtered = filtered.filter(a => {
         const emp = employeeMap.get(a.employee_id);
         const name = emp?.full_name?.toLowerCase() || "";
@@ -224,14 +356,31 @@ const Attendance = () => {
       });
     }
     // Apply department filter (team view)
-    if (teamDepartment && teamDepartment !== "all") {
+    if (appliedTeamDepartment && appliedTeamDepartment !== "all") {
       filtered = filtered.filter(a => {
         const emp = employeeMap.get(a.employee_id);
-        return (emp?.department || "") === teamDepartment;
+        return (emp?.department || "") === appliedTeamDepartment;
       });
     }
     return filtered;
-  }, [allAttendanceData, subordinates, isAdmin, isManagerOrAdmin, selectedStatusFilter, teamEmployeeQuery, teamDepartment, employeeMap, systemSettings, selectedDate]);
+  }, [
+    activeTab,
+    allAttendanceData,
+    teamAttendanceData,
+    subordinates,
+    isAdmin,
+    isManagerOrAdmin,
+    selectedStatusFilter,
+    appliedTeamEmployeeQuery,
+    appliedTeamDepartment,
+    appliedTeamStartDate,
+    appliedTeamEndDate,
+    employees,
+    employeeMap,
+    systemSettings,
+    selectedDate,
+    rosterShiftByEmployeeDate,
+  ]);
   
   // Filter my attendance by status
   const filteredMyAttendance = useMemo(() => {
@@ -257,7 +406,7 @@ const Attendance = () => {
 
   useEffect(() => {
     setAllAttendancePage(1);
-  }, [selectedDate, selectedStatusFilter, teamEmployeeQuery, teamDepartment, teamStartDate, teamEndDate]);
+  }, [selectedDate, selectedStatusFilter, appliedTeamEmployeeQuery, appliedTeamDepartment, appliedTeamStartDate, appliedTeamEndDate]);
 
   useEffect(() => {
     if (myAttendancePage > totalMyAttendancePages) setMyAttendancePage(totalMyAttendancePages);
@@ -310,11 +459,12 @@ const Attendance = () => {
   // Stats for team/all attendance tab (calculate from unfiltered data)
   const teamStats = useMemo(() => {
     let dataToUse = [];
+    const sourceData = activeTab === "team-attendance" ? teamAttendanceData : allAttendanceData;
     if (isAdmin) {
-      dataToUse = allAttendanceData;
+      dataToUse = sourceData;
     } else if (isManagerOrAdmin && subordinates.length > 0) {
       const subordinateIds = new Set(subordinates.map(s => s.id));
-      dataToUse = allAttendanceData.filter(a => subordinateIds.has(a.employee_id));
+      dataToUse = sourceData.filter(a => subordinateIds.has(a.employee_id));
     } else {
       dataToUse = [];
     }
@@ -390,7 +540,7 @@ const Attendance = () => {
       leave: onLeaveIds.size,
       late: lateCount,
     };
-  }, [allAttendanceData, subordinates, isAdmin, isManagerOrAdmin, employees, systemSettings, selectedDate]);
+  }, [activeTab, teamAttendanceData, allAttendanceData, subordinates, isAdmin, isManagerOrAdmin, employees, systemSettings, selectedDate]);
   
   // Stats for my attendance - calculate from the user's own attendance data
   const myStats = useMemo(() => {
@@ -418,11 +568,7 @@ const Attendance = () => {
 
   const formatTime = (timeStr?: string) => {
     if (!timeStr || !isValidDate(timeStr)) return "-";
-    return new Date(timeStr).toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
+    return formatAppTime(timeStr);
   };
 
   const formatHours = (hours?: number) => {
@@ -430,6 +576,44 @@ const Attendance = () => {
     const h = Math.floor(hours);
     const m = Math.floor((hours - h) * 60);
     return `${h}h ${m}m`;
+  };
+
+  const getWorkedHours = (record: Attendance): number | undefined => {
+    if (typeof record.hours_worked === "number" && !Number.isNaN(record.hours_worked)) {
+      return record.hours_worked;
+    }
+    if (!record.clock_in || !record.clock_out) return undefined;
+    const cin = new Date(record.clock_in).getTime();
+    const cout = new Date(record.clock_out).getTime();
+    if (Number.isNaN(cin) || Number.isNaN(cout) || cout <= cin) return undefined;
+    const hours = (cout - cin) / (1000 * 60 * 60);
+    if (hours <= 0 || hours > 24) return undefined;
+    return Math.round(hours * 100) / 100;
+  };
+
+  const formatHoursForRecord = (record: Attendance) => formatHours(getWorkedHours(record));
+
+  const formatShiftLabel = (record: Attendance) => {
+    if (record.shift_name?.trim()) {
+      if (record.shift_start_time && record.shift_end_time) {
+        return `${record.shift_name.trim()} (${formatTime(record.shift_start_time)} – ${formatTime(record.shift_end_time)})`;
+      }
+      return record.shift_name.trim();
+    }
+    if (record.shift_start_time && record.shift_end_time) {
+      return `${formatTime(record.shift_start_time)} – ${formatTime(record.shift_end_time)}`;
+    }
+    return "-";
+  };
+
+  const formatRecordDate = (record: Attendance) => {
+    const raw = normalizeAppDateString(record.date);
+    if (!raw) return "-";
+    try {
+      return formatAppDate(new Date(`${raw}T12:00:00+06:00`), "MMM d, yyyy");
+    } catch {
+      return raw;
+    }
   };
 
   // Check if a string looks like a safe image URL or data URL
@@ -636,11 +820,25 @@ const Attendance = () => {
             data.cell.colSpan = 0; // hide the rest of the cells in this band row
           }
         }
-        // Compact numeric/short columns
+        // Compact numeric/short columns (layout depends on column count)
         if (data.section === "body") {
+          const colCount = head[0].length;
+          const lastIdx = colCount - 1;
           if (data.column.index === 0) data.cell.styles.halign = "center"; // SL
-          if (data.column.index >= 3 && data.column.index <= 5) data.cell.styles.halign = "center"; // times/hours
-          if (data.column.index === 6) data.cell.styles.halign = "center"; // status
+          if (data.column.index === 1) data.cell.styles.halign = "center"; // date
+          if (colCount <= 6) {
+            if (data.column.index >= 2 && data.column.index <= 4) {
+              data.cell.styles.halign = "center"; // clock in/out, hours
+            }
+          } else {
+            if (data.column.index === 4) {
+              data.cell.styles.overflow = "linebreak"; // shift label
+            }
+            if (data.column.index >= 5 && data.column.index <= 7) {
+              data.cell.styles.halign = "center"; // clock in/out, hours
+            }
+          }
+          if (data.column.index === lastIdx) data.cell.styles.halign = "center"; // status
         }
       },
     });
@@ -653,14 +851,15 @@ const Attendance = () => {
       const doc = new jsPDF({ unit: "pt", format: "a4" });
       const appTitle = "Innovasi Hrm";
       const docTitle = t("attendancePage.pdfTitleMy");
-      const period = `${format(myAttendanceStartDate, "MMM d, yyyy")} – ${format(myAttendanceEndDate, "MMM d, yyyy")}`;
+      const period = `${formatAppDate(myAttendanceStartDate, "MMM d, yyyy")} – ${formatAppDate(myAttendanceEndDate, "MMM d, yyyy")}`;
       const generatedAt = new Date().toLocaleString();
       const rows = (filteredMyAttendance.length ? filteredMyAttendance : myAttendanceData).map((r: any) => [
         "", // SL will be filled by autoNumber below
-        format(new Date(r.date), "yyyy-MM-dd"),
+        formatAppDate(new Date(r.date)),
+        formatShiftLabel(r),
         formatTime(r.clock_in),
         formatTime(r.clock_out),
-        formatHours(r.hours_worked),
+        formatHoursForRecord(r),
         (r.status || "").toUpperCase(),
       ]);
       // Auto-number SL column
@@ -687,6 +886,7 @@ const Attendance = () => {
           [
             t("common.sl"),
             t("common.date"),
+            t("attendancePage.shift"),
             t("attendancePage.clockIn"),
             t("attendancePage.clockOut"),
             t("attendancePage.hours"),
@@ -694,7 +894,7 @@ const Attendance = () => {
           ],
         ],
         rows,
-        [0.08, 0.22, 0.16, 0.16, 0.14, 0.24],
+        [0.06, 0.14, 0.2, 0.14, 0.14, 0.12, 0.2],
         t("attendancePage.pdfBandAttendance")
       );
 
@@ -719,19 +919,22 @@ const Attendance = () => {
       const doc = new jsPDF({ unit: "pt", format: "a4" });
       const appTitle = "Innovasi Hrm";
       const docTitle = t("attendancePage.pdfTitleTeam");
-      const period = (teamStartDate && teamEndDate && teamStartDate.toDateString() !== teamEndDate.toDateString())
-        ? `${format(teamStartDate, "PPP")} – ${format(teamEndDate, "PPP")}`
-        : format(selectedDate, "PPP");
+      const period =
+        formatAppDate(appliedTeamStartDate) === formatAppDate(appliedTeamEndDate)
+          ? formatAppDate(appliedTeamStartDate, "PPP")
+          : `${formatAppDate(appliedTeamStartDate, "PPP")} – ${formatAppDate(appliedTeamEndDate, "PPP")}`;
       const generatedAt = new Date().toLocaleString();
-      const rows = attendanceData.map((r: any) => {
+      const rows = attendanceData.map((r: Attendance) => {
         const emp = employeeMap.get(r.employee_id);
         return [
           "", // SL
+          formatRecordDate(r),
           emp?.full_name || r.employee_name || r.employee_id,
           emp?.department || "-",
+          formatShiftLabel(r),
           formatTime(r.clock_in),
           formatTime(r.clock_out),
-          formatHours(r.hours_worked),
+          formatHoursForRecord(r),
           (r.status || "").toUpperCase(),
         ];
       });
@@ -746,7 +949,7 @@ const Attendance = () => {
       doc.setTextColor(100, 116, 139);
       doc.text(docTitle, 300, 58, { align: "center" });
       doc.setTextColor(15, 23, 42);
-      doc.text(`${t("common.date")}: ${period}`, 580, 58, { align: "right" });
+      doc.text(`${t("attendancePage.pdfReportingPeriod")}: ${period}`, 580, 58, { align: "right" });
 
       // Table with structured widths and top band to mimic sample
       drawAutoTable(
@@ -754,8 +957,10 @@ const Attendance = () => {
         [
           [
             t("common.sl"),
+            t("attendancePage.date"),
             t("attendancePage.pdfColEmployee"),
             t("attendancePage.pdfColDepartment"),
+            t("attendancePage.shift"),
             t("attendancePage.clockIn"),
             t("attendancePage.clockOut"),
             t("attendancePage.hours"),
@@ -763,7 +968,7 @@ const Attendance = () => {
           ],
         ],
         rows,
-        [0.06, 0.3, 0.18, 0.14, 0.14, 0.1, 0.08],
+        [0.04, 0.09, 0.17, 0.11, 0.16, 0.1, 0.1, 0.09, 0.14],
         t("attendancePage.pdfBandTeamAttendance")
       );
 
@@ -773,7 +978,9 @@ const Attendance = () => {
       doc.text(t("attendancePage.pdfFooter"), 28, 820, { align: "left" });
       doc.text(`${t("attendancePage.pdfGenerated")}: ${generatedAt}`, 580, 820, { align: "right" });
 
-      doc.save(`team-attendance-${format(selectedDate, "yyyy-MM-dd")}.pdf`);
+      doc.save(
+        `team-attendance-${formatAppDate(appliedTeamStartDate)}-${formatAppDate(appliedTeamEndDate)}.pdf`
+      );
       toast.success(t("attendancePage.pdfDownloaded"));
     } catch (e) {
       toast.error(t("attendancePage.pdfFailed"));
@@ -812,7 +1019,7 @@ const Attendance = () => {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="gap-2 w-full justify-start">
                     <Calendar className="w-4 h-4" />
-                    {t("attendancePage.from")}: {format(myAttendanceStartDate, "MMM d, yyyy")}
+                    {t("attendancePage.from")}: {formatAppDate(myAttendanceStartDate, "MMM d, yyyy")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -828,7 +1035,7 @@ const Attendance = () => {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="gap-2 w-full justify-start">
                     <Calendar className="w-4 h-4" />
-                    {t("attendancePage.to")}: {format(myAttendanceEndDate, "MMM d, yyyy")}
+                    {t("attendancePage.to")}: {formatAppDate(myAttendanceEndDate, "MMM d, yyyy")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -966,7 +1173,7 @@ const Attendance = () => {
                     <div key={record.id} className="rounded-xl border border-border/60 bg-card/70 p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-sm font-medium text-foreground break-words">
-                          {format(new Date(record.date), "EEEE, MMM d, yyyy")}
+                          {formatAppDate(new Date(record.date), "EEEE, MMM d, yyyy")}
                         </p>
                         <div className="flex items-center gap-1 flex-wrap justify-end">
                           <Badge className={cn("gap-1", status.color)}>
@@ -993,7 +1200,7 @@ const Attendance = () => {
                         </div>
                         <div>
                           <p className="text-muted-foreground">{t("attendancePage.hours")}</p>
-                          <p className="font-mono font-semibold text-primary">{formatHours(record.hours_worked)}</p>
+                          <p className="font-mono font-semibold text-primary">{formatHoursForRecord(record)}</p>
                         </div>
                       </div>
                     </div>
@@ -1043,7 +1250,7 @@ const Attendance = () => {
                         className="hover:bg-muted/50 transition-colors"
                       >
                         <TableCell className="font-medium">
-                          {format(new Date(record.date), "EEEE, MMMM d, yyyy")}
+                          {formatAppDate(new Date(record.date), "EEEE, MMMM d, yyyy")}
                         </TableCell>
                         <TableCell>
                           {record.clock_in ? (
@@ -1061,7 +1268,7 @@ const Attendance = () => {
                         </TableCell>
                         <TableCell className="font-medium">
                           <span className="font-mono text-primary font-semibold truncate inline-block max-w-[96px] whitespace-nowrap align-middle">
-                            {formatHours(record.hours_worked)}
+                            {formatHoursForRecord(record)}
                           </span>
                         </TableCell>
                         <TableCell>
@@ -1155,7 +1362,7 @@ const Attendance = () => {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="gap-2 w-full justify-start">
                     <Calendar className="w-4 h-4" />
-                    {t("attendancePage.from")}: {format(teamStartDate, "MMM d, yyyy")}
+                    {t("attendancePage.from")}: {formatAppDate(teamStartDate, "MMM d, yyyy")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -1172,7 +1379,7 @@ const Attendance = () => {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="gap-2 w-full justify-start">
                     <Calendar className="w-4 h-4" />
-                    {t("attendancePage.to")}: {format(teamEndDate, "MMM d, yyyy")}
+                    {t("attendancePage.to")}: {formatAppDate(teamEndDate, "MMM d, yyyy")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -1218,6 +1425,15 @@ const Attendance = () => {
                 </select>
               </div>
               <Button
+                variant="secondary"
+                onClick={applyTeamFilters}
+                className="w-full"
+                title={t("common.filter")}
+              >
+                <Filter className="w-4 h-4 mr-2" />
+                {t("common.filter")}
+              </Button>
+              <Button
                 variant="default"
                 onClick={handleTeamAttendanceExportPdf}
                 className="gradient-primary text-primary-foreground w-full"
@@ -1233,6 +1449,11 @@ const Attendance = () => {
                   setTeamDepartment("all");
                   setTeamStartDate(new Date());
                   setTeamEndDate(new Date());
+                  setAppliedTeamEmployeeQuery("");
+                  setAppliedTeamDepartment("all");
+                  setAppliedTeamStartDate(new Date());
+                  setAppliedTeamEndDate(new Date());
+                  setSelectedDate(new Date());
                 }}
                 className="w-full"
                 title={t("attendancePage.clearFilters")}
@@ -1344,7 +1565,7 @@ const Attendance = () => {
               </div>
             </div>
             <div className="md:hidden p-4 space-y-3">
-              {isLoadingAll ? (
+              {isLoadingAll || isLoadingTeamAttendance ? (
                 <div className="text-center py-8">
                   <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                 </div>
@@ -1381,7 +1602,10 @@ const Attendance = () => {
                     (systemSettings as any)?.attendance_policy?.late_threshold_minutes ??
                     0;
                   const [hh, mm] = String(workStartStr).split(":").map((n: any) => parseInt(n, 10));
-                  const startBase = new Date(selectedDate);
+                  const recordDayMobile = normalizeAppDateString(record.date);
+                  const startBase = recordDayMobile
+                    ? new Date(`${recordDayMobile}T12:00:00`)
+                    : new Date(selectedDate);
                   startBase.setHours(isNaN(hh) ? 9 : hh, isNaN(mm) ? 0 : mm, 0, 0);
                   const startGrace = new Date(startBase.getTime() + Math.max(0, Number(graceMinutes)) * 60 * 1000);
                   const clockInDate = isValidDate(record.clock_in) ? new Date(record.clock_in) : null;
@@ -1394,6 +1618,7 @@ const Attendance = () => {
                     <div key={record.id} className="rounded-xl border border-border/60 bg-card/70 p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
+                          <p className="text-xs text-muted-foreground">{formatRecordDate(record)}</p>
                           <p className="font-semibold text-foreground break-words">{employeeName}</p>
                           <p className="text-xs text-muted-foreground break-words">{employeeDepartment}</p>
                         </div>
@@ -1402,6 +1627,10 @@ const Attendance = () => {
                           {isLateDisplay ? statusConfig["late"].label : (status?.label || t("common.unknown"))}
                         </Badge>
                       </div>
+
+                      <p className="text-xs text-muted-foreground">
+                        {t("attendancePage.shift")}: <span className="text-foreground">{formatShiftLabel(record)}</span>
+                      </p>
 
                       <div className="grid grid-cols-3 gap-2 text-xs">
                         <div>
@@ -1414,7 +1643,7 @@ const Attendance = () => {
                         </div>
                         <div>
                           <p className="text-muted-foreground">{t("attendancePage.hours")}</p>
-                          <p className="font-mono font-semibold text-primary">{formatHours(record.hours_worked)}</p>
+                          <p className="font-mono font-semibold text-primary">{formatHoursForRecord(record)}</p>
                         </div>
                       </div>
 
@@ -1439,29 +1668,30 @@ const Attendance = () => {
             </div>
 
             <div className="hidden lg:block overflow-x-auto">
-            <Table className="table-fixed min-w-[980px]">
+            <Table className="table-fixed min-w-[1100px]">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="w-[22%]">{t("common.employee")}</TableHead>
-                  <TableHead className="w-[16%]">{t("attendancePage.department")}</TableHead>
-                  <TableHead className="w-[14%]">{t("attendancePage.shift")}</TableHead>
-                  <TableHead className="w-[12%]">{t("attendancePage.clockIn")}</TableHead>
-                  <TableHead className="w-[12%]">{t("attendancePage.clockOut")}</TableHead>
-                  <TableHead className="w-[10%]">{t("attendancePage.hours")}</TableHead>
-                  <TableHead className="w-[14%]">{t("common.status")}</TableHead>
+                  <TableHead className="w-[11%]">{t("attendancePage.date")}</TableHead>
+                  <TableHead className="w-[18%]">{t("common.employee")}</TableHead>
+                  <TableHead className="w-[12%]">{t("attendancePage.department")}</TableHead>
+                  <TableHead className="w-[12%]">{t("attendancePage.shift")}</TableHead>
+                  <TableHead className="w-[10%]">{t("attendancePage.clockIn")}</TableHead>
+                  <TableHead className="w-[10%]">{t("attendancePage.clockOut")}</TableHead>
+                  <TableHead className="w-[9%]">{t("attendancePage.hours")}</TableHead>
+                  <TableHead className="w-[12%]">{t("common.status")}</TableHead>
                   {(isAdmin || isManagerOrAdmin) && <TableHead>{t("common.actions")}</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isLoadingAll ? (
+                {isLoadingAll || isLoadingTeamAttendance ? (
                   <TableRow>
-                    <TableCell colSpan={isAdmin || isManagerOrAdmin ? 8 : 7} className="text-center py-8">
+                    <TableCell colSpan={isAdmin || isManagerOrAdmin ? 9 : 8} className="text-center py-8">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
                 ) : attendanceData.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={isAdmin || isManagerOrAdmin ? 8 : 7} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={isAdmin || isManagerOrAdmin ? 9 : 8} className="text-center py-8 text-muted-foreground">
                       {selectedStatusFilter
                         ? t("attendancePage.noRecordsFilteredDate", {
                             status: statusConfig[selectedStatusFilter as keyof typeof statusConfig]?.label ?? "",
@@ -1511,7 +1741,10 @@ const Attendance = () => {
                       (systemSettings as any)?.attendance_policy?.late_threshold_minutes ??
                       0;
                     const [hh, mm] = String(workStartStr).split(":").map((n: any) => parseInt(n, 10));
-                    const startBase = new Date(selectedDate);
+                    const recordDay = normalizeAppDateString(record.date);
+                    const startBase = recordDay
+                      ? new Date(`${recordDay}T12:00:00`)
+                      : new Date(selectedDate);
                     startBase.setHours(isNaN(hh) ? 9 : hh, isNaN(mm) ? 0 : mm, 0, 0);
                     const startGrace = new Date(startBase.getTime() + Math.max(0, Number(graceMinutes)) * 60 * 1000);
                     const clockInDate = isValidDate(record.clock_in) ? new Date(record.clock_in) : null;
@@ -1528,6 +1761,9 @@ const Attendance = () => {
                         transition={{ delay: 0.3 + index * 0.05 }}
                         className="hover:bg-muted/50 transition-colors cursor-pointer"
                       >
+                        <TableCell className="text-muted-foreground whitespace-nowrap text-sm">
+                          {formatRecordDate(record)}
+                        </TableCell>
                         <TableCell className="min-w-0 overflow-hidden">
                       <div className="flex items-center gap-3 min-w-0 overflow-hidden">
                         <div className="w-8 h-8 rounded-full overflow-hidden bg-primary/10 flex items-center justify-center text-xs font-medium text-primary shrink-0">
@@ -1558,7 +1794,9 @@ const Attendance = () => {
                     <TableCell className="text-muted-foreground max-w-[160px] truncate overflow-hidden">
                       <span className="block truncate whitespace-nowrap">{employeeDepartment}</span>
                         </TableCell>
-                        <TableCell className="text-muted-foreground truncate">-</TableCell>
+                        <TableCell className="text-muted-foreground truncate text-sm" title={formatShiftLabel(record)}>
+                          {formatShiftLabel(record)}
+                        </TableCell>
                         <TableCell>
                           {isValidDate(record.clock_in) ? (
                             <span className="font-mono truncate inline-block max-w-[96px] align-middle">{formatTime(record.clock_in)}</span>
@@ -1575,7 +1813,7 @@ const Attendance = () => {
                         </TableCell>
                         <TableCell className="font-medium">
                           <span className="font-mono text-primary font-semibold truncate inline-block max-w-[96px] whitespace-nowrap align-middle">
-                            {formatHours(record.hours_worked)}
+                            {formatHoursForRecord(record)}
                           </span>
                         </TableCell>
                         <TableCell>

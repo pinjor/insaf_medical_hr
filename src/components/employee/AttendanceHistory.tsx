@@ -11,8 +11,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useEmployeeAttendance } from "@/hooks/useAttendance";
-import { format, subDays } from "date-fns";
+import { subDays } from "date-fns";
 import { useMemo } from "react";
+import { formatAppDate, formatAppTime } from "@/lib/app-timezone";
 
 interface AttendanceHistoryProps {
   employeeId: string;
@@ -35,8 +36,8 @@ const getStatusIcon = (status: string) => {
 
 export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
   const { t } = useTranslation();
-  const endDate = format(new Date(), "yyyy-MM-dd");
-  const startDate = format(subDays(new Date(), 14), "yyyy-MM-dd");
+  const endDate = formatAppDate(new Date());
+  const startDate = formatAppDate(subDays(new Date(), 14));
 
   const { data: attendanceRecords = [], isLoading } = useEmployeeAttendance(employeeId, startDate, endDate);
 
@@ -68,14 +69,7 @@ export const AttendanceHistory = ({ employeeId }: AttendanceHistoryProps) => {
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       .slice(0, 14)
       .map((record) => {
-        const formatTime = (timeStr?: string) => {
-          if (!timeStr) return "-";
-          return new Date(timeStr).toLocaleTimeString("en-US", {
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: true,
-          });
-        };
+        const formatTime = (timeStr?: string) => formatAppTime(timeStr);
         const formatHours = (hours?: number) => {
           const val = Number(hours);
           if (!Number.isFinite(val) || val <= 0) return "-";

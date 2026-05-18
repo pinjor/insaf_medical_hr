@@ -1,6 +1,9 @@
+import { APP_TIMEZONE } from "@/lib/app-timezone";
+
 export const formatTime12 = (dateOrString: Date | string | number) => {
   const d = typeof dateOrString === "string" || typeof dateOrString === "number" ? new Date(dateOrString) : dateOrString;
   return d.toLocaleTimeString("en-BD", {
+    timeZone: APP_TIMEZONE,
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,
@@ -10,6 +13,7 @@ export const formatTime12 = (dateOrString: Date | string | number) => {
 export const formatDateTime12 = (dateOrString: Date | string | number) => {
   const d = typeof dateOrString === "string" || typeof dateOrString === "number" ? new Date(dateOrString) : dateOrString;
   return d.toLocaleString("en-BD", {
+    timeZone: APP_TIMEZONE,
     year: "numeric",
     month: "short",
     day: "2-digit",

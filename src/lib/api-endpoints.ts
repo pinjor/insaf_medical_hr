@@ -1,6 +1,12 @@
 // Centralized API base URL and endpoint definitions
-// Change VITE_API_URL in env to switch environments without code changes.
-export const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3001/api";
+// Production: set VITE_API_URL to your API root including `/api`, e.g. https://hr.example.com/api
+// If `/api` is omitted, it is appended automatically so requests hit `/api/...` not `/leave/...`.
+const rawApiBase = import.meta.env.VITE_API_URL || "http://localhost:3001/api";
+export const API_BASE_URL = (() => {
+  const trimmed = String(rawApiBase).replace(/\/+$/, "");
+  if (/\/api$/i.test(trimmed)) return trimmed;
+  return `${trimmed}/api`;
+})();
 
 // Helper to join base and path safely
 export const apiUrl = (path: string) =>
@@ -40,6 +46,8 @@ export const API = {
     requests: "/leave/requests",
     balance: (employeeId: string, year?: number) =>
       `/leave/balance/${employeeId}${year ? `?year=${year}` : ""}`,
+    balanceMe: (year?: number) =>
+      `/leave/balance/me${year != null ? `?year=${year}` : ""}`,
   },
   // Expenses
   expenses: {
@@ -80,6 +88,10 @@ export const API = {
     salaryProcess: "/payroll/salary-process",
     salaryProcessApprove: (id: string) => `/payroll/salary-process/${id}/approve`,
     salaryProcessPayslip: (id: string) => `/payroll/salary-process/${id}/payslip`,
+    monthlyBatches: "/payroll/monthly-batches",
+    monthlyBatchById: (id: string) => `/payroll/monthly-batches/${id}`,
+    monthlyAssignmentsPreview: "/payroll/monthly-assignments/preview",
+    monthlyAssignmentsBulk: "/payroll/monthly-assignments/bulk",
   },
 } as const;
 

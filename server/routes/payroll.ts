@@ -3,6 +3,12 @@ import { pool } from "../db/connection.js";
 import { authenticate, AuthRequest } from "../middleware/auth.js";
 import { requireManagerOrAdmin } from "../middleware/authorize.js";
 import PDFDocument from "pdfkit";
+import {
+  buildPermanentComponentTotals,
+  calcComponentAmount,
+  parsePeriodMonthYear,
+  type PercentageBase,
+} from "../lib/payroll-calculations.js";
 
 const router = express.Router();
 
@@ -61,14 +67,27 @@ router.get("/components", authenticate, requireManagerOrAdmin, async (req, res) 
 
 router.post("/components", authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
-    const { name, description, type, calculation_type, value, is_active, is_statutory } = req.body;
+    const { name, description, type, calculation_type, value, is_active, is_statutory, scope, percentage_base } =
+      req.body;
     if (!name || !type || !calculation_type) {
       return res.status(400).json({ error: "name, type and calculation_type are required" });
     }
+    const componentScope = scope === "monthly" ? "monthly" : "recurring";
+    const pctBase = percentage_base === "gross" ? "gross" : "basic";
     const result = await pool.query(
-      `INSERT INTO payroll_components (name, description, type, calculation_type, value, is_active, is_statutory)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [name, description || null, type, calculation_type, toNum(value), is_active ?? true, is_statutory ?? false]
+      `INSERT INTO payroll_components (name, description, type, calculation_type, value, is_active, is_statutory, scope, percentage_base)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      [
+        name,
+        description || null,
+        type,
+        calculation_type,
+        toNum(value),
+        is_active ?? true,
+        is_statutory ?? false,
+        componentScope,
+        pctBase,
+      ]
     );
     res.status(201).json(result.rows[0]);
   } catch (error: any) {
@@ -78,7 +97,10 @@ router.post("/components", authenticate, requireManagerOrAdmin, async (req, res)
 
 router.put("/components/:id", authenticate, requireManagerOrAdmin, async (req, res) => {
   try {
-    const { name, description, type, calculation_type, value, is_active, is_statutory } = req.body;
+    const { name, description, type, calculation_type, value, is_active, is_statutory, scope, percentage_base } =
+      req.body;
+    const scopeVal = scope === "monthly" || scope === "recurring" ? scope : null;
+    const pctBase = percentage_base === "gross" || percentage_base === "basic" ? percentage_base : null;
     const result = await pool.query(
       `UPDATE payroll_components
        SET name = COALESCE($1, name),
@@ -88,10 +110,23 @@ router.put("/components/:id", authenticate, requireManagerOrAdmin, async (req, r
            value = COALESCE($5, value),
            is_active = COALESCE($6, is_active),
            is_statutory = COALESCE($7, is_statutory),
+           scope = COALESCE($8, scope),
+           percentage_base = COALESCE($9, percentage_base),
            updated_at = NOW()
-       WHERE id = $8
+       WHERE id = $10
        RETURNING *`,
-      [name || null, description || null, type || null, calculation_type || null, value ?? null, is_active ?? null, is_statutory ?? null, req.params.id]
+      [
+        name || null,
+        description || null,
+        type || null,
+        calculation_type || null,
+        value ?? null,
+        is_active ?? null,
+        is_statutory ?? null,
+        scopeVal,
+        pctBase,
+        req.params.id,
+      ]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Component not found" });
     res.json(result.rows[0]);
@@ -108,6 +143,332 @@ router.delete("/components/:id", authenticate, requireManagerOrAdmin, async (req
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Component not found" });
     res.json({ message: "Component deactivated" });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+async function resolveBulkEmployeeIds(
+  client: any,
+  opts: { employee_ids?: string[]; department?: string; select_all_active?: boolean }
+): Promise<string[]> {
+  if (opts.select_all_active) {
+    const r = await client.query(
+      `SELECT es.employee_id FROM employee_salaries es WHERE es.status = 'active'`
+    );
+    return r.rows.map((x: any) => String(x.employee_id));
+  }
+  if (opts.department && String(opts.department).trim()) {
+    const r = await client.query(
+      `SELECT es.employee_id
+       FROM employee_salaries es
+       JOIN employees e ON e.id = es.employee_id
+       WHERE es.status = 'active' AND e.department = $1`,
+      [String(opts.department).trim()]
+    );
+    return r.rows.map((x: any) => String(x.employee_id));
+  }
+  const ids: string[] = [];
+  for (const raw of opts.employee_ids || []) {
+    try {
+      ids.push(await resolveEmployeeUuid(client, String(raw)));
+    } catch {
+      /* skip invalid */
+    }
+  }
+  return [...new Set(ids)];
+}
+
+async function computeMonthlyBonusRows(
+  client: any,
+  params: {
+    year: number;
+    month: number;
+    component_id: string;
+    calculation_type: string;
+    value: number;
+    percentage_base: PercentageBase;
+    employee_ids?: string[];
+    department?: string;
+    select_all_active?: boolean;
+  }
+) {
+  const compRes = await client.query("SELECT * FROM payroll_components WHERE id = $1 LIMIT 1", [
+    params.component_id,
+  ]);
+  if (compRes.rows.length === 0) throw new Error("Payroll component not found");
+  const component = compRes.rows[0];
+
+  const employeeIds = await resolveBulkEmployeeIds(client, {
+    employee_ids: params.employee_ids,
+    department: params.department,
+    select_all_active: params.select_all_active,
+  });
+
+  const rows: any[] = [];
+  const skipped: Array<{ employee_id: string; full_name?: string; reason: string }> = [];
+
+  for (const employeeId of employeeIds) {
+    const empRes = await client.query(
+      `SELECT e.id, e.full_name, e.employee_id AS employee_code, e.department
+       FROM employees e WHERE e.id = $1 LIMIT 1`,
+      [employeeId]
+    );
+    if (empRes.rows.length === 0) {
+      skipped.push({ employee_id: employeeId, reason: "employee_not_found" });
+      continue;
+    }
+    const emp = empRes.rows[0];
+
+    const dup = await client.query(
+      `SELECT 1
+       FROM payroll_monthly_assignments pma
+       JOIN payroll_monthly_batches pmb ON pmb.id = pma.batch_id
+       WHERE pma.employee_id = $1 AND pmb.year = $2 AND pmb.month = $3 AND pmb.component_id = $4
+       LIMIT 1`,
+      [employeeId, params.year, params.month, params.component_id]
+    );
+    if (dup.rows.length > 0) {
+      skipped.push({
+        employee_id: employeeId,
+        full_name: emp.full_name,
+        reason: "already_assigned",
+      });
+      continue;
+    }
+
+    const salRes = await client.query(
+      `SELECT * FROM employee_salaries WHERE employee_id = $1 AND status = 'active' LIMIT 1`,
+      [employeeId]
+    );
+    if (salRes.rows.length === 0) {
+      skipped.push({
+        employee_id: employeeId,
+        full_name: emp.full_name,
+        reason: "no_salary_profile",
+      });
+      continue;
+    }
+    const salary = salRes.rows[0];
+    const basic = toNum(salary.basic_salary);
+
+    const permRes = await client.query(
+      `SELECT esc.value AS assigned_value, pc.*
+       FROM employee_salary_components esc
+       JOIN payroll_components pc ON pc.id = esc.component_id
+       WHERE esc.employee_salary_id = $1 AND pc.is_active = true AND pc.scope = 'recurring'`,
+      [salary.id]
+    );
+    const { recurringGross } = buildPermanentComponentTotals(permRes.rows, basic);
+    const pctBase = params.percentage_base === "gross" ? "gross" : "basic";
+    const amount = calcComponentAmount(params.calculation_type, params.value, basic, {
+      percentageBase: pctBase,
+      grossForPercentage: recurringGross,
+    });
+
+    rows.push({
+      employee_id: employeeId,
+      full_name: emp.full_name,
+      employee_code: emp.employee_code,
+      department: emp.department,
+      basic_salary: basic,
+      recurring_gross: recurringGross,
+      amount,
+      component_name: component.name,
+      component_type: component.type,
+    });
+  }
+
+  return { rows, skipped, component };
+}
+
+router.get("/monthly-batches", authenticate, requireManagerOrAdmin, async (req, res) => {
+  try {
+    const year = Number(req.query.year);
+    const month = Number(req.query.month);
+    let query = `
+      SELECT pmb.*, pc.name AS component_name, pc.type AS component_type,
+        COUNT(pma.id)::int AS employee_count,
+        COALESCE(SUM(pma.amount), 0) AS total_amount
+      FROM payroll_monthly_batches pmb
+      JOIN payroll_components pc ON pc.id = pmb.component_id
+      LEFT JOIN payroll_monthly_assignments pma ON pma.batch_id = pmb.id
+      WHERE 1=1`;
+    const params: any[] = [];
+    if (Number.isFinite(year) && year > 0) {
+      params.push(year);
+      query += ` AND pmb.year = $${params.length}`;
+    }
+    if (Number.isFinite(month) && month >= 1 && month <= 12) {
+      params.push(month);
+      query += ` AND pmb.month = $${params.length}`;
+    }
+    query += ` GROUP BY pmb.id, pc.name, pc.type ORDER BY pmb.year DESC, pmb.month DESC, pmb.created_at DESC`;
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.get("/monthly-batches/:id", authenticate, requireManagerOrAdmin, async (req, res) => {
+  try {
+    const batchRes = await pool.query(
+      `SELECT pmb.*, pc.name AS component_name, pc.type AS component_type
+       FROM payroll_monthly_batches pmb
+       JOIN payroll_components pc ON pc.id = pmb.component_id
+       WHERE pmb.id = $1`,
+      [req.params.id]
+    );
+    if (batchRes.rows.length === 0) return res.status(404).json({ error: "Batch not found" });
+    const assignments = await pool.query(
+      `SELECT pma.*, e.full_name, e.employee_id AS employee_code, e.department
+       FROM payroll_monthly_assignments pma
+       JOIN employees e ON e.id = pma.employee_id
+       WHERE pma.batch_id = $1
+       ORDER BY e.full_name`,
+      [req.params.id]
+    );
+    res.json({ batch: batchRes.rows[0], assignments: assignments.rows });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.post("/monthly-assignments/preview", authenticate, requireManagerOrAdmin, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const {
+      year,
+      month,
+      component_id,
+      calculation_type,
+      value,
+      percentage_base,
+      employee_ids,
+      department,
+      select_all_active,
+    } = req.body;
+    if (!year || !month || !component_id || !calculation_type) {
+      return res.status(400).json({ error: "year, month, component_id and calculation_type are required" });
+    }
+    const { rows, skipped } = await computeMonthlyBonusRows(client, {
+      year: Number(year),
+      month: Number(month),
+      component_id: String(component_id),
+      calculation_type: String(calculation_type),
+      value: toNum(value),
+      percentage_base: percentage_base === "gross" ? "gross" : "basic",
+      employee_ids,
+      department,
+      select_all_active: Boolean(select_all_active),
+    });
+    const total_amount = rows.reduce((s, r) => s + toNum(r.amount), 0);
+    res.json({ rows, skipped, total_amount, employee_count: rows.length });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.post("/monthly-assignments/bulk", authenticate, requireManagerOrAdmin, async (req: AuthRequest, res) => {
+  const client = await pool.connect();
+  try {
+    const {
+      batch_name,
+      year,
+      month,
+      component_id,
+      calculation_type,
+      value,
+      percentage_base,
+      notes,
+      employee_ids,
+      department,
+      select_all_active,
+    } = req.body;
+    if (!batch_name || !year || !month || !component_id || !calculation_type) {
+      return res.status(400).json({
+        error: "batch_name, year, month, component_id and calculation_type are required",
+      });
+    }
+
+    await client.query("BEGIN");
+    const { rows, skipped } = await computeMonthlyBonusRows(client, {
+      year: Number(year),
+      month: Number(month),
+      component_id: String(component_id),
+      calculation_type: String(calculation_type),
+      value: toNum(value),
+      percentage_base: percentage_base === "gross" ? "gross" : "basic",
+      employee_ids,
+      department,
+      select_all_active: Boolean(select_all_active),
+    });
+
+    if (rows.length === 0) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        error: "No employees could be assigned",
+        skipped,
+      });
+    }
+
+    const batchInsert = await client.query(
+      `INSERT INTO payroll_monthly_batches
+       (batch_name, year, month, component_id, calculation_type, value, percentage_base, notes, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       RETURNING *`,
+      [
+        batch_name,
+        Number(year),
+        Number(month),
+        component_id,
+        calculation_type,
+        toNum(value),
+        percentage_base === "gross" ? "gross" : "basic",
+        notes || null,
+        req.userId || null,
+      ]
+    );
+    const batch = batchInsert.rows[0];
+
+    for (const row of rows) {
+      await client.query(
+        `INSERT INTO payroll_monthly_assignments (batch_id, employee_id, amount)
+         VALUES ($1,$2,$3)`,
+        [batch.id, row.employee_id, row.amount]
+      );
+    }
+
+    await client.query("COMMIT");
+    res.status(201).json({
+      batch,
+      applied: rows.length,
+      skipped,
+      total_amount: rows.reduce((s, r) => s + toNum(r.amount), 0),
+    });
+  } catch (error: any) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      /* ignore */
+    }
+    res.status(500).json({ error: error.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.delete("/monthly-batches/:id", authenticate, requireManagerOrAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(
+      "DELETE FROM payroll_monthly_batches WHERE id = $1 RETURNING id",
+      [req.params.id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: "Batch not found" });
+    res.json({ message: "Monthly bonus batch deleted", deleted: true });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -413,7 +774,7 @@ router.get("/runs/:id/items", authenticate, requireManagerOrAdmin, async (req, r
          pr.pay_period_start,
          pr.pay_period_end,
          e.full_name,
-         e.employee_id,
+         e.employee_id AS employee_code,
          (COUNT(p.id) > 0) AS has_payslip
        FROM payroll_run_items pri
        JOIN payroll_runs pr ON pr.id = pri.payroll_run_id
@@ -848,6 +1209,22 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
     };
 
     const defaultWorkingDays = businessDaysBetween(periodStart, periodEnd);
+    const { month: runMonth, year: runYear } = parsePeriodMonthYear(String(periodEnd));
+    const monthlyByEmployee = new Map<string, any[]>();
+    const monthlyAllRes = await client.query(
+      `SELECT pma.employee_id, pma.amount AS stored_amount, pmb.batch_name, pmb.calculation_type, pmb.value,
+              pmb.percentage_base, pc.id AS component_id, pc.name AS component_name, pc.type
+       FROM payroll_monthly_assignments pma
+       JOIN payroll_monthly_batches pmb ON pmb.id = pma.batch_id
+       JOIN payroll_components pc ON pc.id = pmb.component_id
+       WHERE pmb.year = $1 AND pmb.month = $2 AND pc.is_active = true`,
+      [runYear, runMonth]
+    );
+    for (const row of monthlyAllRes.rows) {
+      const key = String(row.employee_id);
+      if (!monthlyByEmployee.has(key)) monthlyByEmployee.set(key, []);
+      monthlyByEmployee.get(key)!.push(row);
+    }
 
     // Attendance aggregates: present/unpaid computation (no OT)
     const attAggRes = await client.query(
@@ -897,30 +1274,41 @@ router.post("/runs", authenticate, requireManagerOrAdmin, async (req: AuthReques
         `SELECT esc.value as assigned_value, pc.*
          FROM employee_salary_components esc
          JOIN payroll_components pc ON pc.id = esc.component_id
-         WHERE esc.employee_salary_id = $1 AND pc.is_active = true`,
+         WHERE esc.employee_salary_id = $1 AND pc.is_active = true
+           AND COALESCE(pc.scope, 'recurring') = 'recurring'`,
         [salary.employee_salary_id]
       );
 
-      let earnings = 0;
-      let deductions = 0;
-      const detail = compResult.rows.map((c) => {
-        const raw = c.assigned_value == null ? c.value : c.assigned_value;
-        const amount = c.calculation_type === "percentage"
-          ? (toNum(salary.basic_salary) * toNum(raw)) / 100
-          : toNum(raw);
+      const basicSalary = toNum(salary.basic_salary);
+      const { detail, earnings: recurringEarnings, deductions: recurringDeductions, recurringGross } =
+        buildPermanentComponentTotals(compResult.rows, basicSalary);
 
-        if (c.type === "earning") earnings += amount;
-        if (c.type === "deduction") deductions += amount;
-
-        return {
-          component_id: c.id,
-          component_name: c.name,
-          type: c.type,
-          calculation_type: c.calculation_type,
-          value: raw,
+      let monthlyEarnings = 0;
+      let monthlyDeductions = 0;
+      const monthlyRows = monthlyByEmployee.get(employeeUuid) || [];
+      for (const m of monthlyRows) {
+        const pctBase = m.percentage_base === "gross" ? "gross" : "basic";
+        const amount = calcComponentAmount(m.calculation_type, m.value, basicSalary, {
+          percentageBase: pctBase,
+          grossForPercentage: recurringGross,
+        });
+        if (m.type === "earning") monthlyEarnings += amount;
+        if (m.type === "deduction") monthlyDeductions += amount;
+        detail.push({
+          component_id: m.component_id,
+          component_name: m.component_name,
+          type: m.type,
+          calculation_type: m.calculation_type,
+          value: m.value,
           amount,
-        };
-      });
+          source: "monthly",
+          batch_name: m.batch_name,
+          percentage_base: m.percentage_base,
+        });
+      }
+
+      const earnings = recurringEarnings + monthlyEarnings;
+      const deductions = recurringDeductions + monthlyDeductions;
 
       // Attendance-aware aggregates
       let workingDays: number | null = null;

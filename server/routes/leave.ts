@@ -15,6 +15,102 @@ const getParamAsString = (value: string | string[] | undefined): string => {
   return value || "";
 };
 
+/** Policy JSON from `settings` row `key = 'leave'` (see Settings UI). */
+type LeavePolicyValue = {
+  annualLeaveDays?: number;
+  sickLeaveDays?: number;
+  personalLeaveDays?: number;
+  maxCarryForward?: number;
+  multiLevelApproval?: boolean;
+};
+
+function policyTotalDaysForLeaveType(
+  leaveTypeName: string,
+  policy: LeavePolicyValue | null,
+  fallbackMaxDays: number
+): number {
+  const fallback = Number.isFinite(fallbackMaxDays) ? Math.max(0, fallbackMaxDays) : 0;
+  if (!leaveTypeName) return fallback;
+  const n = leaveTypeName.toLowerCase();
+  const pick = (v: unknown): number | null => {
+    if (typeof v === "number" && Number.isFinite(v)) return Math.max(0, v);
+    return null;
+  };
+  if (n.includes("annual")) {
+    return pick(policy?.annualLeaveDays) ?? fallback;
+  }
+  if (n.includes("sick")) {
+    return pick(policy?.sickLeaveDays) ?? fallback;
+  }
+  if (n.includes("personal") || n.includes("casual")) {
+    return pick(policy?.personalLeaveDays) ?? fallback;
+  }
+  return fallback;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Only real UUIDs can be used in DB queries; `"me"` or bad params must not hit uuid columns. */
+function normalizeBalanceEmployeeId(employeeId: string | null | undefined): string | null {
+  if (employeeId == null || employeeId === "") return null;
+  if (employeeId === "me") return null;
+  return UUID_RE.test(String(employeeId).trim()) ? String(employeeId).trim() : null;
+}
+
+/** One row per leave type: totals from Settings → Leave; used/remaining from DB when `employeeId` is set. */
+async function buildLeaveBalanceRows(employeeId: string | null, year: number): Promise<Record<string, unknown>[]> {
+  const empId = normalizeBalanceEmployeeId(employeeId);
+
+  const [policyResult, typesResult, balancesResult] = await Promise.all([
+    pool.query("SELECT value FROM settings WHERE key = 'leave'"),
+    pool.query("SELECT * FROM leave_types ORDER BY name ASC"),
+    empId
+      ? pool.query(
+          `SELECT lb.*, lt.name AS leave_type_name, lt.max_days AS leave_type_max_days
+           FROM leave_balances lb
+           JOIN leave_types lt ON lb.leave_type_id = lt.id
+           WHERE lb.employee_id = $1 AND lb.year = $2`,
+          [empId, year]
+        )
+      : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+  ]);
+
+  const leavePolicy = (policyResult.rows[0]?.value ?? null) as LeavePolicyValue | null;
+  const balanceByTypeId = new Map(balancesResult.rows.map((r: any) => [r.leave_type_id, r]));
+  const empIdForSynthetic = empId ?? "";
+
+  return typesResult.rows.map((lt: Record<string, unknown>) => {
+    const existing = balanceByTypeId.get(lt.id) as Record<string, unknown> | undefined;
+    const fallbackMax = Number(lt.max_days) || 0;
+    const policyTotal = policyTotalDaysForLeaveType(String(lt.name), leavePolicy, fallbackMax);
+    const used = existing ? Number(existing.used_days) || 0 : 0;
+    const remaining = Math.max(0, policyTotal - used);
+
+    if (existing) {
+      return {
+        ...existing,
+        leave_type_name: lt.name,
+        total_days: policyTotal,
+        remaining_days: remaining,
+      };
+    }
+
+    return {
+      id: `synthetic-${lt.id}`,
+      employee_id: empIdForSynthetic,
+      leave_type_id: lt.id,
+      total_days: policyTotal,
+      used_days: 0,
+      remaining_days: remaining,
+      opening_balance: policyTotal,
+      year,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      leave_type_name: lt.name,
+    };
+  });
+}
+
 // Get leave types
 router.get("/types", authenticate, async (req, res) => {
   try {
@@ -163,20 +259,33 @@ router.delete("/types/:id", authenticate, requireAdmin, async (req: AuthRequest,
   }
 });
 
-// Get leave balance
-router.get("/balance/:employeeId", authenticate, async (req, res) => {
+// Current user's leave balance (JWT → employee; policy-only rows if user has no employee — e.g. admin)
+router.get("/balance/me", authenticate, async (req: AuthRequest, res) => {
   try {
     const year = req.query.year ? parseInt(req.query.year as string, 10) : new Date().getFullYear();
-    const result = await pool.query(
-      `SELECT lb.*, 
-              lt.name as leave_type_name,
-              lb.opening_balance
-       FROM leave_balances lb
-       JOIN leave_types lt ON lb.leave_type_id = lt.id
-       WHERE lb.employee_id = $1 AND lb.year = $2`,
-      [req.params.employeeId, year]
-    );
-    res.json(result.rows);
+    const empResult = await pool.query("SELECT id FROM employees WHERE user_id = $1 LIMIT 1", [req.userId]);
+    const employeeId = (empResult.rows[0]?.id as string | undefined) ?? null;
+    const rows = await buildLeaveBalanceRows(employeeId, year);
+    res.json(rows);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get leave balance for a specific employee (e.g. HR)
+router.get("/balance/:employeeId", authenticate, async (req: AuthRequest, res) => {
+  try {
+    const year = req.query.year ? parseInt(req.query.year as string, 10) : new Date().getFullYear();
+    const rawId = getParamAsString(req.params.employeeId);
+    // If routes were registered in the wrong order, "me" is captured here — never pass to UUID queries
+    if (rawId === "me") {
+      const empResult = await pool.query("SELECT id FROM employees WHERE user_id = $1 LIMIT 1", [req.userId]);
+      const employeeId = (empResult.rows[0]?.id as string | undefined) ?? null;
+      const rows = await buildLeaveBalanceRows(employeeId, year);
+      return res.json(rows);
+    }
+    const rows = await buildLeaveBalanceRows(rawId, year);
+    res.json(rows);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

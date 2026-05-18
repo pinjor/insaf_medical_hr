@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { format, subMonths, startOfMonth, endOfMonth, eachMonthOfInterval } from "date-fns";
+import { formatAppDate } from "@/lib/app-timezone";
 import {
   BarChart,
   Bar,
@@ -55,20 +56,20 @@ const Reports = () => {
   
   // Real API data
   const { data: attendanceReportData = [], isLoading: attendanceReportLoading } = useAttendanceReport(
-    format(dateRange.from, "yyyy-MM-dd"),
-    format(dateRange.to, "yyyy-MM-dd")
+    formatAppDate(dateRange.from),
+    formatAppDate(dateRange.to)
   );
   const { data: expenseReportData = [], isLoading: expenseReportLoading } = useExpenseReport(
-    format(dateRange.from, "yyyy-MM-dd"),
-    format(dateRange.to, "yyyy-MM-dd")
+    formatAppDate(dateRange.from),
+    formatAppDate(dateRange.to)
   );
   const { data: leaveReportData = [], isLoading: leaveReportLoading } = useLeaveReport(
-    format(dateRange.from, "yyyy-MM-dd"),
-    format(dateRange.to, "yyyy-MM-dd")
+    formatAppDate(dateRange.from),
+    formatAppDate(dateRange.to)
   );
   const { data: overviewData, isLoading: overviewLoading } = useOverviewReport(
-    format(dateRange.from, "yyyy-MM-dd"),
-    format(dateRange.to, "yyyy-MM-dd")
+    formatAppDate(dateRange.from),
+    formatAppDate(dateRange.to)
   );
   const { data: departmentData = [], isLoading: departmentLoading } = useDepartmentDistribution();
 
@@ -195,21 +196,21 @@ const Reports = () => {
             [t("reportsPage.csvMonth"), t("reportsPage.csvPresentDays"), t("reportsPage.csvAbsentDays"), t("reportsPage.csvTotalDays")].join(","),
             ...attendanceData.map((d) => [d.month, d.present, d.absent, d.total].join(",")),
           ].join("\n");
-          filename = `attendance-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
+          filename = `attendance-report-${formatAppDate(new Date())}.csv`;
           break;
         case "leave":
           csvContent = [
             [t("reportsPage.csvMonth"), t("reportsPage.csvApprovedDays"), t("reportsPage.csvPendingDays"), t("reportsPage.csvTotalDays")].join(","),
             ...leaveTrendData.map((d) => [d.month, d.approved, d.pending, d.total].join(",")),
           ].join("\n");
-          filename = `leave-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
+          filename = `leave-report-${formatAppDate(new Date())}.csv`;
           break;
         case "expenses":
           csvContent = [
             [t("reportsPage.csvMonth"), t("reportsPage.csvAmountBdt")].join(","),
             ...expenseData.map((d) => [d.month, d.amount.toLocaleString()].join(",")),
           ].join("\n");
-          filename = `expense-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
+          filename = `expense-report-${formatAppDate(new Date())}.csv`;
           break;
         case "all":
           csvContent = [
@@ -222,7 +223,7 @@ const Reports = () => {
             [t("reportsPage.csvApprovedLeaves"), keyMetrics.approvedLeaves].join(","),
             [t("reportsPage.csvPendingLeaves"), keyMetrics.pendingLeaves].join(","),
           ].join("\n");
-          filename = `full-report-${format(new Date(), "yyyy-MM-dd")}.csv`;
+          filename = `full-report-${formatAppDate(new Date())}.csv`;
           break;
         default:
           return;

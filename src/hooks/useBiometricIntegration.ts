@@ -21,6 +21,22 @@ export const useCreateBiometricMachine = () => {
   });
 };
 
+export const useSyncAllBiometric = () =>
+  useMutation({
+    mutationFn: () => biometricIntegrationService.syncAll(),
+    onSuccess: (result: any) => {
+      const total = result?.totalMachines ?? 0;
+      const ok = Array.isArray(result?.results) ? result.results.filter((r: any) => r.status === "success").length : 0;
+      toast.success(
+        i18n.t("biometric.syncAllCompleted", {
+          total,
+          ok,
+        })
+      );
+    },
+    onError: (error: any) => toast.error(error.message || i18n.t("biometric.syncAllFailed", "Sync failed")),
+  });
+
 export const useUpdateBiometricMachine = () => {
   const queryClient = useQueryClient();
   return useMutation({

@@ -24,9 +24,8 @@ export const LeaveOverview = () => {
   );
   const { data: employees = [], isLoading: employeesLoading } = useEmployees();
   const { data: leaveBalance = [], isLoading: balanceLoading } = useLeaveBalance(
-    currentEmployee?.id,
-    undefined,
-    { enabled: !isAdmin && !isManagerOrAdmin && !!currentEmployee?.id }
+    new Date().getFullYear(),
+    { enabled: !isAdmin && !isManagerOrAdmin }
   );
 
   const employeeMap = new Map(employees.map((emp) => [emp.id, emp]));

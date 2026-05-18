@@ -15,9 +15,13 @@ export const corsOptions = {
     
     console.log(`[CORS] Request origin: ${origin}`);
     
-    // Get allowed origins from environment or use defaults
-    const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(",") || 
-                           [process.env.FRONTEND_URL || "http://localhost:5173"];
+    // Get allowed origins from environment or use defaults (trim spaces; ignore empty entries)
+    const allowedOrigins = (
+      process.env.ALLOWED_ORIGINS?.split(",") ||
+      [process.env.FRONTEND_URL || "http://localhost:5173"]
+    )
+      .map((o) => o.trim())
+      .filter(Boolean);
     
     // In development, allow localhost on any port and any IP address
     if (process.env.NODE_ENV === "development" || process.env.NODE_ENV !== "production") {

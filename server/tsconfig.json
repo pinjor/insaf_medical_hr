@@ -17,5 +17,12 @@
     "types": ["node"]
   },
   "include": ["**/*.ts"],
-  "exclude": ["node_modules", "dist"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "scripts/prod_smoke.ts",
+    "scripts/qa_monthly_bonus.ts",
+    "scripts/qa_monthly_bonus_api.ts",
+    "scripts/qa_full_module_verify.ts"
+  ]
 }

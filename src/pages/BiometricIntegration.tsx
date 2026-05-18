@@ -17,6 +17,7 @@ import {
   useBiometricMappings,
   useCreateBiometricMapping,
   useDeleteBiometricMapping,
+  useProcessBiometricRaw,
 } from "@/hooks/useBiometricIntegration";
 import { useTranslation } from "react-i18next";
 

@@ -21,7 +21,6 @@ import {
   useRejectCorrectionRequest,
 } from "@/hooks/useAttendanceCorrections";
 import { AttendanceCorrectionRequest } from "@/services/attendanceCorrections";
-import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { useTranslation } from "react-i18next";
 
 const statusConfig = (t: (k: string, o?: any) => string) => ({
@@ -35,7 +34,6 @@ export const PendingCorrectionsPanel = () => {
   const { data: requests = [], isLoading } = usePendingCorrectionRequests();
   const approveRequest = useApproveCorrectionRequest();
   const rejectRequest = useRejectCorrectionRequest();
-  const confirm = useConfirmDialog();
 
   const [selectedRequest, setSelectedRequest] = useState<AttendanceCorrectionRequest | null>(null);
   const [approveDialogOpen, setApproveDialogOpen] = useState(false);

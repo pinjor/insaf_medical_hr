@@ -5,7 +5,7 @@ import { useShiftTemplates } from "@/hooks/useShifts";
 import { useEmployees } from "@/hooks/useEmployees";
 import { useRole } from "@/hooks/useRole";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
-import { format, startOfDay, endOfDay } from "date-fns";
+import { formatAppDate } from "@/lib/app-timezone";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -15,11 +15,8 @@ export const UpcomingShifts = () => {
   const { isAdmin, isManagerOrAdmin } = useRole();
   const { data: currentEmployee } = useCurrentEmployee();
   const navigate = useNavigate();
-  const today = new Date();
-  const todayStart = format(startOfDay(today), "yyyy-MM-dd");
-  const todayEnd = format(endOfDay(today), "yyyy-MM-dd");
-  
-  const { data: shifts = [], isLoading: shiftsLoading } = useShifts(todayStart, todayEnd);
+  const todayStr = formatAppDate(new Date());
+  const { data: shifts = [], isLoading: shiftsLoading } = useShifts(todayStr, todayStr);
   const { data: templates = [] } = useShiftTemplates();
   const { data: employees = [], isLoading: employeesLoading } = useEmployees();
 

@@ -34,6 +34,7 @@ import { useEmployees } from "@/hooks/useEmployees";
 import { useShiftTemplates, useBulkCreateShifts } from "@/hooks/useShifts";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
+import { formatAppDate } from "@/lib/app-timezone";
 
 type AssignShiftsFormData = {
   employee_ids: string[];
@@ -139,8 +140,8 @@ export const AssignShiftsDialog = ({ open, onOpenChange }: AssignShiftsDialogPro
       await bulkCreateShifts.mutateAsync({
         employee_ids: data.employee_ids,
         shift_template_id: data.shift_template_id,
-        start_date: data.start_date.toISOString().split('T')[0],
-        end_date: data.end_date.toISOString().split('T')[0],
+        start_date: formatAppDate(data.start_date),
+        end_date: formatAppDate(data.end_date),
       });
 
       reset();

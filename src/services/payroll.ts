@@ -1,5 +1,5 @@
 import { apiClient } from "@/lib/api-client";
-import { API } from "@/lib/api-endpoints";
+import { API, API_BASE_URL } from "@/lib/api-endpoints";
 
 export interface PayrollComponent {
   id: string;
@@ -10,6 +10,22 @@ export interface PayrollComponent {
   value: number;
   is_active: boolean;
   is_statutory: boolean;
+  scope?: "recurring" | "monthly";
+  percentage_base?: "basic" | "gross";
+}
+
+export interface MonthlyBonusBulkPayload {
+  batch_name: string;
+  year: number;
+  month: number;
+  component_id: string;
+  calculation_type: "fixed" | "percentage";
+  value: number;
+  percentage_base?: "basic" | "gross";
+  notes?: string;
+  employee_ids?: string[];
+  department?: string;
+  select_all_active?: boolean;
 }
 
 export interface EmployeeSalary {
@@ -98,7 +114,7 @@ export const payrollService = {
     if (params?.frequency) q.set("frequency", params.frequency);
     if (params?.status) q.set("status", params.status);
     const suffix = q.toString() ? `?${q.toString()}` : "";
-    const base = (import.meta.env.VITE_API_URL || "http://localhost:3001/api").replace(/\/+$/, "");
+    const base = API_BASE_URL.replace(/\/+$/, "");
     return `${base}${API.payroll.runsExportCsv}${suffix}`;
   },
   getRunItems: (id: string) => apiClient.get<any[]>(API.payroll.runItems(id)),
@@ -133,12 +149,12 @@ export const payrollService = {
   },
   markPayslipDownloaded: (id: string) => apiClient.put<Payslip>(API.payroll.payslipDownload(id), {}),
   payslipPdfUrl: (id: string) => {
-    const base = (import.meta.env.VITE_API_URL || "http://localhost:3001/api").replace(/\/+$/, "");
+    const base = API_BASE_URL.replace(/\/+$/, "");
     // cache-bust to always fetch latest server-side PDF template
     return `${base}${API.payroll.payslipPdf(id)}?v=tabular-${Date.now()}`;
   },
   runReportPdfUrl: (id: string, includeAttendance?: boolean) => {
-    const base = (import.meta.env.VITE_API_URL || "http://localhost:3001/api").replace(/\/+$/, "");
+    const base = API_BASE_URL.replace(/\/+$/, "");
     const q = new URLSearchParams();
     q.set("v", String(Date.now()));
     if (includeAttendance !== undefined) q.set("includeAttendance", includeAttendance ? "true" : "false");
@@ -153,4 +169,19 @@ export const payrollService = {
   saveSalaryProcess: (payload: any) => apiClient.post<any>(API.payroll.salaryProcess, payload),
   approveSalaryProcess: (id: string) => apiClient.put<any>(API.payroll.salaryProcessApprove(id), {}),
   generatePayslipFromProcess: (id: string) => apiClient.post<any>(API.payroll.salaryProcessPayslip(id), {}),
+
+  getMonthlyBatches: (year: number, month: number) =>
+    apiClient.get<any[]>(`${API.payroll.monthlyBatches}?year=${year}&month=${month}`),
+  getMonthlyBatch: (id: string) => apiClient.get<any>(API.payroll.monthlyBatchById(id)),
+  previewMonthlyBonus: (payload: MonthlyBonusBulkPayload) =>
+    apiClient.post<{ rows: any[]; skipped: any[]; total_amount: number; employee_count: number }>(
+      API.payroll.monthlyAssignmentsPreview,
+      payload
+    ),
+  applyMonthlyBonusBulk: (payload: MonthlyBonusBulkPayload) =>
+    apiClient.post<{ batch: any; applied: number; skipped: any[]; total_amount: number }>(
+      API.payroll.monthlyAssignmentsBulk,
+      payload
+    ),
+  deleteMonthlyBatch: (id: string) => apiClient.delete<{ deleted: boolean }>(API.payroll.monthlyBatchById(id)),
 };

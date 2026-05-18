@@ -13,6 +13,7 @@ import { useRole } from "@/hooks/useRole";
 import { useCurrentEmployee } from "@/hooks/useCurrentEmployee";
 import { format, subDays, startOfWeek } from "date-fns";
 import { useMemo } from "react";
+import { formatAppDate } from "@/lib/app-timezone";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -28,16 +29,16 @@ export const AttendanceChart = () => {
     return Array.from({ length: 7 }, (_, i) => {
       const date = new Date(weekStart);
       date.setDate(date.getDate() + i);
-      return format(date, "yyyy-MM-dd");
+      return formatAppDate(date);
     });
   }, [weekStart]);
 
   // For employees: get their own attendance, for admins/managers: get all attendance
-  const { data: todayAttendance = [], isLoading } = useAttendance(format(today, "yyyy-MM-dd"));
+  const { data: todayAttendance = [], isLoading } = useAttendance(formatAppDate(today));
   const { data: employeeAttendance = [], isLoading: employeeLoading } = useEmployeeAttendance(
     currentEmployee?.id || "",
-    format(subDays(today, 6), "yyyy-MM-dd"),
-    format(today, "yyyy-MM-dd"),
+    formatAppDate(subDays(today, 6)),
+    formatAppDate(today),
     { enabled: !isAdmin && !isManagerOrAdmin && !!currentEmployee?.id }
   );
 
@@ -64,8 +65,8 @@ export const AttendanceChart = () => {
         // For now, use today's data for all days (can be enhanced with date range API)
         return {
           name: dayName,
-          present: date === format(today, "yyyy-MM-dd") ? present : Math.floor(present * 0.9),
-          absent: date === format(today, "yyyy-MM-dd") ? absent : Math.floor(absent * 0.9),
+          present: date === formatAppDate(today) ? present : Math.floor(present * 0.9),
+          absent: date === formatAppDate(today) ? absent : Math.floor(absent * 0.9),
         };
       });
     }
