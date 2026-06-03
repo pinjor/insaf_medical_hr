@@ -49,6 +49,34 @@ export function hoursBetweenClock(
   return Math.round(hours * 100) / 100;
 }
 
+/** Normalize PostgreSQL TIME / template string to HH:MM:SS for shift bounds. */
+export function normalizeShiftTimeFragment(time: unknown): string {
+  const raw = String(time ?? "").trim();
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(raw)) {
+    const parts = raw.split(":");
+    const h = parts[0].padStart(2, "0");
+    const m = (parts[1] ?? "00").padStart(2, "0");
+    const s = (parts[2] ?? "00").padStart(2, "0");
+    return `${h}:${m}:${s}`;
+  }
+  return raw.slice(0, 8);
+}
+
+/** Build shift start/end instants from calendar date + template TIME (Asia/Dhaka). */
+export function shiftBoundsFromTemplate(
+  dateStr: string,
+  startTime: unknown,
+  endTime: unknown
+): { start: Date; end: Date } {
+  const date = String(dateStr).slice(0, 10);
+  const start = new Date(`${date}T${normalizeShiftTimeFragment(startTime)}+06:00`);
+  let end = new Date(`${date}T${normalizeShiftTimeFragment(endTime)}+06:00`);
+  if (end <= start) {
+    end = new Date(end.getTime() + 24 * 60 * 60 * 1000);
+  }
+  return { start, end };
+}
+
 export function dhakaWallClockToIso(wallClock: string): string | null {
   const normalized = wallClock.replace("T", " ").trim();
   const m = normalized.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);

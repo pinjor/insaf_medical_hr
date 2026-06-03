@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { evaluateAttendanceStatus, shiftBoundsFromTemplate } from "./attendance-shift.js";
+import { normalizeShiftTimeFragment } from "./attendance-time.js";
+
+describe("normalizeShiftTimeFragment", () => {
+  it("pads single-digit hours", () => {
+    expect(normalizeShiftTimeFragment("9:00:00")).toBe("09:00:00");
+  });
+});
 
 describe("shiftBoundsFromTemplate", () => {
+  it("uses Asia/Dhaka for 09:00 wall clock", () => {
+    const { start } = shiftBoundsFromTemplate("2026-06-03", "09:00:00", "22:00:00");
+    expect(start.toISOString()).toBe("2026-06-03T03:00:00.000Z");
+  });
+
   it("extends end to next day for night shift", () => {
     const { start, end } = shiftBoundsFromTemplate("2026-05-18", "22:00:00", "06:00:00");
     expect(end.getTime() - start.getTime()).toBeGreaterThan(7 * 3600 * 1000);

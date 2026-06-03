@@ -1,5 +1,6 @@
 import { pool } from "./connection.js";
 import bcrypt from "bcryptjs";
+import { shiftBoundsFromTemplate } from "../lib/attendance-time.js";
 
 async function seed() {
   try {
@@ -123,23 +124,17 @@ async function seed() {
 
       for (const employee of employees) {
         const template = shiftTemplates[Math.floor(Math.random() * shiftTemplates.length)];
-        const startTime = new Date(shiftDate);
-        const [hours, minutes] = template.start_time.split(':');
-        startTime.setHours(parseInt(hours), parseInt(minutes), 0);
-
-        const endTime = new Date(startTime);
-        const [endHours, endMinutes] = template.end_time.split(':');
-        endTime.setHours(parseInt(endHours), parseInt(endMinutes), 0);
-
-        // Adjust for night shift
-        if (template.name === 'Night Shift') {
-          endTime.setDate(endTime.getDate() + 1);
-        }
+        const dateStr = shiftDate.toISOString().split("T")[0];
+        const { start: startTime, end: endTime } = shiftBoundsFromTemplate(
+          dateStr,
+          template.start_time,
+          template.end_time
+        );
 
         await pool.query(
           `INSERT INTO shifts (employee_id, shift_template_id, shift_date, start_time, end_time, status)
            VALUES ($1, $2, $3, $4, $5, $6)`,
-          [employee.id, template.id, shiftDate.toISOString().split('T')[0], startTime, endTime, 'scheduled']
+          [employee.id, template.id, dateStr, startTime, endTime, "scheduled"]
         );
         shiftCount++;
       }

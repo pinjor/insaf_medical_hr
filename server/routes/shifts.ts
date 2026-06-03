@@ -1,5 +1,5 @@
 import express from "express";
-import { attendanceDateInAppTz } from "../lib/attendance-time.js";
+import { attendanceDateInAppTz, shiftBoundsFromTemplate } from "../lib/attendance-time.js";
 import { pool } from "../db/connection.js";
 import { authenticate, AuthRequest } from "../middleware/auth.js";
 import { auditService, getRequestMetadata } from "../services/audit.js";
@@ -288,11 +288,11 @@ router.post("/bulk", authenticate, async (req: AuthRequest, res) => {
 
           if (overlapCheck.rows.length > 0) {
             // Shift already exists for this date, skip or update
-            const shiftStartUpd = new Date(`${dateStr}T${template.start_time}`);
-            const shiftEndUpd = new Date(`${dateStr}T${template.end_time}`);
-            if (shiftEndUpd <= shiftStartUpd) {
-              shiftEndUpd.setDate(shiftEndUpd.getDate() + 1);
-            }
+            const { start: shiftStartUpd, end: shiftEndUpd } = shiftBoundsFromTemplate(
+              dateStr,
+              template.start_time,
+              template.end_time
+            );
             const updateResult = await client.query(
               `UPDATE shifts 
                SET shift_template_id = $1, start_time = $2, end_time = $3, status = 'scheduled', updated_at = NOW()
@@ -316,13 +316,11 @@ router.post("/bulk", authenticate, async (req: AuthRequest, res) => {
           }
 
           // Create shift
-          const shiftStart = new Date(`${dateStr}T${template.start_time}`);
-          const shiftEnd = new Date(`${dateStr}T${template.end_time}`);
-          
-          // Handle overnight shifts
-          if (shiftEnd <= shiftStart) {
-            shiftEnd.setDate(shiftEnd.getDate() + 1);
-          }
+          const { start: shiftStart, end: shiftEnd } = shiftBoundsFromTemplate(
+            dateStr,
+            template.start_time,
+            template.end_time
+          );
 
           const result = await client.query(
             `INSERT INTO shifts (employee_id, shift_template_id, shift_date, start_time, end_time, status, is_special_shift, special_reason)
@@ -547,14 +545,11 @@ router.post("/", authenticate, async (req: AuthRequest, res) => {
       finalEndTime = finalEndTime || templateResult.rows[0].end_time;
     }
 
-    // Build datetime for start and end
-    const shiftStart = new Date(`${shift_date}T${finalStartTime}`);
-    const shiftEnd = new Date(`${shift_date}T${finalEndTime}`);
-    
-    // Handle overnight shifts
-    if (shiftEnd <= shiftStart) {
-      shiftEnd.setDate(shiftEnd.getDate() + 1);
-    }
+    const { start: shiftStart, end: shiftEnd } = shiftBoundsFromTemplate(
+      shift_date,
+      finalStartTime,
+      finalEndTime
+    );
 
     // Check for overlapping shifts
     const overlapCheck = await client.query(

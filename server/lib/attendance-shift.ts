@@ -1,5 +1,7 @@
 import type { Pool, PoolClient } from "pg";
-import { APP_TIMEZONE } from "./attendance-time.js";
+import { APP_TIMEZONE, shiftBoundsFromTemplate } from "./attendance-time.js";
+
+export { shiftBoundsFromTemplate };
 
 export type Db = Pool | PoolClient;
 
@@ -23,21 +25,6 @@ export async function getWorkHoursSettings(db: Db): Promise<WorkHoursSettings> {
     lateGracePeriod: Number(v.lateGracePeriod ?? 15),
     earlyLeaveMargin: Number(v.earlyLeaveMargin ?? 15),
   };
-}
-
-/** Build shift start/end instants from calendar date + template TIME (Asia/Dhaka). */
-export function shiftBoundsFromTemplate(
-  dateStr: string,
-  startTime: string,
-  endTime: string
-): { start: Date; end: Date } {
-  const date = String(dateStr).slice(0, 10);
-  const start = new Date(`${date}T${String(startTime).slice(0, 8)}+06:00`);
-  let end = new Date(`${date}T${String(endTime).slice(0, 8)}+06:00`);
-  if (end <= start) {
-    end = new Date(end.getTime() + 24 * 60 * 60 * 1000);
-  }
-  return { start, end };
 }
 
 /**

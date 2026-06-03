@@ -2,7 +2,7 @@ import express from "express";
 import { pool } from "../db/connection.js";
 import { authenticate, AuthRequest } from "../middleware/auth.js";
 import { auditService, getRequestMetadata } from "../services/audit.js";
-import { attendanceDateInAppTz, hoursBetweenClock } from "../lib/attendance-time.js";
+import { attendanceDateInAppTz, hoursBetweenClock, shiftBoundsFromTemplate } from "../lib/attendance-time.js";
 import {
   ATTENDANCE_SHIFT_JOINS_SQL,
   ATTENDANCE_SHIFT_SELECT_SQL,
@@ -441,12 +441,11 @@ router.post("/clock-in", authenticate, async (req: AuthRequest, res) => {
 
       if (defaultShiftResult.rows.length > 0) {
         const defaultShift = defaultShiftResult.rows[0];
-        // Create a virtual shift for today using default template
-        const shiftStart = new Date(`${date}T${defaultShift.start_time}`);
-        const shiftEnd = new Date(`${date}T${defaultShift.end_time}`);
-        if (shiftEnd <= shiftStart) {
-          shiftEnd.setDate(shiftEnd.getDate() + 1);
-        }
+        const { start: shiftStart, end: shiftEnd } = shiftBoundsFromTemplate(
+          date,
+          defaultShift.start_time,
+          defaultShift.end_time
+        );
         shiftResult = {
           rows: [{
             shift_id: null, // No actual shift record for default
@@ -650,10 +649,11 @@ router.post("/clock-out", authenticate, async (req: AuthRequest, res) => {
 
       if (defaultShiftResult.rows.length > 0) {
         const defaultShift = defaultShiftResult.rows[0];
-        const shiftEnd = new Date(`${date}T${defaultShift.end_time}`);
-        if (shiftEnd <= new Date(`${date}T00:00:00`)) {
-          shiftEnd.setDate(shiftEnd.getDate() + 1);
-        }
+        const { end: shiftEnd } = shiftBoundsFromTemplate(
+          date,
+          defaultShift.start_time,
+          defaultShift.end_time
+        );
         shiftResult = {
           rows: [{
             end_time: shiftEnd,
