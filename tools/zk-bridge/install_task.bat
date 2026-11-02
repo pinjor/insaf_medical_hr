@@ -1,10 +1,18 @@
 @echo off
 REM Run as Administrator. Installs pyzk and a Windows scheduled task that runs the bridge every minute.
 cd /d "%~dp0"
-for /f "delims=" %%P in ('where python') do (set PY=%%P& goto :found)
-echo Python not found. Install Python 3 from python.org (tick "Add python.exe to PATH" and "Install for all users").
-pause & exit /b 1
-:found
+set PY=
+REM Prefer the real interpreter path (avoids the Microsoft Store "python" shortcut).
+for /f "delims=" %%P in ('py -3 -c "import sys;print(sys.executable)" 2^>nul') do set PY=%%P
+if not defined PY for /f "delims=" %%P in ('python -c "import sys;print(sys.executable)" 2^>nul') do set PY=%%P
+if not defined PY (
+  echo Python not found. Install Python 3 from python.org ^(tick "Add python.exe to PATH" and "Install for all users"^).
+  pause & exit /b 1
+)
+echo %PY% | find /i "WindowsApps" >nul && (
+  echo Found only the Microsoft Store shortcut. Install Python 3 from python.org for all users, then run this again.
+  pause & exit /b 1
+)
 echo Using %PY%
 "%PY%" -m pip install --upgrade pyzk || (echo pip install failed & pause & exit /b 1)
 schtasks /Create /F /TN "Insaf HR ZK Bridge" /SC MINUTE /MO 1 /RU SYSTEM /RL HIGHEST ^
