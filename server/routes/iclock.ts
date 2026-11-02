@@ -28,6 +28,19 @@ router.use(express.text({ type: "*/*", limit: "20mb" }));
 const AUTO_REGISTER = !["false", "0", "no"].includes(
   String(process.env.ADMS_AUTO_REGISTER ?? "true").toLowerCase()
 );
+/**
+ * Go-live guard: punches before this date (YYYY-MM-DD, Asia/Dhaka) are stored for the record
+ * but never applied to attendance. A device uploads its whole history on first connect, which
+ * would otherwise rewrite past attendance / payroll.
+ */
+const PROCESS_FROM = (() => {
+  const v = String(process.env.ADMS_PROCESS_FROM || "").trim();
+  if (!v) return null;
+  const iso = dhakaWallClockToIso(`${v} 00:00:00`);
+  if (!iso) console.warn(`[ADMS] Ignoring invalid ADMS_PROCESS_FROM=${v} (expected YYYY-MM-DD)`);
+  return iso;
+})();
+
 /** Device-side time zone offset in hours sent in the handshake (Bangladesh = 6). */
 const DEVICE_TZ = String(process.env.ADMS_TIMEZONE ?? "6");
 
@@ -165,8 +178,8 @@ const cdataPost: express.RequestHandler = async (req, res) => {
     let inserted = 0;
     for (const p of punches) {
       const r = await pool.query(
-        `INSERT INTO biometric_raw_logs (machine_id, machine_user_id, punch_time, punch_type, external_log_id, raw_payload)
-         SELECT $1::uuid, $2::varchar, $3::timestamptz, $4::varchar, NULL, $5::jsonb
+        `INSERT INTO biometric_raw_logs (machine_id, machine_user_id, punch_time, punch_type, external_log_id, raw_payload, processed)
+         SELECT $1::uuid, $2::varchar, $3::timestamptz, $4::varchar, NULL, $5::jsonb, $6::boolean
          WHERE NOT EXISTS (
            SELECT 1 FROM biometric_raw_logs
            WHERE machine_id = $1::uuid AND machine_user_id = $2::varchar AND punch_time = $3::timestamptz
@@ -176,7 +189,15 @@ const cdataPost: express.RequestHandler = async (req, res) => {
           p.userId,
           p.punchTime,
           p.status || null,
-          JSON.stringify({ source: "adms", table, line: p.raw, verify: p.verify }),
+          JSON.stringify({
+            source: "adms",
+            table,
+            line: p.raw,
+            verify: p.verify,
+            ...(PROCESS_FROM && p.punchTime < PROCESS_FROM ? { skipped: "before ADMS_PROCESS_FROM" } : {}),
+          }),
+          // Old punches are kept but marked processed so they never touch attendance.
+          !!PROCESS_FROM && p.punchTime < PROCESS_FROM,
         ]
       );
       inserted += r.rowCount || 0;

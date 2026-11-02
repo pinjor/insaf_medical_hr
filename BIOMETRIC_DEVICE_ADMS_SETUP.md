@@ -62,6 +62,23 @@ curl "http://SERVER:3001/iclock/cdata?SN=TESTSN&options=all"
 printf '1001\t2026-11-02 08:58:12\t0\t1\t0\t0\t0\n' | curl -X POST --data-binary @- "http://SERVER:3001/iclock/cdata?SN=TESTSN&table=ATTLOG"
 ```
 
+## Rolling out on a live system
+- Fingerprints and users already enrolled on the device are **not** touched by ADMS: nobody re-enrolls.
+- A device can push to only **one** ADMS server. If it currently pushes to ZKBioTime / another
+  server, pointing it here stops that feed.
+- Set `ADMS_PROCESS_FROM=<go-live date>` before connecting. The device uploads its full stored
+  history on first connect; older punches are then kept in `biometric_raw_logs` but never change
+  existing attendance or payroll.
+- List device user IDs that have no employee mapping yet:
+  ```sql
+  SELECT bm.machine_code, r.machine_user_id, COUNT(*) AS punches, MAX(r.punch_time) AS last_punch
+  FROM biometric_raw_logs r JOIN biometric_machines bm ON bm.id = r.machine_id
+  WHERE NOT EXISTS (SELECT 1 FROM biometric_employee_mappings m
+                    WHERE m.machine_id = r.machine_id AND m.machine_user_id = r.machine_user_id)
+  GROUP BY 1, 2 ORDER BY 1, 2;
+  ```
+
 ## Env vars
 - `ADMS_AUTO_REGISTER` (default `true`): auto-add unknown devices as inactive. Set `false` to ignore them.
 - `ADMS_TIMEZONE` (default `6`): time zone offset sent to devices.
+- `ADMS_PROCESS_FROM` (YYYY-MM-DD, optional): punches before this date are stored but not applied to attendance.
