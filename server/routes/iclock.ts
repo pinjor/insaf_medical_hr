@@ -25,24 +25,25 @@ import { processRawLogsForMachine } from "../lib/biometric-processing.js";
 const router = express.Router();
 router.use(express.text({ type: "*/*", limit: "20mb" }));
 
-const AUTO_REGISTER = !["false", "0", "no"].includes(
-  String(process.env.ADMS_AUTO_REGISTER ?? "true").toLowerCase()
-);
+// Settings are read per request so values from a .env file loaded after import still apply.
+const autoRegister = () =>
+  !["false", "0", "no"].includes(String(process.env.ADMS_AUTO_REGISTER ?? "true").toLowerCase());
 /**
  * Go-live guard: punches before this date (YYYY-MM-DD, Asia/Dhaka) are stored for the record
  * but never applied to attendance. A device uploads its whole history on first connect, which
  * would otherwise rewrite past attendance / payroll.
  */
-const PROCESS_FROM = (() => {
+const processFrom = (): string | null => {
   const v = String(process.env.ADMS_PROCESS_FROM || "").trim();
-  if (!v) return null;
-  const iso = dhakaWallClockToIso(`${v} 00:00:00`);
-  if (!iso) console.warn(`[ADMS] Ignoring invalid ADMS_PROCESS_FROM=${v} (expected YYYY-MM-DD)`);
-  return iso;
-})();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+    if (v) console.warn(`[ADMS] Ignoring invalid ADMS_PROCESS_FROM=${v} (expected YYYY-MM-DD)`);
+    return null;
+  }
+  return dhakaWallClockToIso(`${v} 00:00:00`);
+};
 
 /** Device-side time zone offset in hours sent in the handshake (Bangladesh = 6). */
-const DEVICE_TZ = String(process.env.ADMS_TIMEZONE ?? "6");
+const deviceTz = () => String(process.env.ADMS_TIMEZONE ?? "6");
 
 const getParam = (obj: Record<string, unknown> | undefined, key: string): string => {
   // Query keys are case-sensitive in Express; devices are consistent but be lenient.
@@ -64,7 +65,7 @@ async function findOrRegisterMachine(sn: string, ip: string): Promise<Machine | 
     [sn]
   );
   if (res.rows[0]) return res.rows[0];
-  if (!AUTO_REGISTER) {
+  if (!autoRegister()) {
     console.warn(`[ADMS] Ignoring unknown device SN=${sn} from ${ip} (ADMS_AUTO_REGISTER=false)`);
     return null;
   }
@@ -140,7 +141,7 @@ function handshakeResponse(sn: string): string {
     "TransTimes=00:00;14:05",
     "TransInterval=1",
     "TransFlag=TransData AttLog",
-    `TimeZone=${DEVICE_TZ}`,
+    `TimeZone=${deviceTz()}`,
     "Realtime=1",
     "Encrypt=None",
     "",
@@ -175,6 +176,7 @@ const cdataPost: express.RequestHandler = async (req, res) => {
     }
 
     const punches = parseAttLog(body);
+    const cutoff = processFrom();
     let inserted = 0;
     for (const p of punches) {
       const r = await pool.query(
@@ -194,10 +196,10 @@ const cdataPost: express.RequestHandler = async (req, res) => {
             table,
             line: p.raw,
             verify: p.verify,
-            ...(PROCESS_FROM && p.punchTime < PROCESS_FROM ? { skipped: "before ADMS_PROCESS_FROM" } : {}),
+            ...(cutoff && p.punchTime < cutoff ? { skipped: "before ADMS_PROCESS_FROM" } : {}),
           }),
           // Old punches are kept but marked processed so they never touch attendance.
-          !!PROCESS_FROM && p.punchTime < PROCESS_FROM,
+          !!cutoff && p.punchTime < cutoff,
         ]
       );
       inserted += r.rowCount || 0;
