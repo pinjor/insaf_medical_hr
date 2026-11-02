@@ -1,110 +1,226 @@
 import express from "express";
 import { pool } from "../db/connection.js";
 import { dhakaWallClockToIso } from "../lib/attendance-time.js";
+import { processRawLogsForMachine } from "../lib/biometric-processing.js";
 
-// Router to handle ZKTeco ADMS-compatible endpoints (/iclock/*)
-// Devices usually send plain text bodies; use text parser only for this router.
+/**
+ * ZKTeco ADMS / "PUSH SDK" (iclock) endpoints.
+ *
+ * Configure the device: Menu → Comm. → Cloud Server Setting (ADMS)
+ *   Server address = this backend's host/IP, Server port = backend port (default 3001),
+ *   HTTPS off unless terminated by a proxy. The device then calls:
+ *
+ *   GET  /iclock/cdata?SN=..&options=all   handshake → we return the option block
+ *   POST /iclock/cdata?SN=..&table=ATTLOG  attendance lines (tab separated, positional)
+ *   POST /iclock/cdata?SN=..&table=OPERLOG operation log / user info lines
+ *   GET  /iclock/getrequest?SN=..          polling for commands → "OK"
+ *   POST /iclock/devicecmd?SN=..           command results → "OK"
+ *
+ * Older firmware appends ".aspx" to every path; both forms are served.
+ *
+ * Device registration: the device serial number (SN) must equal biometric_machines.machine_code.
+ * Unknown devices are auto-registered as INACTIVE (disable with ADMS_AUTO_REGISTER=false); their
+ * punches are stored but only turned into attendance once an admin activates the machine.
+ */
 const router = express.Router();
-router.use(express.text({ type: "*/*", limit: "5mb" }));
+router.use(express.text({ type: "*/*", limit: "20mb" }));
 
-const getParam = (obj: any, key: string): string => {
-  const v = obj?.[key];
+const AUTO_REGISTER = !["false", "0", "no"].includes(
+  String(process.env.ADMS_AUTO_REGISTER ?? "true").toLowerCase()
+);
+/** Device-side time zone offset in hours sent in the handshake (Bangladesh = 6). */
+const DEVICE_TZ = String(process.env.ADMS_TIMEZONE ?? "6");
+
+const getParam = (obj: Record<string, unknown> | undefined, key: string): string => {
+  // Query keys are case-sensitive in Express; devices are consistent but be lenient.
+  const found = Object.keys(obj || {}).find((k) => k.toLowerCase() === key.toLowerCase());
+  const v = found && obj ? obj[found] : undefined;
   if (Array.isArray(v)) return String(v[0] || "");
   return v == null ? "" : String(v);
 };
 
-// Helper: find machine by serial/machine_code (SN)
-async function findMachineBySN(sn: string) {
+const sendText = (res: express.Response, body: string) =>
+  res.status(200).type("text/plain").send(body);
+
+type Machine = { id: string; machine_code: string; is_active: boolean };
+
+async function findOrRegisterMachine(sn: string, ip: string): Promise<Machine | null> {
   if (!sn) return null;
   const res = await pool.query(
-    "SELECT id, machine_code FROM biometric_machines WHERE machine_code = $1 LIMIT 1",
+    "SELECT id, machine_code, is_active FROM biometric_machines WHERE machine_code = $1 LIMIT 1",
     [sn]
   );
-  return res.rows[0] || null;
+  if (res.rows[0]) return res.rows[0];
+  if (!AUTO_REGISTER) {
+    console.warn(`[ADMS] Ignoring unknown device SN=${sn} from ${ip} (ADMS_AUTO_REGISTER=false)`);
+    return null;
+  }
+  const ins = await pool.query(
+    `INSERT INTO biometric_machines
+       (name, machine_code, vendor, integration_type, base_url, logs_endpoint, auth_type, is_active)
+     VALUES ($1, $2, 'ZKTeco', 'adms_push', $3, '/iclock/cdata', 'none', false)
+     ON CONFLICT (machine_code) DO UPDATE SET updated_at = NOW()
+     RETURNING id, machine_code, is_active`,
+    [`ZKTeco ${sn}`, sn, `adms://${ip || "unknown"}`]
+  );
+  console.log(`[ADMS] Auto-registered new device SN=${sn} from ${ip} as INACTIVE. Activate it in Biometric Integration.`);
+  return ins.rows[0];
 }
 
-// GET /iclock/getrequest - device heartbeat/polling
-router.get("/getrequest", async (req, res) => {
-  try {
-    const sn = getParam(req.query, "SN");
-    const machine = await findMachineBySN(sn);
-    if (!machine) {
-      // Unknown device; still respond to keep device happy
-      return res.status(200).type("text/plain").send("OK");
+async function touchMachine(machineId: string) {
+  await pool.query(
+    "UPDATE biometric_machines SET last_sync_at = NOW(), updated_at = NOW() WHERE id = $1",
+    [machineId]
+  );
+}
+
+type ParsedPunch = { userId: string; punchTime: string; status: string; verify: string; raw: string };
+
+/**
+ * Parse ATTLOG lines. Standard push firmware sends positional, tab-separated fields:
+ *   PIN \t YYYY-MM-DD HH:MM:SS \t Status \t Verify \t WorkCode \t Reserved \t Reserved
+ * Some firmware/middleware sends key=value pairs instead ("PIN=1\tTime=...\tStatus=0").
+ */
+export function parseAttLog(body: string): ParsedPunch[] {
+  const out: ParsedPunch[] = [];
+  for (const rawLine of body.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const fields = line.split("\t").map((f) => f.trim());
+
+    let userId = "";
+    let time = "";
+    let status = "";
+    let verify = "";
+
+    if (fields.some((f) => /^[A-Za-z]+=/.test(f))) {
+      const kv: Record<string, string> = {};
+      for (const f of fields) {
+        const i = f.indexOf("=");
+        if (i > 0) kv[f.slice(0, i).trim().toUpperCase()] = f.slice(i + 1).trim();
+      }
+      userId = kv.PIN || kv.USERID || kv.USER || "";
+      time = kv.TIME || kv.CHECKTIME || kv.LOGTIME || "";
+      status = kv.STATUS || kv.CHECKTYPE || "";
+      verify = kv.VERIFY || "";
+    } else {
+      [userId = "", time = "", status = "", verify = ""] = fields;
     }
-    // Optionally record heartbeat
-    await pool.query(
-      "UPDATE biometric_machines SET last_sync_at = NOW(), updated_at = NOW() WHERE id = $1",
-      [machine.id]
-    );
-    // Minimal ADMS reply; device expects plaintext
-    return res.status(200).type("text/plain").send("OK");
-  } catch {
-    return res.status(200).type("text/plain").send("OK");
+
+    if (!userId || !time) continue;
+    const iso = dhakaWallClockToIso(time);
+    if (!iso) continue;
+    out.push({ userId, punchTime: iso, status, verify, raw: line });
   }
-});
+  return out;
+}
 
-// POST/GET /iclock/cdata - device pushes attendance lines
-router.all("/cdata", async (req, res) => {
+/** Handshake / options: tells the device what to upload and how often. */
+function handshakeResponse(sn: string): string {
+  return [
+    `GET OPTION FROM: ${sn}`,
+    "ATTLOGStamp=None",
+    "OPERLOGStamp=9999",
+    "ATTPHOTOStamp=None",
+    "ErrorDelay=30",
+    "Delay=10",
+    "TransTimes=00:00;14:05",
+    "TransInterval=1",
+    "TransFlag=TransData AttLog",
+    `TimeZone=${DEVICE_TZ}`,
+    "Realtime=1",
+    "Encrypt=None",
+    "",
+  ].join("\n");
+}
+
+const cdataGet: express.RequestHandler = async (req, res) => {
+  const sn = getParam(req.query, "SN");
   try {
-    const sn = getParam(req.query, "SN");
-    const table = getParam(req.query, "table");
-    const machine = await findMachineBySN(sn);
-    if (!machine) {
-      // Accept but do nothing
-      return res.status(200).type("text/plain").send("OK");
-    }
-
-    const bodyText = typeof req.body === "string" ? req.body : "";
-    const lines = bodyText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-
-    // Expected formats include:
-    // "PIN=1\tTime=2024-01-01 09:00:00\tVerify=1\tStatus=0"
-    // "USERID=1\tCHECKTIME=2024-01-01 09:00:00\tCHECKTYPE=0"
-    type Parsed = { userId: string; punchTime: string; punchType?: string; raw: string };
-    const parsed: Parsed[] = [];
-    for (const line of lines) {
-      const parts = Object.fromEntries(
-        line.split(/\t|,/).map((kv) => {
-          const [k, ...rest] = kv.split("=");
-          return [String(k || "").trim().toUpperCase(), String(rest.join("=") || "").trim()];
-        })
-      );
-      const userId =
-        parts.PIN || parts.USERID || parts.USER || parts.EMP || parts.ID || "";
-      const time =
-        parts.TIME || parts.CHECKTIME || parts.LOGTIME || parts.DATE || "";
-      const type = parts.STATUS || parts.CHECKTYPE || parts.VERIFY || parts.TYPE || "";
-      if (!userId || !time) continue;
-      const punchIso = dhakaWallClockToIso(time);
-      if (!punchIso) continue;
-      parsed.push({ userId: String(userId), punchTime: punchIso, punchType: String(type || ""), raw: line });
-    }
-
-    // Insert raw logs; de-duplicate by machine_id + user + punch_time
-    for (const p of parsed) {
-      await pool.query(
-        `INSERT INTO biometric_raw_logs (machine_id, machine_user_id, punch_time, punch_type, external_log_id, raw_payload)
-         SELECT $1, $2, $3, $4, NULL, $5::jsonb
-         WHERE NOT EXISTS (
-           SELECT 1 FROM biometric_raw_logs 
-           WHERE machine_id = $1 AND machine_user_id = $2 AND punch_time = $3
-         )`,
-        [machine.id, p.userId, p.punchTime, p.punchType || null, JSON.stringify({ line: p.raw, table })]
-      );
-    }
-
-    return res.status(200).type("text/plain").send("OK");
+    const machine = await findOrRegisterMachine(sn, req.ip || "");
+    if (machine) await touchMachine(machine.id);
+    console.log(`[ADMS] Handshake from SN=${sn} (${req.ip})`);
   } catch (e) {
-    // Always reply OK to avoid device retry storms
-    return res.status(200).type("text/plain").send("OK");
+    console.error("[ADMS] Handshake error:", e instanceof Error ? e.message : e);
   }
-});
+  return sendText(res, handshakeResponse(sn));
+};
 
-// Optional device command pull (not used; stubbed OK)
-router.get("/devicecmd", (_req, res) => {
-  return res.status(200).type("text/plain").send("");
-});
+const cdataPost: express.RequestHandler = async (req, res) => {
+  const sn = getParam(req.query, "SN");
+  const table = getParam(req.query, "table").toUpperCase();
+  const body = typeof req.body === "string" ? req.body : "";
+  try {
+    const machine = await findOrRegisterMachine(sn, req.ip || "");
+    if (!machine) return sendText(res, "OK");
+    await touchMachine(machine.id);
+
+    if (table !== "ATTLOG") {
+      // OPERLOG, ATTPHOTO, BIODATA, USERINFO… are acknowledged but not stored.
+      const count = body.split(/\r?\n/).filter((l) => l.trim()).length;
+      return sendText(res, `OK: ${count}`);
+    }
+
+    const punches = parseAttLog(body);
+    let inserted = 0;
+    for (const p of punches) {
+      const r = await pool.query(
+        `INSERT INTO biometric_raw_logs (machine_id, machine_user_id, punch_time, punch_type, external_log_id, raw_payload)
+         SELECT $1::uuid, $2::varchar, $3::timestamptz, $4::varchar, NULL, $5::jsonb
+         WHERE NOT EXISTS (
+           SELECT 1 FROM biometric_raw_logs
+           WHERE machine_id = $1::uuid AND machine_user_id = $2::varchar AND punch_time = $3::timestamptz
+         )`,
+        [
+          machine.id,
+          p.userId,
+          p.punchTime,
+          p.status || null,
+          JSON.stringify({ source: "adms", table, line: p.raw, verify: p.verify }),
+        ]
+      );
+      inserted += r.rowCount || 0;
+    }
+
+    let processed = "";
+    if (machine.is_active && inserted > 0) {
+      const result = await processRawLogsForMachine(pool, machine.id, { autoMap: true });
+      processed = ` processed=${result.processedRaw} unmapped=${result.unmapped}`;
+    }
+    console.log(
+      `[ADMS] SN=${sn} ATTLOG received=${punches.length} new=${inserted}${processed}${
+        machine.is_active ? "" : " (machine inactive: stored only)"
+      }`
+    );
+
+    // The device only advances its upload stamp when it gets "OK: <n>".
+    return sendText(res, `OK: ${punches.length}`);
+  } catch (e) {
+    console.error("[ADMS] cdata error:", e instanceof Error ? e.message : e);
+    // Non-OK makes the device keep the records and retry later (after ErrorDelay).
+    return res.status(500).type("text/plain").send("ERROR");
+  }
+};
+
+const getRequest: express.RequestHandler = async (req, res) => {
+  try {
+    const machine = await findOrRegisterMachine(getParam(req.query, "SN"), req.ip || "");
+    if (machine) await touchMachine(machine.id);
+  } catch {
+    // ignore
+  }
+  // No queued commands.
+  return sendText(res, "OK");
+};
+
+const deviceCmd: express.RequestHandler = (_req, res) => sendText(res, "OK");
+
+for (const suffix of ["", ".aspx"]) {
+  router.get(`/cdata${suffix}`, cdataGet);
+  router.post(`/cdata${suffix}`, cdataPost);
+  router.get(`/getrequest${suffix}`, getRequest);
+  router.all(`/devicecmd${suffix}`, deviceCmd);
+  router.all(`/ping${suffix}`, (_req, res) => sendText(res, "OK"));
+}
 
 export default router;
-

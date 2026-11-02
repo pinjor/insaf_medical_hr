@@ -20,11 +20,14 @@ import {
   useProcessBiometricRaw,
 } from "@/hooks/useBiometricIntegration";
 import { useTranslation } from "react-i18next";
+import type { BiometricMachine } from "@/services/biometricIntegration";
+import { API_BASE_URL } from "@/lib/api-endpoints";
 
 const defaultMachineForm = {
   name: "",
   machine_code: "",
   vendor: "",
+  integration_type: "adms_push",
   base_url: "",
   logs_endpoint: "/logs",
   auth_type: "none",
@@ -58,18 +61,30 @@ const BiometricIntegration = () => {
   const createMapping = useCreateBiometricMapping();
   const deleteMapping = useDeleteBiometricMapping();
 
+  const { admsHost, admsPort } = useMemo(() => {
+    try {
+      // ADMS endpoints live on the same backend as the API (at /iclock).
+      const u = new URL(API_BASE_URL, window.location.origin);
+      return { admsHost: u.hostname, admsPort: u.port || (u.protocol === "https:" ? "443" : "80") };
+    } catch {
+      return { admsHost: window.location.hostname, admsPort: "3001" };
+    }
+  }, []);
+
   const selectedMachine = useMemo(
     () => machines.find((machine) => machine.id === selectedMachineId),
     [machines, selectedMachineId]
   );
 
   const upsertMachine = async () => {
-    if (!machineForm.name || !machineForm.machine_code || !machineForm.vendor || !machineForm.base_url) {
+    const isPush = machineForm.integration_type === "adms_push";
+    if (!machineForm.name || !machineForm.machine_code || !machineForm.vendor || (!isPush && !machineForm.base_url)) {
       return;
     }
 
     const payload = {
       ...machineForm,
+      auth_type: machineForm.auth_type as BiometricMachine["auth_type"],
       auth_username: machineForm.auth_type === "basic" ? machineForm.auth_username : undefined,
       auth_password: machineForm.auth_type === "basic" ? machineForm.auth_password : undefined,
       auth_token: machineForm.auth_type === "bearer" ? machineForm.auth_token : undefined,
@@ -91,7 +106,8 @@ const BiometricIntegration = () => {
       name: selectedMachine.name,
       machine_code: selectedMachine.machine_code,
       vendor: selectedMachine.vendor,
-      base_url: selectedMachine.base_url,
+      integration_type: selectedMachine.integration_type || "pull_api",
+      base_url: selectedMachine.integration_type === "adms_push" ? "" : selectedMachine.base_url,
       logs_endpoint: selectedMachine.logs_endpoint || "/logs",
       auth_type: selectedMachine.auth_type || "none",
       auth_username: "",
@@ -173,6 +189,38 @@ const BiometricIntegration = () => {
             </div>
 
             <div>
+              <Label>{t("biometric.integrationType", "Connection type")}</Label>
+              <select
+                className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
+                value={machineForm.integration_type}
+                onChange={(e) => setMachineForm((prev) => ({ ...prev, integration_type: e.target.value }))}
+              >
+                <option value="adms_push">
+                  {t("biometric.typeAdmsPush", "ZKTeco ADMS / Cloud push (device sends punches)")}
+                </option>
+                <option value="pull_api">
+                  {t("biometric.typePullApi", "HTTP API pull (server fetches logs)")}
+                </option>
+              </select>
+            </div>
+
+            {machineForm.integration_type === "adms_push" ? (
+              <div className="rounded-md border border-dashed p-3 text-sm space-y-1">
+                <p className="font-medium">{t("biometric.admsHowTo", "Device setup (Comm. → Cloud Server Setting / ADMS)")}</p>
+                <p className="text-muted-foreground">
+                  {t("biometric.admsServer", "Server address")}: <code>{admsHost}</code> ·{" "}
+                  {t("biometric.admsPort", "Port")}: <code>{admsPort}</code>
+                </p>
+                <p className="text-muted-foreground">
+                  {t(
+                    "biometric.admsSerialHint",
+                    "Machine Code must equal the device serial number (SN). Unknown devices that connect are added here automatically as inactive."
+                  )}
+                </p>
+              </div>
+            ) : (
+            <>
+            <div>
               <Label>{t("biometric.baseUrl")}</Label>
               <Input
                 value={machineForm.base_url}
@@ -190,6 +238,8 @@ const BiometricIntegration = () => {
                 placeholder={t("biometric.placeholderLogsEndpoint")}
               />
             </div>
+            </>
+            )}
 
             {machineForm.auth_type === "basic" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -289,7 +339,18 @@ const BiometricIntegration = () => {
                       <p className="text-xs text-muted-foreground">
                         {machine.vendor} | {machine.machine_code}
                       </p>
-                      <p className="text-xs text-muted-foreground break-all">{machine.base_url}</p>
+                      <p className="text-xs text-muted-foreground break-all">
+                        {machine.integration_type === "adms_push"
+                          ? `ADMS push · ${
+                              machine.last_sync_at
+                                ? `${t("biometric.lastContact", "last contact")} ${new Date(machine.last_sync_at).toLocaleString()}`
+                                : t("biometric.neverConnected", "never connected")
+                            }`
+                          : machine.base_url}
+                      </p>
+                      {!machine.is_active && (
+                        <Badge variant="outline" className="mt-1">{t("biometric.inactive", "Inactive")}</Badge>
+                      )}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 w-full sm:w-auto">
                       <Button variant="outline" size="sm" className="w-full" onClick={() => setSelectedMachineId(machine.id)}>
