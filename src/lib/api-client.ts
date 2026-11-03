@@ -123,6 +123,11 @@ class ApiClient {
       if (error?.details) {
         httpError.details = error.details;
       }
+      if (error?.retryAfter != null) {
+        httpError.retryAfter = Number(error.retryAfter);
+      } else if (response.headers.get("Retry-After")) {
+        httpError.retryAfter = Number(response.headers.get("Retry-After"));
+      }
       throw httpError;
     }
 

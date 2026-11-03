@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { LogIn, Mail, Lock, Building2, Eye, EyeOff } from "lucide-react";
+import { LogIn, Mail, Lock, Building2, Eye, EyeOff, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +19,8 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
   const { signIn } = useAuth();
   const navigate = useNavigate();
 
@@ -30,12 +33,43 @@ const Login = () => {
     }
   }, []);
 
+  const describeLoginError = (error: unknown): string => {
+    const err = error as { status?: number; message?: string; retryAfter?: number };
+    const minutes = err.retryAfter ? Math.max(1, Math.ceil(err.retryAfter / 60)) : null;
+    switch (err.status) {
+      case 0:
+        return t("auth.errorNetwork", "Cannot reach the server. Check your internet connection and try again.");
+      case 400:
+      case 401:
+        return t("auth.errorInvalid", "Incorrect email or password. Please check and try again.");
+      case 403:
+        return err.message && /lock/i.test(err.message)
+          ? t(
+              "auth.errorLocked",
+              "This account is locked after too many failed attempts. Try again in 30 minutes or ask an administrator to unlock it."
+            )
+          : err.message || t("auth.signInFailed", "Sign in failed");
+      case 429:
+        return minutes
+          ? t("auth.errorTooManyWait", {
+              defaultValue: "Too many login attempts. Please wait {{minutes}} minute(s) and try again.",
+              minutes,
+            })
+          : t("auth.errorTooMany", "Too many login attempts. Please wait a few minutes and try again.");
+      default:
+        return err.message || t("auth.signInFailed", "Sign in failed");
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setErrorMessage(null);
+    setSignedIn(false);
 
     try {
-      await signIn(email, password, rememberMe);
+      await signIn(email.trim(), password, rememberMe);
+      setSignedIn(true);
       
       // Save email if remember me is checked
       if (rememberMe) {
@@ -44,9 +78,11 @@ const Login = () => {
         localStorage.removeItem("remembered_email");
       }
       
+      // Brief confirmation before opening the dashboard.
+      await new Promise((resolve) => setTimeout(resolve, 600));
       navigate("/");
     } catch (error) {
-      // Error is handled by the auth context
+      setErrorMessage(describeLoginError(error));
     } finally {
       setIsLoading(false);
     }
@@ -77,6 +113,18 @@ const Login = () => {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
+              {errorMessage && (
+                <Alert variant="destructive" role="alert">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{errorMessage}</AlertDescription>
+                </Alert>
+              )}
+              {signedIn && (
+                <Alert className="border-green-600/40 text-green-700 dark:text-green-400" role="status">
+                  <CheckCircle2 className="h-4 w-4 !text-green-600" />
+                  <AlertDescription>{t("auth.signedInSuccess", "Signed in successfully")}</AlertDescription>
+                </Alert>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="email">{t("auth.email")}</Label>
                 <div className="relative">
@@ -86,7 +134,10 @@ const Login = () => {
                     type="email"
                     placeholder={t("auth.placeholderEmail")}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setErrorMessage(null);
+                    }}
                     className="pl-10"
                     required
                     disabled={isLoading}
@@ -102,7 +153,10 @@ const Login = () => {
                     type={showPassword ? "text" : "password"}
                     placeholder="••••••••"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setErrorMessage(null);
+                    }}
                     className="pl-10 pr-10"
                     required
                     disabled={isLoading}

@@ -3,8 +3,7 @@ import { pool } from "../db/connection.js";
 import { authenticate, AuthRequest } from "../middleware/auth.js";
 import { requireAdmin } from "../middleware/authorize.js";
 import { decryptSecret, encryptSecret } from "../services/secrets.js";
-import { aggregatePunchForAttendance } from "../lib/attendance-time.js";
-import { getWorkHoursSettings, upsertAttendanceFromPunches } from "../lib/attendance-shift.js";
+import { processRawLogsForMachine } from "../lib/biometric-processing.js";
 
 const router = express.Router();
 
@@ -73,6 +72,8 @@ const buildHeaders = (machine: any): Record<string, string> => {
 
   return {};
 };
+
+const isPushMachine = (machine: any) => machine?.integration_type === "adms_push";
 
 const getMachineById = async (machineId: string) => {
   const result = await pool.query("SELECT * FROM biometric_machines WHERE id = $1", [machineId]);
@@ -154,8 +155,13 @@ router.post("/machines", authenticate, requireAdmin, async (req: AuthRequest, re
       is_active,
     } = req.body;
 
-    if (!name || !machine_code || !vendor || !base_url) {
-      return res.status(400).json({ error: "name, machine_code, vendor, base_url are required" });
+    const isPush = integration_type === "adms_push";
+    if (!name || !machine_code || !vendor || (!isPush && !base_url)) {
+      return res.status(400).json({
+        error: isPush
+          ? "name, machine_code (device serial number), vendor are required"
+          : "name, machine_code, vendor, base_url are required",
+      });
     }
 
     const result = await pool.query(
@@ -170,8 +176,8 @@ router.post("/machines", authenticate, requireAdmin, async (req: AuthRequest, re
         machine_code,
         vendor,
         integration_type || "pull_api",
-        base_url,
-        logs_endpoint || "/logs",
+        base_url || (isPush ? "adms://push" : ""),
+        logs_endpoint || (isPush ? "/iclock/cdata" : "/logs"),
         auth_type || "none",
         auth_username || null,
         auth_password ? encryptSecret(String(auth_password)) : null,
@@ -214,8 +220,8 @@ router.put("/machines/:id", authenticate, requireAdmin, async (req, res) => {
            logs_endpoint = COALESCE($6, logs_endpoint),
            auth_type = COALESCE($7, auth_type),
            auth_username = $8,
-           auth_password = $9,
-           auth_token = $10,
+           auth_password = COALESCE($9, auth_password),
+           auth_token = COALESCE($10, auth_token),
            is_active = COALESCE($11, is_active),
            updated_at = NOW()
        WHERE id = $12
@@ -226,8 +232,8 @@ router.put("/machines/:id", authenticate, requireAdmin, async (req, res) => {
         machine_code,
         vendor,
         integration_type,
-        base_url,
-        logs_endpoint,
+        base_url || null,
+        logs_endpoint || null,
         auth_type,
         auth_username || null,
         auth_password ? encryptSecret(String(auth_password)) : null,
@@ -251,6 +257,19 @@ router.post("/machines/:id/test", authenticate, requireAdmin, async (req, res) =
     const machine = await getMachineById(getParamAsString(req.params.id));
     if (!machine) {
       return res.status(404).json({ error: "Machine not found" });
+    }
+
+    if (isPushMachine(machine)) {
+      const lastSeen = machine.last_sync_at ? new Date(machine.last_sync_at) : null;
+      const online = !!lastSeen && Date.now() - lastSeen.getTime() < 5 * 60 * 1000;
+      return res.status(online ? 200 : 400).json({
+        status: online ? "ok" : "failed",
+        message: online
+          ? `ADMS device is online (last contact ${lastSeen!.toISOString()})`
+          : lastSeen
+          ? `ADMS device last contacted the server at ${lastSeen.toISOString()}; check its network / ADMS settings`
+          : "ADMS device has never contacted the server; set the device's Cloud Server (ADMS) address to this server",
+      });
     }
 
     const testUrl = new URL(machine.logs_endpoint || "/logs", machine.base_url).toString();
@@ -290,6 +309,21 @@ router.post("/machines/:id/sync", authenticate, requireAdmin, async (req: AuthRe
     const machine = await getMachineById(machineId);
     if (!machine) {
       return res.status(404).json({ error: "Machine not found" });
+    }
+
+    if (isPushMachine(machine)) {
+      // Push devices upload by themselves; "sync" just processes what has arrived.
+      const result = await processRawLogsForMachine(pool, machine.id, { autoMap: true });
+      return res.json({
+        status: "success",
+        machineId: machine.id,
+        recordsFetched: 0,
+        recordsInserted: 0,
+        processedRaw: result.processedRaw,
+        attendanceUpserts: result.attendanceUpserts,
+        unmapped: result.unmapped,
+        message: "ADMS push device: logs arrive automatically; processed pending logs",
+      });
     }
 
     await client.query("BEGIN");
@@ -411,101 +445,62 @@ router.post("/sync-all", authenticate, requireAdmin, async (req: AuthRequest, re
     for (const machine of machines) {
       const machineResult: any = { machineId: machine.id, name: machine.name };
       try {
-        // Pull logs (same logic as /machines/:id/sync)
-        const logsUrl = new URL(machine.logs_endpoint || "/logs", machine.base_url).toString();
-        const response = await fetchWithRetry(
-          logsUrl,
-          { method: "GET", headers: buildHeaders(machine) },
-          2,
-          10000,
-          1200
-        );
-        if (!response.ok) {
-          throw new Error(`Machine responded with HTTP ${response.status}`);
-        }
-        const payload = await response.json();
-        const logs = normalizeLogs(payload);
-
-        let insertedCount = 0;
-        for (const log of logs) {
-          const insertResult = await pool.query(
-            `INSERT INTO biometric_raw_logs
-             (machine_id, machine_user_id, punch_time, punch_type, external_log_id, raw_payload)
-             VALUES ($1,$2,$3,$4,$5,$6)
-             ON CONFLICT (machine_id, external_log_id) DO NOTHING`,
-            [
-              machine.id,
-              log.machineUserId,
-              log.punchTime,
-              log.punchType,
-              log.externalLogId,
-              JSON.stringify(log.rawPayload),
-            ]
+        if (!isPushMachine(machine)) {
+          // Pull logs (same logic as /machines/:id/sync)
+          const logsUrl = new URL(machine.logs_endpoint || "/logs", machine.base_url).toString();
+          const response = await fetchWithRetry(
+            logsUrl,
+            { method: "GET", headers: buildHeaders(machine) },
+            2,
+            10000,
+            1200
           );
-          insertedCount += insertResult.rowCount || 0;
-        }
+          if (!response.ok) {
+            throw new Error(`Machine responded with HTTP ${response.status}`);
+          }
+          const payload = await response.json();
+          const logs = normalizeLogs(payload);
 
-        await pool.query(
-          `UPDATE biometric_machines
-           SET last_sync_at = NOW(), updated_at = NOW()
-           WHERE id = $1`,
-          [machine.id]
-        );
-
-        machineResult.fetched = logs.length;
-        machineResult.inserted = insertedCount;
-
-        // Process raw into attendance (same core as /machines/:id/process-raw)
-        const rawRes = await pool.query(
-          `SELECT id, machine_user_id, punch_time
-           FROM biometric_raw_logs
-           WHERE machine_id = $1 AND processed = false
-           ORDER BY punch_time ASC
-           LIMIT 5000`,
-          [machine.id]
-        );
-        const raw = rawRes.rows;
-
-        if (raw.length > 0) {
-          const userIds = Array.from(new Set(raw.map((r: any) => r.machine_user_id)));
-          const mapRes = await pool.query(
-            `SELECT machine_user_id, employee_id
-             FROM biometric_employee_mappings
-             WHERE machine_id = $1 AND is_active = true AND machine_user_id = ANY($2::text[])`,
-            [machine.id, userIds]
-          );
-          const idMap = new Map<string, string>();
-          for (const m of mapRes.rows) idMap.set(String(m.machine_user_id), String(m.employee_id));
-
-          type Agg = { employee_id: string; date: string; min: string; max: string };
-          const aggregates = new Map<string, Agg>();
-          for (const r of raw) {
-            const emp = idMap.get(String(r.machine_user_id));
-            if (!emp) continue;
-            const { date, iso } = aggregatePunchForAttendance(r.punch_time);
-            const key = `${emp}|${date}`;
-            const cur = aggregates.get(key) || { employee_id: emp, date, min: iso, max: iso };
-            if (iso < cur.min) cur.min = iso;
-            if (iso > cur.max) cur.max = iso;
-            aggregates.set(key, cur);
+          let insertedCount = 0;
+          for (const log of logs) {
+            const insertResult = await pool.query(
+              `INSERT INTO biometric_raw_logs
+               (machine_id, machine_user_id, punch_time, punch_type, external_log_id, raw_payload)
+               VALUES ($1,$2,$3,$4,$5,$6)
+               ON CONFLICT (machine_id, external_log_id) DO NOTHING`,
+              [
+                machine.id,
+                log.machineUserId,
+                log.punchTime,
+                log.punchType,
+                log.externalLogId,
+                JSON.stringify(log.rawPayload),
+              ]
+            );
+            insertedCount += insertResult.rowCount || 0;
           }
 
-          const workHours = await getWorkHoursSettings(pool);
-          let upserts = 0;
-          for (const agg of aggregates.values()) {
-            await upsertAttendanceFromPunches(pool, agg, workHours);
-            upserts += 1;
-          }
+          await pool.query(
+            `UPDATE biometric_machines
+             SET last_sync_at = NOW(), updated_at = NOW()
+             WHERE id = $1`,
+            [machine.id]
+          );
 
-          const ids = raw.map((r: any) => r.id);
-          await pool.query(`UPDATE biometric_raw_logs SET processed = true WHERE id = ANY($1::uuid[])`, [ids]);
-
-          machineResult.processedRaw = raw.length;
-          machineResult.attendanceUpserts = upserts;
+          machineResult.fetched = logs.length;
+          machineResult.inserted = insertedCount;
         } else {
-          machineResult.processedRaw = 0;
-          machineResult.attendanceUpserts = 0;
+          machineResult.fetched = 0;
+          machineResult.inserted = 0;
         }
+
+        // Process raw into attendance
+        const processed = await processRawLogsForMachine(pool, machine.id, {
+          autoMap: isPushMachine(machine),
+        });
+        machineResult.processedRaw = processed.processedRaw;
+        machineResult.attendanceUpserts = processed.attendanceUpserts;
+        machineResult.unmapped = processed.unmapped;
 
         machineResult.status = "success";
       } catch (err: any) {
@@ -599,55 +594,16 @@ router.post("/machines/:id/process-raw", authenticate, requireAdmin, async (req:
     const machineId = getParamAsString(req.params.id);
     await client.query("BEGIN");
 
-    const rawRes = await client.query(
-      `SELECT id, machine_user_id, punch_time
-       FROM biometric_raw_logs
-       WHERE machine_id = $1 AND processed = false
-       ORDER BY punch_time ASC
-       LIMIT 5000`,
-      [machineId]
-    );
-    const raw = rawRes.rows;
-    if (raw.length === 0) {
-      await client.query("COMMIT");
-      return res.json({ processed_raw: 0, attendance_upserts: 0 });
-    }
-
-    const userIds = Array.from(new Set(raw.map((r: any) => r.machine_user_id)));
-    const mapRes = await client.query(
-      `SELECT machine_user_id, employee_id
-       FROM biometric_employee_mappings
-       WHERE machine_id = $1 AND is_active = true AND machine_user_id = ANY($2::text[])`,
-      [machineId, userIds]
-    );
-    const idMap = new Map<string, string>();
-    for (const m of mapRes.rows) idMap.set(String(m.machine_user_id), String(m.employee_id));
-
-    type Agg = { employee_id: string; date: string; min: string; max: string };
-    const aggregates = new Map<string, Agg>();
-    for (const r of raw) {
-      const emp = idMap.get(String(r.machine_user_id));
-      if (!emp) continue;
-      const { date, iso } = aggregatePunchForAttendance(r.punch_time);
-      const key = `${emp}|${date}`;
-      const cur = aggregates.get(key) || { employee_id: emp, date, min: iso, max: iso };
-      if (iso < cur.min) cur.min = iso;
-      if (iso > cur.max) cur.max = iso;
-      aggregates.set(key, cur);
-    }
-
-    const workHours = await getWorkHoursSettings(client);
-    let upserts = 0;
-    for (const agg of aggregates.values()) {
-      await upsertAttendanceFromPunches(client, agg, workHours);
-      upserts += 1;
-    }
-
-    const ids = raw.map((r: any) => r.id);
-    await client.query(`UPDATE biometric_raw_logs SET processed = true WHERE id = ANY($1::uuid[])`, [ids]);
-
+    const machine = await getMachineById(machineId);
+    const result = await processRawLogsForMachine(client, machineId, {
+      autoMap: isPushMachine(machine),
+    });
     await client.query("COMMIT");
-    res.json({ processed_raw: raw.length, attendance_upserts: upserts });
+    res.json({
+      processed_raw: result.processedRaw,
+      attendance_upserts: result.attendanceUpserts,
+      unmapped: result.unmapped,
+    });
   } catch (error: any) {
     await client.query("ROLLBACK");
     res.status(500).json({ error: error.message || "Failed to process raw logs" });

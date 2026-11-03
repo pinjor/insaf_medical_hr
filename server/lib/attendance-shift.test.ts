@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateAttendanceStatus, shiftBoundsFromTemplate } from "./attendance-shift.js";
+import { evaluateAttendanceStatus, mergePunchSpan, shiftBoundsFromTemplate } from "./attendance-shift.js";
 import { normalizeShiftTimeFragment } from "./attendance-time.js";
 
 describe("normalizeShiftTimeFragment", () => {
@@ -60,5 +60,36 @@ describe("evaluateAttendanceStatus", () => {
       earlyLeaveMarginMinutes: 15,
     });
     expect(status).toBe("early-leave");
+  });
+});
+
+describe("mergePunchSpan", () => {
+  it("treats a single punch as clock-in only", () => {
+    const r = mergePunchSpan(null, { min: "2026-11-03T03:14:52Z", max: "2026-11-03T03:14:52Z" });
+    expect(r.clockOut).toBeNull();
+    expect(r.hoursWorked).toBeNull();
+  });
+
+  it("ignores a second punch within the gap", () => {
+    const r = mergePunchSpan(null, { min: "2026-11-03T04:01:33Z", max: "2026-11-03T04:01:35Z" });
+    expect(r.clockOut).toBeNull();
+  });
+
+  it("merges a later punch with the stored clock-in", () => {
+    const r = mergePunchSpan(
+      { clock_in: "2026-11-03T03:00:00Z", clock_out: null },
+      { min: "2026-11-03T11:30:00Z", max: "2026-11-03T11:30:00Z" }
+    );
+    expect(r.clockIn).toBe("2026-11-03T03:00:00.000Z");
+    expect(r.clockOut).toBe("2026-11-03T11:30:00.000Z");
+    expect(r.hoursWorked).toBe(8.5);
+  });
+
+  it("fixes a stored clock-out equal to clock-in", () => {
+    const r = mergePunchSpan(
+      { clock_in: "2026-11-03T03:07:09Z", clock_out: "2026-11-03T03:07:09Z" },
+      { min: "2026-11-03T03:07:09Z", max: "2026-11-03T03:07:09Z" }
+    );
+    expect(r.clockOut).toBeNull();
   });
 });
