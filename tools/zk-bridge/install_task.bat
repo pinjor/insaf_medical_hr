@@ -18,6 +18,8 @@ echo Using %PY%
 schtasks /Create /F /TN "Insaf HR ZK Bridge" /SC MINUTE /MO 1 /RU SYSTEM /RL HIGHEST ^
   /TR "\"%PY%\" \"%~dp0zk_bridge.py\""
 if errorlevel 1 (echo Could not create the task & pause & exit /b 1)
+REM Allow running on battery (laptops), start missed runs, never let a stuck run block later ones.
+powershell -NoProfile -Command "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10); Set-ScheduledTask -TaskName 'Insaf HR ZK Bridge' -Settings $s | Out-Null"
 echo.
 echo Done. The bridge now runs every minute, also when nobody is logged in.
 echo Log file: %~dp0bridge.log
