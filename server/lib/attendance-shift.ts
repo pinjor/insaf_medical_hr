@@ -202,53 +202,85 @@ export const ATTENDANCE_SHIFT_SELECT_SQL = `
   COALESCE(a.shift_id, s_day.shift_row_id) AS resolved_shift_id
 `;
 
-/** Upsert attendance from biometric/ZK aggregates with shift link + computed status. */
+/**
+ * Punches closer than this to the day's first punch are treated as a duplicate clock-in,
+ * not as a clock-out (e.g. someone pressing twice, or a single morning punch).
+ */
+export const MIN_CLOCK_OUT_GAP_MINUTES = Number(process.env.ATTENDANCE_MIN_PUNCH_GAP_MINUTES ?? 5);
+
+/**
+ * Merge a day's punch span with an existing attendance row. Clock-out is only set once there
+ * is a punch at least MIN_CLOCK_OUT_GAP_MINUTES after clock-in.
+ */
+export function mergePunchSpan(
+  existing: { clock_in?: Date | string | null; clock_out?: Date | string | null } | null,
+  agg: { min: string; max: string },
+  minGapMinutes = MIN_CLOCK_OUT_GAP_MINUTES
+): { clockIn: string; clockOut: string | null; hoursWorked: number | null } {
+  const times = [agg.min, agg.max, existing?.clock_in, existing?.clock_out]
+    .filter((t): t is Date | string => !!t)
+    .map((t) => new Date(t).getTime())
+    .filter((t) => !Number.isNaN(t));
+  const first = Math.min(...times);
+  const last = Math.max(...times);
+  const hasOut = last - first >= minGapMinutes * 60 * 1000;
+  return {
+    clockIn: new Date(first).toISOString(),
+    clockOut: hasOut ? new Date(last).toISOString() : null,
+    hoursWorked: hasOut ? Math.round(((last - first) / 3600000) * 100) / 100 : null,
+  };
+}
+
+/**
+ * Upsert attendance from biometric/ZK aggregates with shift link + computed status.
+ * New punches are merged with the stored row first, so status and hours always reflect the
+ * whole day (punches may arrive one at a time).
+ */
 export async function upsertAttendanceFromPunches(
   db: Db,
   agg: { employee_id: string; date: string; min: string; max: string },
   settings?: WorkHoursSettings
 ): Promise<void> {
   const cfg = settings ?? (await getWorkHoursSettings(db));
-  const shift = await resolveEmployeeShift(db, agg.employee_id, agg.date, agg.min);
+  const existingRes = await db.query(
+    "SELECT clock_in, clock_out, status FROM attendance WHERE employee_id = $1 AND date = $2",
+    [agg.employee_id, agg.date]
+  );
+  const existing = existingRes.rows[0] || null;
+  const merged = mergePunchSpan(existing, agg);
+
+  const shift = await resolveEmployeeShift(db, agg.employee_id, agg.date, merged.clockIn);
   const status = evaluateAttendanceStatus({
     shift,
-    clockIn: agg.min,
-    clockOut: agg.max,
+    clockIn: merged.clockIn,
+    clockOut: merged.clockOut,
     gracePeriodMinutes: cfg.lateGracePeriod,
     earlyLeaveMarginMinutes: cfg.earlyLeaveMargin,
   });
-
-  const hoursWorked =
-    agg.min && agg.max
-      ? (() => {
-          const cin = new Date(agg.min).getTime();
-          const cout = new Date(agg.max).getTime();
-          if (cout > cin) return Math.round(((cout - cin) / 3600000) * 100) / 100;
-          return null;
-        })()
-      : null;
 
   await db.query(
     `INSERT INTO attendance (employee_id, date, clock_in, clock_out, status, hours_worked, shift_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (employee_id, date)
      DO UPDATE SET
-       clock_in = LEAST(COALESCE(attendance.clock_in, $3), $3),
-       clock_out = GREATEST(COALESCE(attendance.clock_out, $4), $4),
-       hours_worked = COALESCE($6, CASE
-         WHEN GREATEST(COALESCE(attendance.clock_out, $4), $4) > LEAST(COALESCE(attendance.clock_in, $3), $3)
-         THEN ROUND((EXTRACT(EPOCH FROM (
-           GREATEST(COALESCE(attendance.clock_out, $4), $4) - LEAST(COALESCE(attendance.clock_in, $3), $3)
-         )) / 3600.0)::numeric, 2)
-         ELSE attendance.hours_worked
-       END),
-       shift_id = COALESCE($7, attendance.shift_id),
+       clock_in = LEAST(COALESCE(attendance.clock_in, EXCLUDED.clock_in), EXCLUDED.clock_in),
+       clock_out = EXCLUDED.clock_out,
+       hours_worked = EXCLUDED.hours_worked,
+       shift_id = COALESCE(EXCLUDED.shift_id, attendance.shift_id),
        status = CASE
          WHEN attendance.status = 'leave' THEN attendance.status
-         ELSE $5
+         ELSE EXCLUDED.status
        END,
        updated_at = NOW()`,
-    [agg.employee_id, agg.date, agg.min, agg.max, status, hoursWorked, shift?.shift_id ?? null]
+    [
+      agg.employee_id,
+      agg.date,
+      merged.clockIn,
+      merged.clockOut,
+      status,
+      merged.hoursWorked,
+      shift?.shift_id ?? null,
+    ]
   );
 }
 
