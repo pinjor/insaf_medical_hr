@@ -4,6 +4,10 @@ The backend speaks the ZKTeco **ADMS / PUSH SDK** protocol at `/iclock/*`. The d
 sends each punch to the server in real time, so you don't need extra software (ZKTime, BioTime)
 or any port-forwarding *to* the device.
 
+> **Device without ADMS / Cloud Server menu** (e.g. K40/K50 with only Ethernet + PC Connection):
+> use the pull bridge in [`tools/zk-bridge`](tools/zk-bridge/README.md). It reads the device over
+> TCP 4370 and feeds this same `/iclock` endpoint. See *Server mode* there for the static-IP setup.
+
 ## 1. Network requirements
 - The device must reach the **backend** (Express, default port `3001`) over HTTP.
 - On a LAN: use the server's LAN IP, e.g. `192.168.1.20`, port `3001`.
