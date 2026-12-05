@@ -43,8 +43,8 @@ const Index = () => {
         transition={{ duration: 0.3 }}
         className="mb-8"
       >
-        <h1 className="text-2xl font-bold text-foreground">{t("dashboard.title")}</h1>
-        <p className="text-muted-foreground mt-1">{getWelcomeMessage()}</p>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("dashboard.title")}</h1>
+        <p className="text-sm text-muted-foreground mt-1">{getWelcomeMessage()}</p>
       </motion.div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 mb-8">

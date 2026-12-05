@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 // Removed Tabs UI, using div sections controlled by sidebar submenu
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -30,6 +31,8 @@ const Leave = () => {
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [historyEmployeeId, setHistoryEmployeeId] = useState<string>("all");
   const [historyEmployeeQuery, setHistoryEmployeeQuery] = useState<string>("");
+  // The query actually applied to the list (set on Enter / voice / clear)
+  const [appliedHistoryQuery, setAppliedHistoryQuery] = useState<string>("");
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
   const [showCalendar, setShowCalendar] = useState(false);
@@ -114,8 +117,8 @@ const Leave = () => {
   // Filtered approved history (includes admin/manager name/email query filter)
   const filteredHistoryRequests = useMemo(() => {
     let reqs = leaveRequests.filter((r: any) => r.status === "approved");
-    if ((isAdmin || isManagerOrAdmin) && historyEmployeeQuery.trim()) {
-      const q = historyEmployeeQuery.trim().toLowerCase();
+    if ((isAdmin || isManagerOrAdmin) && appliedHistoryQuery.trim()) {
+      const q = appliedHistoryQuery.trim().toLowerCase();
       reqs = reqs.filter((r: any) => {
         const emp = employeeMap.get(r.employee_id);
         const name = (emp?.full_name || "").toLowerCase();
@@ -124,7 +127,7 @@ const Leave = () => {
       });
     }
     return reqs;
-  }, [leaveRequests, historyEmployeeQuery, isAdmin, isManagerOrAdmin, employeeMap]);
+  }, [leaveRequests, appliedHistoryQuery, isAdmin, isManagerOrAdmin, employeeMap]);
 
   const paginatedLeaveRequests = useMemo(() => {
     const start = (requestsPage - 1) * requestsPerPage;
@@ -171,7 +174,10 @@ const Leave = () => {
         const lastIndex = e.results.length - 1;
         const result = e.results[lastIndex];
         const transcript = (result?.[0]?.transcript || "").trim();
-        if (transcript) setHistoryEmployeeQuery(transcript);
+        if (transcript) {
+          setHistoryEmployeeQuery(transcript);
+          setAppliedHistoryQuery(transcript.trim());
+        }
       } finally {
         setIsListening(false);
       }
@@ -237,7 +243,7 @@ const Leave = () => {
 
   useEffect(() => {
     setHistoryPage(1);
-  }, [historyEmployeeId, historyEmployeeQuery, filteredHistoryRequests.length]);
+  }, [historyEmployeeId, appliedHistoryQuery, filteredHistoryRequests.length]);
 
   useEffect(() => {
     if (historyPage > totalHistoryPages) setHistoryPage(totalHistoryPages);
@@ -393,8 +399,8 @@ const Leave = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("leavePage.title")}</h1>
-          <p className="text-muted-foreground mt-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("leavePage.title")}</h1>
+          <p className="text-sm text-muted-foreground mt-1">
             {t("leavePage.subtitle")}
           </p>
         </div>
@@ -491,7 +497,7 @@ const Leave = () => {
         {activeTab === "balance" && (<div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
             <div>
-              <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
+              <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
                 <CalendarDays className="w-5 h-5 text-primary" />
                 {t("leavePage.balanceTitle")}
               </h3>
@@ -636,7 +642,7 @@ const Leave = () => {
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="bg-gradient-to-r from-warning/20 via-warning/10 to-transparent border-2 border-warning/30 rounded-xl p-4 shadow-lg"
+              className="rounded-xl border border-warning/30 bg-warning/[0.07] px-4 py-3"
             >
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex items-start sm:items-center gap-3 min-w-0">
@@ -656,7 +662,7 @@ const Leave = () => {
                   variant="default"
                   size="sm"
                   onClick={() => setFilterStatus("pending")}
-                  className="gradient-primary text-primary-foreground shadow-glow w-full sm:w-auto"
+                  className="w-full sm:w-auto"
                 >
                   {t("leavePage.reviewNow")}
                 </Button>
@@ -664,11 +670,11 @@ const Leave = () => {
             </motion.div>
           )}
 
-          <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50 overflow-hidden">
-            <div className="p-4 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent">
+          <div className="surface overflow-hidden">
+            <div className="surface-header">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="text-lg font-bold text-foreground">
+                <h3 className="text-base font-semibold text-foreground">
                   {isManagerOrAdmin ? t("leavePage.teamRequestsTitle") : t("leavePage.myRequestsTitle")}
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1 break-words">
@@ -680,7 +686,7 @@ const Leave = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full sm:w-auto">
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button variant="ghost" size="sm" className="w-full sm:w-auto">
+                    <Button variant="outline" size="sm" className="w-full sm:w-auto">
                       <Filter className="w-4 h-4 mr-2" />
                       {t("leavePage.filter")}
                     </Button>
@@ -727,7 +733,7 @@ const Leave = () => {
                 </Popover>
                 <Popover open={showCalendar} onOpenChange={setShowCalendar}>
                   <PopoverTrigger asChild>
-                    <Button variant="ghost" size="sm" className="w-full sm:w-auto">
+                    <Button variant="outline" size="sm" className="w-full sm:w-auto">
                       <Calendar className="w-4 h-4 mr-2" />
                       {t("leavePage.calendar")}
                     </Button>
@@ -755,7 +761,7 @@ const Leave = () => {
               </div>
             </div>
 
-            <div className="divide-y divide-border">
+            <div className="divide-y divide-border/60">
               {isLoading ? (
                 <div className="flex items-center justify-center py-8">
                   <Loader2 className="w-6 h-6 animate-spin text-primary" />
@@ -783,138 +789,120 @@ const Leave = () => {
                     .toUpperCase()
                     .slice(0, 2) || "U";
 
+                  const canAct =
+                    request.status === "pending" &&
+                    isManagerOrAdmin &&
+                    !!currentEmployee?.id &&
+                    (isAdmin || (request.approver_id && request.approver_id === currentEmployee.id));
+                  const leaveTypeName = request.leave_type_name || leaveType?.name || t("leavePage.leaveTypeFallback");
+
                   return (
                     <motion.div
                       key={request.id}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: index * 0.05 }}
-                      className="p-4 hover:bg-muted/50 transition-colors border-b border-border/50 bg-card"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ delay: Math.min(index, 10) * 0.02 }}
+                      className="flex flex-col gap-2 px-4 py-2.5 transition-colors hover:bg-accent/40 lg:flex-row lg:items-center lg:gap-4"
                     >
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 w-full">
-                        <div className="flex items-start gap-3 flex-1 min-w-0">
-                          {avatarUrl ? (
-                            <img
-                              src={avatarUrl}
-                              alt={employeeName}
-                              className="w-10 h-10 sm:w-12 sm:h-12 rounded-full object-cover flex-shrink-0 min-w-10 min-h-10 sm:min-w-12 sm:min-h-12"
-                              onError={(e) => {
-                                const target = e.currentTarget as HTMLImageElement;
-                                target.style.display = 'none';
-                              }}
-                            />
-                          ) : (
-                            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-primary/10 flex items-center justify-center text-sm font-semibold text-primary flex-shrink-0" style={{ minWidth: '40px', minHeight: '40px' }}>
-                              {avatarInitials}
-                            </div>
-                          )}
-                          <div className="flex-1 min-w-0" style={{ flex: '1 1 auto', overflow: 'visible' }}>
-                            <div className="flex items-start gap-2 mb-2 flex-wrap">
-                              <h4 className="font-semibold text-base break-words" style={{ fontSize: '16px', fontWeight: '600', color: '#1a1a1a', lineHeight: '1.5', marginBottom: '4px' }}>
-                                {employeeName || t("leavePage.unknownEmployee")}
-                              </h4>
-                              <Badge 
-                                variant="secondary" 
-                                className={cn(
-                                  "text-xs font-semibold border-2 shadow-sm flex-shrink-0",
-                                  leaveType?.name?.includes('Annual') && "bg-blue-100 text-blue-700 border-blue-300 hover:bg-blue-200",
-                                  leaveType?.name?.includes('Sick') && "bg-red-100 text-red-700 border-red-300 hover:bg-red-200",
-                                  leaveType?.name?.includes('Casual') && "bg-purple-100 text-purple-700 border-purple-300 hover:bg-purple-200",
-                                  leaveType?.name?.includes('Personal') && "bg-purple-100 text-purple-700 border-purple-300 hover:bg-purple-200"
-                                )}
-                                style={{ display: 'inline-block' }}
-                              >
-                                {request.leave_type_name || leaveType?.name || t("leavePage.leaveTypeFallback")}
-                              </Badge>
-                            </div>
-                            <div className="flex items-center gap-2 text-sm mb-1 flex-wrap min-w-0" style={{ fontSize: '14px', color: '#718096' }}>
-                              <span className="font-medium" style={{ color: '#2d3748', fontWeight: '500' }}>
-                                {formatAppDate(new Date(request.start_date), "MMM d, yyyy")} - {formatAppDate(new Date(request.end_date), "MMM d, yyyy")}
-                              </span>
-                              <span style={{ color: '#718096' }}>•</span>
-                              <span style={{ color: '#718096' }}>
-                                {t("leavePage.dayCount", { count: request.days })}
-                              </span>
-                            </div>
-                            {request.reason && (
-                              <p className="text-sm break-words" style={{ fontSize: '13px', color: '#718096', lineHeight: '1.5' }}>
-                                {request.reason}
-                              </p>
-                            )}
+                      {/* Who */}
+                      <div className="flex min-w-0 items-center gap-3 lg:w-[30%]">
+                        {avatarUrl ? (
+                          <img
+                            src={avatarUrl}
+                            alt={employeeName}
+                            className="h-8 w-8 shrink-0 rounded-full object-cover"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLImageElement).style.display = "none";
+                            }}
+                          />
+                        ) : (
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                            {avatarInitials}
                           </div>
-                        </div>
-
-                        {/* Right Side: Status and Actions */}
-                        <div className="flex flex-col sm:items-end gap-2 sm:flex-shrink-0 w-full sm:w-auto sm:min-w-[120px]">
-                          {/* Status Badge */}
-                          <Badge 
+                        )}
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-foreground" title={employeeName}>
+                            {employeeName || t("leavePage.unknownEmployee")}
+                          </span>
+                          <Badge
+                            variant="outline"
                             className={cn(
-                              "gap-1.5 text-xs font-bold px-3 py-1.5 border-2 shadow-md transition-all duration-200",
-                              request.status === "approved" && "bg-gradient-to-r from-green-500 to-green-600 text-white border-green-400 hover:from-green-600 hover:to-green-700 shadow-green-500/50",
-                              request.status === "pending" && "bg-gradient-to-r from-yellow-500 to-yellow-600 text-white border-yellow-400 hover:from-yellow-600 hover:to-yellow-700 shadow-yellow-500/50 animate-pulse",
-                              request.status === "rejected" && "bg-gradient-to-r from-red-500 to-red-600 text-white border-red-400 hover:from-red-600 hover:to-red-700 shadow-red-500/50"
+                              "shrink-0 border-transparent",
+                              leaveTypeName.includes("Annual") && "bg-primary/10 text-primary",
+                              leaveTypeName.includes("Sick") && "bg-destructive/10 text-destructive",
+                              (leaveTypeName.includes("Casual") || leaveTypeName.includes("Personal")) && "bg-violet-500/10 text-violet-700",
+                              !/(Annual|Sick|Casual|Personal)/.test(leaveTypeName) && "bg-muted text-muted-foreground"
                             )}
-                            style={{ alignSelf: "flex-start" }}
                           >
-                            <StatusIcon className="w-3.5 h-3.5" />
-                            {status.label}
+                            {leaveTypeName}
                           </Badge>
-                          
-                          {/* Action Buttons - Show for pending requests assigned to current manager/admin, or all pending for admins */}
-                      {request.status === "pending" && isManagerOrAdmin && currentEmployee?.id && (
-                        (isAdmin || (request.approver_id && request.approver_id === currentEmployee.id)) && (
-                          <div className="flex flex-col sm:flex-row gap-2 mt-1 w-full sm:w-auto">
-                            <Button 
-                              size="sm" 
+                        </div>
+                      </div>
+
+                      {/* When */}
+                      <div className="flex shrink-0 items-center gap-2 text-sm lg:w-[24%]">
+                        <CalendarDays className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span className="font-medium tabular-nums text-foreground">
+                          {formatAppDate(new Date(request.start_date), "MMM d")} – {formatAppDate(new Date(request.end_date), "MMM d, yyyy")}
+                        </span>
+                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                          {t("leavePage.dayCount", { count: request.days })}
+                        </span>
+                      </div>
+
+                      {/* Why */}
+                      <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={request.reason || ""}>
+                        {request.reason || "—"}
+                      </p>
+
+                      {/* Status + actions */}
+                      <div className="flex shrink-0 items-center gap-2 lg:justify-end">
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "gap-1 border",
+                            request.status === "approved" && "border-success/25 bg-success/10 text-success",
+                            request.status === "pending" && "border-warning/30 bg-warning/10 text-amber-700",
+                            request.status === "rejected" && "border-destructive/25 bg-destructive/10 text-destructive"
+                          )}
+                        >
+                          <StatusIcon className="h-3 w-3" />
+                          {status.label}
+                        </Badge>
+                        {canAct && (
+                          <>
+                            <Button
+                              size="sm"
                               type="button"
-                              className={cn(
-                                "h-7 text-xs font-bold px-3 shadow-lg transition-all duration-200",
-                                "bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700",
-                                "text-white border-2 border-green-400 hover:border-green-500",
-                                "hover:scale-105 active:scale-95",
-                                "h-8 sm:h-7 w-full sm:w-auto"
-                              )}
+                              variant="success"
+                              className="h-7 px-2.5 text-xs"
                               onClick={(e) => {
-                                console.log("[Leave] Approve button clicked", { 
-                                  requestId: request.id, 
-                                  employeeId: currentEmployee?.id,
-                                  currentEmployee: currentEmployee,
-                                  isAdmin,
-                                  approverId: request.approver_id
-                                });
+                                e.preventDefault();
+                                e.stopPropagation();
                                 if (!currentEmployee?.id) {
-                                  console.error("[Leave] Cannot approve: currentEmployee.id is missing");
                                   toast.error(t("leavePage.cannotApprove"));
                                   return;
                                 }
-                                e.preventDefault();
-                                e.stopPropagation();
                                 handleApprove(request.id, currentEmployee.id);
                               }}
                               disabled={processingRequestId === request.id || !currentEmployee?.id}
                             >
-                              <CheckCircle className="w-3.5 h-3.5 mr-1" />
+                              <CheckCircle className="h-3.5 w-3.5" />
                               {t("leavePage.approve")}
                             </Button>
-                            <Button 
-                              size="sm" 
-                              className={cn(
-                                "h-7 text-xs font-bold px-3 shadow-lg transition-all duration-200",
-                                "bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700",
-                                "text-white border-2 border-red-400 hover:border-red-500",
-                                "hover:scale-105 active:scale-95",
-                                "h-8 sm:h-7 w-full sm:w-auto"
-                              )}
-                              onClick={() => handleReject(request.id, currentEmployee.id, employeeName)}
+                            <Button
+                              size="sm"
+                              type="button"
+                              variant="outline"
+                              className="h-7 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30"
+                              onClick={() => handleReject(request.id, currentEmployee!.id, employeeName)}
                               disabled={processingRequestId === request.id}
                             >
-                              <XCircle className="w-3.5 h-3.5 mr-1" />
+                              <XCircle className="h-3.5 w-3.5" />
                               {t("leavePage.reject")}
                             </Button>
-                          </div>
-                        )
-                      )}
-                        </div>
+                          </>
+                        )}
                       </div>
                     </motion.div>
                   );
@@ -979,27 +967,19 @@ const Leave = () => {
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-3 items-start">
             {(isAdmin || isManagerOrAdmin) && (
               <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] xl:grid-cols-[1fr_auto_auto] gap-2 w-full">
-                <div className="relative w-full">
-                  <Input
-                    placeholder={t("leavePage.searchEmployeePlaceholder")}
-                    value={historyEmployeeQuery}
-                    onChange={(e) => setHistoryEmployeeQuery(e.target.value)}
-                    className="w-full pr-20 rounded-xl border-2"
-                  />
-                  <User className="w-4 h-4 text-muted-foreground absolute right-12 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <Button
-                    type="button"
-                    variant={isListening ? "destructive" : "ghost"}
-                    size="icon"
-                    className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8"
-                    onClick={toggleVoiceSearch}
-                    title={isListening ? t("leavePage.voiceStop") : t("leavePage.voiceSearch")}
-                  >
-                    {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                  </Button>
-                </div>
+                <SearchInput
+                  placeholder={t("leavePage.searchEmployeePlaceholder")}
+                  value={historyEmployeeQuery}
+                  onChange={setHistoryEmployeeQuery}
+                  onSearch={setAppliedHistoryQuery}
+                  voice={{
+                    listening: isListening,
+                    onToggle: toggleVoiceSearch,
+                    title: isListening ? t("leavePage.voiceStop") : t("leavePage.voiceSearch"),
+                  }}
+                />
                 <select
-                  className="h-9 rounded-xl border-2 border-primary/40 bg-primary/5 px-3 text-sm font-medium w-full sm:w-auto"
+                  className="h-9 rounded-lg border border-input bg-card px-3 text-sm shadow-sm w-full sm:w-auto hover:border-primary/30 focus:outline-none focus:border-primary/60 focus:ring-[3px] focus:ring-ring/15"
                   value={historyEmployeeId}
                   onChange={(e) => setHistoryEmployeeId(e.target.value)}
                   title={t("leavePage.filterByEmployee")}
@@ -1021,9 +1001,9 @@ const Leave = () => {
               <p className="text-muted-foreground">{t("leavePage.noApprovedHistory")}</p>
             </div>
           ) : (
-            <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50 overflow-hidden">
-              <div className="p-4 sm:p-5 border-b border-border/50 bg-gradient-to-r from-success/5 to-transparent">
-                <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
+            <div className="surface overflow-hidden">
+              <div className="surface-header">
+                <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
                   <CheckCircle className="w-5 h-5 text-success" />
                   {t("leavePage.takenLeavesHistory")}
                 </h3>
@@ -1031,7 +1011,7 @@ const Leave = () => {
                   {t("leavePage.approvedRequestsSubtitle", { count: summaryStats.approvedRequestsCount })}
                 </p>
               </div>
-              <div className="divide-y divide-border/50">
+              <div className="divide-y divide-border/60">
                 {paginatedHistoryRequests
                   .map((request, index) => {
                     const employee = employeeMap.get(request.employee_id);
@@ -1040,43 +1020,33 @@ const Leave = () => {
                     return (
                       <motion.div
                         key={request.id}
-                        initial={{ opacity: 0, x: -10 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: index * 0.05 }}
-                        className="p-4 sm:p-5 hover:bg-muted/30 transition-colors"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: Math.min(index, 10) * 0.02 }}
+                        className="flex flex-col gap-1.5 px-4 py-2.5 transition-colors hover:bg-accent/40 lg:flex-row lg:items-center lg:gap-4"
                       >
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                          <div className="flex items-start gap-3 flex-1 min-w-0">
-                            <div className="w-8 h-8 rounded-full bg-success/20 flex items-center justify-center flex-shrink-0">
-                              <CheckCircle className="w-4 h-4 text-success" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <h4 className="font-semibold text-foreground text-sm break-words">
-                                  {(isAdmin || isManagerOrAdmin) && (employee?.full_name ? `${employee.full_name} • ` : "")}
-                                  {leaveType?.name || t("leavePage.leaveTypeFallback")}
-                                </h4>
-                                <Badge className="bg-success/10 text-success hover:bg-success/20 text-xs whitespace-nowrap">
-                                  {t("leavePage.dayCount", { count: request.days })}
-                                </Badge>
-                              </div>
-                              <p className="text-xs text-muted-foreground mb-1 break-words">
-                                {formatAppDate(new Date(request.start_date), "MMM d, yyyy")} - {formatAppDate(new Date(request.end_date), "MMM d, yyyy")}
-                              </p>
-                              {request.reason && (
-                                <p className="text-xs text-muted-foreground italic break-words">
-                                  "{request.reason}"
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                          <div className="text-left sm:text-right sm:pl-4">
-                            <p className="text-xs text-muted-foreground">{t("leavePage.approvedOn")}</p>
-                            <p className="text-sm font-medium text-foreground whitespace-nowrap">
-                              {formatAppDate(new Date(request.updated_at), "MMM d, yyyy")}
-                            </p>
-                          </div>
+                        <div className="flex min-w-0 items-center gap-2.5 lg:w-[34%]">
+                          <CheckCircle className="h-4 w-4 shrink-0 text-success" />
+                          <span className="truncate text-sm font-semibold text-foreground">
+                            {(isAdmin || isManagerOrAdmin) && employee?.full_name ? `${employee.full_name} · ` : ""}
+                            {leaveType?.name || t("leavePage.leaveTypeFallback")}
+                          </span>
                         </div>
+                        <div className="flex shrink-0 items-center gap-2 text-sm lg:w-[26%]">
+                          <span className="tabular-nums text-foreground">
+                            {formatAppDate(new Date(request.start_date), "MMM d")} – {formatAppDate(new Date(request.end_date), "MMM d, yyyy")}
+                          </span>
+                          <span className="rounded-md bg-success/10 px-1.5 py-0.5 text-[11px] font-semibold text-success">
+                            {t("leavePage.dayCount", { count: request.days })}
+                          </span>
+                        </div>
+                        <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={request.reason || ""}>
+                          {request.reason || "—"}
+                        </p>
+                        <p className="shrink-0 text-xs text-muted-foreground lg:text-right">
+                          {t("leavePage.approvedOn")}{" "}
+                          <span className="font-medium text-foreground">{formatAppDate(new Date(request.updated_at), "MMM d, yyyy")}</span>
+                        </p>
                       </motion.div>
                     );
                   })}

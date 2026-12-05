@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Clock, CheckCircle, XCircle, AlertCircle, Filter, Loader2, Edit, Calendar, User, Mic, MicOff, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -23,7 +24,7 @@ import {
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 // Removed Tabs in favor of sidebar-controlled sections
 import { subDays, startOfMonth, endOfMonth } from "date-fns";
-import { formatAppDate, formatAppTime, normalizeAppDateString } from "@/lib/app-timezone";
+import { APP_TIMEZONE, formatAppDate, formatAppTime, normalizeAppDateString } from "@/lib/app-timezone";
 import { useShifts, useShiftTemplates } from "@/hooks/useShifts";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -253,10 +254,10 @@ const Attendance = () => {
     enabled: shouldShowTeamAttendance && activeTab === "team-attendance",
   });
 
-  const applyTeamFilters = () => {
+  const applyTeamFilters = (queryOverride?: string) => {
     setAppliedTeamStartDate(teamStartDate);
     setAppliedTeamEndDate(teamEndDate);
-    setAppliedTeamEmployeeQuery(teamEmployeeQuery.trim());
+    setAppliedTeamEmployeeQuery((queryOverride ?? teamEmployeeQuery).trim());
     setAppliedTeamDepartment(teamDepartment);
     setSelectedDate(teamStartDate);
   };
@@ -539,6 +540,8 @@ const Attendance = () => {
       absent: absentCount,
       leave: onLeaveIds.size,
       late: lateCount,
+      "early-leave": dataToUse.filter((r: any) => r.status === "early-leave").length,
+      "half-day": dataToUse.filter((r: any) => r.status === "half-day").length,
     };
   }, [activeTab, teamAttendanceData, allAttendanceData, subordinates, isAdmin, isManagerOrAdmin, employees, systemSettings, selectedDate]);
   
@@ -549,6 +552,8 @@ const Attendance = () => {
       absent: myAttendanceData.filter((a) => a.status === "absent").length,
       leave: myAttendanceData.filter((a) => a.status === "leave").length,
       late: myAttendanceData.filter((a) => a.status === "late").length,
+      "early-leave": myAttendanceData.filter((a) => a.status === "early-leave").length,
+      "half-day": myAttendanceData.filter((a) => a.status === "half-day").length,
     };
   }, [myAttendanceData]);
 
@@ -606,6 +611,12 @@ const Attendance = () => {
     return "-";
   };
 
+  // Short 24h time (e.g. "09:00") for compact table cells
+  const formatTimeShort = (v?: string) => {
+    if (!v || !isValidDate(v)) return "";
+    return new Intl.DateTimeFormat("en-GB", { timeZone: APP_TIMEZONE, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(v));
+  };
+
   const formatRecordDate = (record: Attendance) => {
     const raw = normalizeAppDateString(record.date);
     if (!raw) return "-";
@@ -648,6 +659,42 @@ const Attendance = () => {
 
   // CSV export removed per request
 
+
+  const renderStatStrip = (stats: Record<string, number | undefined>) => (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5"
+    >
+      {Object.entries(statusConfig).map(([key, config]) => {
+        const StatusIcon = config.icon;
+        const isSelected = selectedStatusFilter === key;
+        const count = stats[key] ?? 0;
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setSelectedStatusFilter(isSelected ? null : key)}
+            className={cn(
+              "group flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-left shadow-[var(--shadow-sm)] transition-all hover:border-primary/30 hover:shadow-[var(--shadow-md)]",
+              isSelected ? "border-primary ring-[3px] ring-primary/15" : "border-border/70"
+            )}
+          >
+            <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", config.color)}>
+              <StatusIcon className="h-4 w-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {config.label}
+              </span>
+              <span className="block text-xl font-bold leading-6 tabular-nums text-foreground">{count}</span>
+            </span>
+          </button>
+        );
+      })}
+    </motion.div>
+  );
+
   // Voice search (Web Speech API) for Team/All Attendance
   const ensureSpeechRecognition = () => {
     const anyWin = window as any;
@@ -662,7 +709,11 @@ const Attendance = () => {
     rec.onresult = (e: any) => {
       try {
         const transcript = e?.results?.[0]?.[0]?.transcript || "";
-        if (transcript) setTeamEmployeeQuery(transcript);
+        if (transcript) {
+          setTeamEmployeeQuery(transcript);
+          // Voice search runs the search right away
+          setAppliedTeamEmployeeQuery(transcript.trim());
+        }
       } finally {
         setIsListening(false);
       }
@@ -997,8 +1048,8 @@ const Attendance = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("attendancePage.title")}</h1>
-          <p className="text-muted-foreground mt-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("attendancePage.title")}</h1>
+          <p className="text-sm text-muted-foreground mt-1">
             {t("attendancePage.subtitle")}
           </p>
         </div>
@@ -1007,19 +1058,20 @@ const Attendance = () => {
       {/* Sections (submenu lives in sidebar) */}
 
         {/* My Attendance Tab */}
-        {activeTab === "my-attendance" && (<div className="space-y-6">
+        {activeTab === "my-attendance" && (<div className="space-y-4">
           {/* Date Range Picker for My Attendance */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+            className="flex flex-col md:flex-row md:items-center md:justify-between gap-3"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 w-full">
+            <div className="grid grid-cols-1 sm:grid-cols-3 md:flex gap-2 w-full">
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" className="gap-2 w-full justify-start">
-                    <Calendar className="w-4 h-4" />
-                    {t("attendancePage.from")}: {formatAppDate(myAttendanceStartDate, "MMM d, yyyy")}
+                  <Button variant="outline" className="gap-2 w-full md:w-[190px] justify-start font-normal">
+                    <Calendar className="w-4 h-4 text-muted-foreground" />
+                    <span className="text-muted-foreground">{t("attendancePage.from")}</span>
+                    <span className="font-medium">{formatAppDate(myAttendanceStartDate, "MMM d, yyyy")}</span>
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -1033,9 +1085,10 @@ const Attendance = () => {
               </Popover>
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" className="gap-2 w-full justify-start">
-                    <Calendar className="w-4 h-4" />
-                    {t("attendancePage.to")}: {formatAppDate(myAttendanceEndDate, "MMM d, yyyy")}
+                  <Button variant="outline" className="gap-2 w-full md:w-[190px] justify-start font-normal">
+                    <Calendar className="w-4 h-4 text-muted-foreground" />
+                    <span className="text-muted-foreground">{t("attendancePage.to")}</span>
+                    <span className="font-medium">{formatAppDate(myAttendanceEndDate, "MMM d, yyyy")}</span>
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -1048,10 +1101,10 @@ const Attendance = () => {
                 </PopoverContent>
               </Popover>
               <Button
-                variant="default"
+                variant="outline"
                 onClick={handleMyAttendanceExportPdf}
                 disabled={myAttendanceData.length === 0}
-                className="gradient-primary text-primary-foreground w-full"
+                className="w-full md:w-auto md:ml-auto"
                 title={t("attendancePage.exportMyPdfTitle")}
               >
                 <FileDown className="w-4 h-4 mr-2" />
@@ -1061,77 +1114,18 @@ const Attendance = () => {
           </motion.div>
 
           {/* My Attendance Stats */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
-          >
-            {Object.entries(statusConfig).map(([key, config], index) => {
-              const StatusIcon = config.icon;
-              const isPrimary = key === "present";
-              const isSelected = selectedStatusFilter === key;
-              const count = myStats[key as keyof typeof myStats];
-              return (
-                <motion.button
-                  key={key}
-                  type="button"
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.1 + index * 0.05 }}
-                  whileHover={{ scale: 1.02, y: -2 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => {
-                    if (selectedStatusFilter === key) {
-                      setSelectedStatusFilter(null);
-                    } else {
-                      setSelectedStatusFilter(key);
-                    }
-                  }}
-                  className={cn(
-                    "bg-gradient-to-br rounded-xl p-5 shadow-lg border-2 transition-all duration-300 text-left cursor-pointer",
-                    isSelected
-                      ? "ring-2 ring-primary ring-offset-2"
-                      : "",
-                    isPrimary 
-                      ? "from-success/20 to-success/5 border-success/30 hover:border-success/50"
-                      : "from-card to-card/50 border-border/50 hover:border-border"
-                  )}
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">
-                        {config.label}
-                      </p>
-                      <p className={cn(
-                        "text-3xl font-bold",
-                        isPrimary ? "text-success" : "text-foreground"
-                      )}>
-                        {count}
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 rounded-xl shadow-sm",
-                      config.color
-                    )}>
-                      <StatusIcon className="w-5 h-5" />
-                    </div>
-                  </div>
-                </motion.button>
-              );
-            })}
-          </motion.div>
+          {renderStatStrip(myStats as any)}
 
           {/* My Attendance Table */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 overflow-hidden backdrop-blur-sm"
+            className="surface overflow-hidden"
           >
-            <div className="p-4 sm:p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="surface-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <h3 className="text-lg font-bold text-foreground">{t("attendancePage.historyTitle")}</h3>
+                <h3 className="text-base font-semibold text-foreground">{t("attendancePage.historyTitle")}</h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   {t("attendancePage.recordsFound", { count: filteredMyAttendance.length })}
                   {selectedStatusFilter && (
@@ -1192,15 +1186,15 @@ const Attendance = () => {
                       <div className="grid grid-cols-3 gap-2 text-xs">
                         <div>
                           <p className="text-muted-foreground">{t("attendancePage.clockIn")}</p>
-                          <p className="font-mono font-medium">{record.clock_in ? formatTime(record.clock_in) : "-"}</p>
+                          <p className="tabular-nums font-medium">{record.clock_in ? formatTime(record.clock_in) : "-"}</p>
                         </div>
                         <div>
                           <p className="text-muted-foreground">{t("attendancePage.clockOut")}</p>
-                          <p className="font-mono font-medium">{record.clock_out ? formatTime(record.clock_out) : "-"}</p>
+                          <p className="tabular-nums font-medium">{record.clock_out ? formatTime(record.clock_out) : "-"}</p>
                         </div>
                         <div>
                           <p className="text-muted-foreground">{t("attendancePage.hours")}</p>
-                          <p className="font-mono font-semibold text-primary">{formatHoursForRecord(record)}</p>
+                          <p className="tabular-nums font-semibold text-primary">{formatHoursForRecord(record)}</p>
                         </div>
                       </div>
                     </div>
@@ -1246,7 +1240,7 @@ const Attendance = () => {
                         key={record.id}
                         initial={{ opacity: 0, x: -10 }}
                         animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.3 + index * 0.05 }}
+                        transition={{ delay: Math.min(index, 10) * 0.02 }}
                         className="hover:bg-muted/50 transition-colors"
                       >
                         <TableCell className="font-medium">
@@ -1254,20 +1248,20 @@ const Attendance = () => {
                         </TableCell>
                         <TableCell>
                           {record.clock_in ? (
-                            <span className="font-mono">{formatTime(record.clock_in)}</span>
+                            <span className="tabular-nums">{formatTime(record.clock_in)}</span>
                           ) : (
                             <span className="text-muted-foreground">-</span>
                           )}
                         </TableCell>
                         <TableCell>
                           {record.clock_out ? (
-                            <span className="font-mono">{formatTime(record.clock_out)}</span>
+                            <span className="tabular-nums">{formatTime(record.clock_out)}</span>
                           ) : (
                             <span className="text-muted-foreground">-</span>
                           )}
                         </TableCell>
                         <TableCell className="font-medium">
-                          <span className="font-mono text-primary font-semibold truncate inline-block max-w-[96px] whitespace-nowrap align-middle">
+                          <span className="tabular-nums text-primary font-semibold truncate inline-block max-w-[96px] whitespace-nowrap align-middle">
                             {formatHoursForRecord(record)}
                           </span>
                         </TableCell>
@@ -1349,20 +1343,20 @@ const Attendance = () => {
         )}
 
         {/* Team/All Attendance Tab */}
-        {activeTab === "team-attendance" && (<div className="space-y-6">
-          {/* Date Picker for Team Attendance */}
+        {activeTab === "team-attendance" && (<div className="space-y-4">
+          {/* Filters: one compact toolbar */}
           <motion.div
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            className="flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+            className="surface flex flex-col gap-2 p-2.5 lg:flex-row lg:items-center"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3 items-center w-full">
-              {/* From Date */}
+            <div className="grid grid-cols-2 gap-2 lg:flex lg:shrink-0">
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" className="gap-2 w-full justify-start">
-                    <Calendar className="w-4 h-4" />
-                    {t("attendancePage.from")}: {formatAppDate(teamStartDate, "MMM d, yyyy")}
+                  <Button variant="outline" className="justify-start gap-2 font-normal lg:w-[170px]">
+                    <Calendar className="w-4 h-4 text-muted-foreground" />
+                    <span className="text-muted-foreground">{t("attendancePage.from")}</span>
+                    <span className="font-medium">{formatAppDate(teamStartDate, "MMM d, yyyy")}</span>
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -1374,12 +1368,12 @@ const Attendance = () => {
                   />
                 </PopoverContent>
               </Popover>
-              {/* To Date */}
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" className="gap-2 w-full justify-start">
-                    <Calendar className="w-4 h-4" />
-                    {t("attendancePage.to")}: {formatAppDate(teamEndDate, "MMM d, yyyy")}
+                  <Button variant="outline" className="justify-start gap-2 font-normal lg:w-[170px]">
+                    <Calendar className="w-4 h-4 text-muted-foreground" />
+                    <span className="text-muted-foreground">{t("attendancePage.to")}</span>
+                    <span className="font-medium">{formatAppDate(teamEndDate, "MMM d, yyyy")}</span>
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -1391,56 +1385,34 @@ const Attendance = () => {
                   />
                 </PopoverContent>
               </Popover>
-              <div className="relative w-full xl:col-span-2">
-                <Input
-                  placeholder={t("attendancePage.searchPlaceholder")}
-                  value={teamEmployeeQuery}
-                  onChange={(e) => setTeamEmployeeQuery(e.target.value)}
-                  className="w-full sm:w-[260px] pr-20"
-                />
-                <User className="w-4 h-4 text-muted-foreground absolute right-12 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <Button
-                  type="button"
-                  variant={isListening ? "destructive" : "ghost"}
-                  size="icon"
-                  className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8"
-                  onClick={toggleVoiceSearch}
-                  title={isListening ? t("attendancePage.voiceStop") : t("attendancePage.voiceSearch")}
-                >
-                  {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                </Button>
-              </div>
-              {/* Department filter - more eye catching */}
-              <div className="flex items-center w-full">
-                <select
-                  value={teamDepartment}
-                  onChange={(e) => setTeamDepartment(e.target.value)}
-                  className="h-10 w-full sm:w-auto rounded-xl border-2 border-primary/40 bg-primary/5 px-4 text-sm font-medium text-foreground shadow-sm hover:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/40"
-                  title={t("attendancePage.filterByDepartment")}
-                >
-                  <option value="all">{t("attendancePage.allDepartments")}</option>
-                  {uniqueDepartments.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
-              </div>
-              <Button
-                variant="secondary"
-                onClick={applyTeamFilters}
-                className="w-full"
-                title={t("common.filter")}
-              >
-                <Filter className="w-4 h-4 mr-2" />
+            </div>
+            <SearchInput
+              className="lg:flex-1 lg:min-w-[200px]"
+              placeholder={t("attendancePage.searchPlaceholder")}
+              value={teamEmployeeQuery}
+              onChange={setTeamEmployeeQuery}
+              onSearch={(q) => applyTeamFilters(q)}
+              voice={{
+                listening: isListening,
+                onToggle: toggleVoiceSearch,
+                title: isListening ? t("attendancePage.voiceStop") : t("attendancePage.voiceSearch"),
+              }}
+            />
+            <select
+              value={teamDepartment}
+              onChange={(e) => setTeamDepartment(e.target.value)}
+              className="h-9 w-full lg:w-[170px] rounded-lg border border-input bg-card px-3 text-sm shadow-sm hover:border-primary/30 focus:outline-none focus:border-primary/60 focus:ring-[3px] focus:ring-ring/15"
+              title={t("attendancePage.filterByDepartment")}
+            >
+              <option value="all">{t("attendancePage.allDepartments")}</option>
+              {uniqueDepartments.map((d) => (
+                <option key={d} value={d}>{d}</option>
+              ))}
+            </select>
+            <div className="grid grid-cols-3 gap-2 lg:flex lg:shrink-0">
+              <Button onClick={() => applyTeamFilters()} title={t("common.filter")}>
+                <Filter className="w-4 h-4" />
                 {t("common.filter")}
-              </Button>
-              <Button
-                variant="default"
-                onClick={handleTeamAttendanceExportPdf}
-                className="gradient-primary text-primary-foreground w-full"
-                title={t("attendancePage.exportTeamPdfTitle")}
-              >
-                <FileDown className="w-4 h-4 mr-2" />
-                {t("attendancePage.exportPdf")}
               </Button>
               <Button
                 variant="ghost"
@@ -1455,87 +1427,34 @@ const Attendance = () => {
                   setAppliedTeamEndDate(new Date());
                   setSelectedDate(new Date());
                 }}
-                className="w-full"
                 title={t("attendancePage.clearFilters")}
               >
                 {t("common.clear")}
               </Button>
+              <Button
+                variant="outline"
+                onClick={handleTeamAttendanceExportPdf}
+                title={t("attendancePage.exportTeamPdfTitle")}
+              >
+                <FileDown className="w-4 h-4" />
+                {t("attendancePage.exportPdf")}
+              </Button>
             </div>
           </motion.div>
 
-
-          {/* Team Stats Cards */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
-          >
-            {Object.entries(statusConfig).map(([key, config], index) => {
-              const StatusIcon = config.icon;
-              const isPrimary = key === "present";
-              const isSelected = selectedStatusFilter === key;
-              const count = teamStats[key as keyof typeof teamStats];
-              return (
-                <motion.button
-                  key={key}
-                  type="button"
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.1 + index * 0.05 }}
-                  whileHover={{ scale: 1.02, y: -2 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => {
-                    if (selectedStatusFilter === key) {
-                      setSelectedStatusFilter(null);
-                    } else {
-                      setSelectedStatusFilter(key);
-                    }
-                  }}
-                  className={cn(
-                    "bg-gradient-to-br rounded-xl p-4 sm:p-5 shadow-lg border-2 transition-all duration-300 text-left cursor-pointer",
-                    isSelected
-                      ? "ring-2 ring-primary ring-offset-2"
-                      : "",
-                    isPrimary 
-                      ? "from-success/20 to-success/5 border-success/30 hover:border-success/50"
-                      : "from-card to-card/50 border-border/50 hover:border-border"
-                  )}
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">
-                        {config.label}
-                      </p>
-                      <p className={cn(
-                        "text-2xl sm:text-3xl font-bold",
-                        isPrimary ? "text-success" : "text-foreground"
-                      )}>
-                        {count}
-                      </p>
-                    </div>
-                    <div className={cn(
-                      "p-3 rounded-xl shadow-sm",
-                      config.color
-                    )}>
-                      <StatusIcon className="w-5 h-5" />
-                    </div>
-                  </div>
-                </motion.button>
-              );
-            })}
-          </motion.div>
+          {/* Team Stats */}
+          {renderStatStrip(teamStats as any)}
 
           {/* Team Attendance Table */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 overflow-hidden backdrop-blur-sm"
+            className="surface overflow-hidden"
           >
-            <div className="p-4 sm:p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="surface-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <h3 className="text-lg font-bold text-foreground">{t("attendancePage.allAttendance")}</h3>
+                <h3 className="text-base font-semibold text-foreground">{t("attendancePage.allAttendance")}</h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   {t("attendancePage.employeesRecorded", { count: attendanceData.length })}
                   {isManagerOrAdmin && !isAdmin && subordinates.length > 0 && (
@@ -1635,15 +1554,15 @@ const Attendance = () => {
                       <div className="grid grid-cols-3 gap-2 text-xs">
                         <div>
                           <p className="text-muted-foreground">{t("attendancePage.clockIn")}</p>
-                          <p className="font-mono font-medium">{isValidDate(record.clock_in) ? formatTime(record.clock_in) : "-"}</p>
+                          <p className="tabular-nums font-medium">{isValidDate(record.clock_in) ? formatTime(record.clock_in) : "-"}</p>
                         </div>
                         <div>
                           <p className="text-muted-foreground">{t("attendancePage.clockOut")}</p>
-                          <p className="font-mono font-medium">{isValidDate(record.clock_out) ? formatTime(record.clock_out) : "-"}</p>
+                          <p className="tabular-nums font-medium">{isValidDate(record.clock_out) ? formatTime(record.clock_out) : "-"}</p>
                         </div>
                         <div>
                           <p className="text-muted-foreground">{t("attendancePage.hours")}</p>
-                          <p className="font-mono font-semibold text-primary">{formatHoursForRecord(record)}</p>
+                          <p className="tabular-nums font-semibold text-primary">{formatHoursForRecord(record)}</p>
                         </div>
                       </div>
 
@@ -1671,10 +1590,10 @@ const Attendance = () => {
             <Table className="table-fixed min-w-[1100px]">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="w-[11%]">{t("attendancePage.date")}</TableHead>
-                  <TableHead className="w-[18%]">{t("common.employee")}</TableHead>
-                  <TableHead className="w-[12%]">{t("attendancePage.department")}</TableHead>
-                  <TableHead className="w-[12%]">{t("attendancePage.shift")}</TableHead>
+                  <TableHead className="w-[10%]">{t("attendancePage.date")}</TableHead>
+                  <TableHead className="w-[19%]">{t("common.employee")}</TableHead>
+                  <TableHead className="w-[10%]">{t("attendancePage.department")}</TableHead>
+                  <TableHead className="w-[15%]">{t("attendancePage.shift")}</TableHead>
                   <TableHead className="w-[10%]">{t("attendancePage.clockIn")}</TableHead>
                   <TableHead className="w-[10%]">{t("attendancePage.clockOut")}</TableHead>
                   <TableHead className="w-[9%]">{t("attendancePage.hours")}</TableHead>
@@ -1758,7 +1677,7 @@ const Attendance = () => {
                         key={record.id}
                         initial={{ opacity: 0, x: -10 }}
                         animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.3 + index * 0.05 }}
+                        transition={{ delay: Math.min(index, 10) * 0.02 }}
                         className="hover:bg-muted/50 transition-colors cursor-pointer"
                       >
                         <TableCell className="text-muted-foreground whitespace-nowrap text-sm">
@@ -1794,25 +1713,30 @@ const Attendance = () => {
                     <TableCell className="text-muted-foreground max-w-[160px] truncate overflow-hidden">
                       <span className="block truncate whitespace-nowrap">{employeeDepartment}</span>
                         </TableCell>
-                        <TableCell className="text-muted-foreground truncate text-sm" title={formatShiftLabel(record)}>
-                          {formatShiftLabel(record)}
+                        <TableCell className="truncate text-sm" title={formatShiftLabel(record)}>
+                          {record.shift_name?.trim() || (!record.shift_start_time ? "-" : null)}
+                          {record.shift_start_time && record.shift_end_time && (
+                            <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">
+                              {formatTimeShort(record.shift_start_time)}–{formatTimeShort(record.shift_end_time)}
+                            </span>
+                          )}
                         </TableCell>
                         <TableCell>
                           {isValidDate(record.clock_in) ? (
-                            <span className="font-mono truncate inline-block max-w-[96px] align-middle">{formatTime(record.clock_in)}</span>
+                            <span className="tabular-nums truncate inline-block max-w-[96px] align-middle">{formatTime(record.clock_in)}</span>
                           ) : (
                             <span className="text-muted-foreground truncate inline-block max-w-[96px] align-middle">-</span>
                           )}
                         </TableCell>
                         <TableCell>
                           {isValidDate(record.clock_out) ? (
-                            <span className="font-mono truncate inline-block max-w-[96px] align-middle">{formatTime(record.clock_out)}</span>
+                            <span className="tabular-nums truncate inline-block max-w-[96px] align-middle">{formatTime(record.clock_out)}</span>
                           ) : (
                             <span className="text-muted-foreground truncate inline-block max-w-[96px] align-middle">-</span>
                           )}
                         </TableCell>
                         <TableCell className="font-medium">
-                          <span className="font-mono text-primary font-semibold truncate inline-block max-w-[96px] whitespace-nowrap align-middle">
+                          <span className="tabular-nums text-primary font-semibold truncate inline-block max-w-[96px] whitespace-nowrap align-middle">
                             {formatHoursForRecord(record)}
                           </span>
                         </TableCell>

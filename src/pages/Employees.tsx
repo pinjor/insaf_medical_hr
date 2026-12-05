@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Plus, Filter, MoreHorizontal, Mail, Phone, MapPin, Loader2, Edit, Calendar, Trash2, List, Grid3x3, User, ArrowUpDown, ChevronLeft, ChevronRight, Mic, MicOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -219,8 +220,8 @@ const Employees = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("employeesPage.title")}</h1>
-          <p className="text-muted-foreground mt-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("employeesPage.title")}</h1>
+          <p className="text-sm text-muted-foreground mt-1">
             {t("employeesPage.subtitle")}
           </p>
         </div>
@@ -241,25 +242,22 @@ const Employees = () => {
         className="flex flex-col gap-4 mb-6"
       >
         {/* Search Bar + Voice (Admin) */}
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none z-10" />
-          <Input
-            placeholder={t("employeesPage.searchPlaceholder")}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className={isAdmin && hasSpeech ? "pl-10 pr-12" : "pl-10"}
-          />
-          {isAdmin && hasSpeech && (
-            <button
-              type="button"
-              onClick={toggleVoice}
-              aria-label={isListening ? t("common.voiceSearchStop") : t("common.voiceSearchStart")}
-              className={`absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-md border flex items-center justify-center transition-colors ${isListening ? "bg-destructive text-destructive-foreground border-destructive" : "bg-muted/40 text-foreground border-border hover:bg-muted"}`}
-            >
-              {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            </button>
-          )}
-        </div>
+        <SearchInput
+          className="flex-1 max-w-md"
+          placeholder={t("employeesPage.searchPlaceholder")}
+          value={searchQuery}
+          onChange={setSearchQuery}
+          onSearch={setSearchQuery}
+          voice={
+            isAdmin && hasSpeech
+              ? {
+                  listening: isListening,
+                  onToggle: toggleVoice,
+                  title: isListening ? t("common.voiceSearchStop") : t("common.voiceSearchStart"),
+                }
+              : undefined
+          }
+        />
 
         {/* Filter Controls */}
         <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
@@ -550,7 +548,7 @@ const Employees = () => {
           </AnimatePresence>
         </div>
       ) : (
-        <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50 overflow-hidden">
+        <div className="surface overflow-hidden">
           <div className="divide-y divide-border">
             <AnimatePresence mode="popLayout">
               {paginatedEmployees.map((employee, index) => {

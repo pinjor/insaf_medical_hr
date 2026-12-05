@@ -346,8 +346,8 @@ const Expenses = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("expensesPage.title")}</h1>
-          <p className="text-muted-foreground mt-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("expensesPage.title")}</h1>
+          <p className="text-sm text-muted-foreground mt-1">
             {t("expensesPage.subtitle")}
           </p>
         </div>
@@ -496,7 +496,7 @@ const Expenses = () => {
             </motion.div>
           )}
 
-          <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50">
+          <div className="surface">
             <div className="p-4 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-foreground">
@@ -760,7 +760,7 @@ const Expenses = () => {
 
         {/* My Expenses Tab */}
         <TabsContent value="my" className="space-y-4">
-          <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50">
+          <div className="surface">
             <div className="p-4 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-foreground">{t("expensesPage.myExpenseClaimsHeading")}</h3>
@@ -934,7 +934,7 @@ const Expenses = () => {
 
         {/* Categories Tab */}
         <TabsContent value="categories" className="space-y-4">
-          <div className="bg-gradient-to-br from-card via-card to-card/50 rounded-xl shadow-lg border-2 border-border/50 p-6">
+          <div className="surface p-6">
             <h3 className="text-lg font-bold text-foreground mb-6 flex items-center gap-2">
               <FolderOpen className="w-5 h-5 text-primary" />
               {t("expensesPage.categoriesTitle")}

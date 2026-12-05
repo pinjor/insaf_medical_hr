@@ -7,67 +7,68 @@
 
 @layer base {
   :root {
-    /* Treal Workforce Suite - Corporate Blue Theme */
-    --background: 210 20% 98%;
-    --foreground: 222 47% 11%;
+    /* Insaf HR - refined "Royal & Teal" premium theme */
+    --background: 220 33% 98%;
+    --foreground: 224 40% 12%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 224 40% 12%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 224 40% 12%;
 
-    --primary: 217 91% 35%;
-    --primary-foreground: 210 40% 98%;
+    --primary: 224 70% 40%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 180 55% 40%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 174 64% 32%;
+    --secondary-foreground: 0 0% 100%;
 
-    --muted: 210 20% 94%;
-    --muted-foreground: 215 16% 47%;
+    --muted: 220 24% 95%;
+    --muted-foreground: 220 12% 46%;
 
-    --accent: 180 55% 45%;
-    --accent-foreground: 210 40% 98%;
+    /* Accent = soft brand tint used for hovers and selected states */
+    --accent: 224 80% 96%;
+    --accent-foreground: 224 70% 34%;
 
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
 
-    --success: 142 71% 45%;
-    --success-foreground: 210 40% 98%;
+    --success: 152 62% 36%;
+    --success-foreground: 0 0% 100%;
 
-    --warning: 38 92% 50%;
-    --warning-foreground: 222 47% 11%;
+    --warning: 35 92% 46%;
+    --warning-foreground: 224 40% 12%;
 
-    --info: 199 89% 48%;
-    --info-foreground: 210 40% 98%;
+    --info: 199 84% 42%;
+    --info-foreground: 0 0% 100%;
 
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 217 91% 35%;
+    --border: 220 20% 90%;
+    --input: 220 20% 88%;
+    --ring: 224 70% 40%;
 
-    --radius: 0.75rem;
+    --radius: 0.625rem;
 
     /* Sidebar */
-    --sidebar-background: 222 47% 11%;
-    --sidebar-foreground: 210 40% 90%;
-    --sidebar-primary: 180 55% 50%;
-    --sidebar-primary-foreground: 222 47% 11%;
-    --sidebar-accent: 222 40% 18%;
-    --sidebar-accent-foreground: 210 40% 90%;
-    --sidebar-border: 222 40% 20%;
-    --sidebar-ring: 180 55% 50%;
+    --sidebar-background: 224 45% 11%;
+    --sidebar-foreground: 220 30% 88%;
+    --sidebar-primary: 174 60% 48%;
+    --sidebar-primary-foreground: 224 45% 11%;
+    --sidebar-accent: 224 38% 18%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 224 35% 18%;
+    --sidebar-ring: 174 60% 48%;
 
     /* Custom Gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(217 91% 35%) 0%, hsl(180 55% 40%) 100%);
-    --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(210 20% 98%) 100%);
-    --gradient-hero: linear-gradient(135deg, hsl(222 47% 11%) 0%, hsl(217 91% 25%) 100%);
+    --gradient-primary: linear-gradient(135deg, hsl(224 70% 42%) 0%, hsl(214 72% 38%) 55%, hsl(190 70% 34%) 100%);
+    --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(220 33% 99%) 100%);
+    --gradient-hero: linear-gradient(135deg, hsl(224 45% 11%) 0%, hsl(224 70% 26%) 100%);
 
     /* Shadows */
-    --shadow-sm: 0 1px 2px 0 hsl(222 47% 11% / 0.05);
-    --shadow-md: 0 4px 6px -1px hsl(222 47% 11% / 0.1), 0 2px 4px -2px hsl(222 47% 11% / 0.1);
-    --shadow-lg: 0 10px 15px -3px hsl(222 47% 11% / 0.1), 0 4px 6px -4px hsl(222 47% 11% / 0.1);
-    --shadow-xl: 0 20px 25px -5px hsl(222 47% 11% / 0.1), 0 8px 10px -6px hsl(222 47% 11% / 0.1);
-    --shadow-glow: 0 0 20px hsl(180 55% 40% / 0.3);
+    --shadow-sm: 0 1px 2px 0 hsl(224 40% 12% / 0.05);
+    --shadow-md: 0 1px 3px 0 hsl(224 40% 12% / 0.06), 0 4px 12px -2px hsl(224 40% 12% / 0.06);
+    --shadow-lg: 0 8px 24px -6px hsl(224 40% 12% / 0.12), 0 2px 6px -2px hsl(224 40% 12% / 0.06);
+    --shadow-xl: 0 20px 25px -5px hsl(224 40% 12% / 0.1), 0 8px 10px -6px hsl(224 40% 12% / 0.1);
+    --shadow-glow: 0 4px 14px -4px hsl(224 70% 40% / 0.45);
   }
 
   .dark {
@@ -153,6 +154,16 @@
 
   .shadow-glow {
     box-shadow: var(--shadow-glow);
+  }
+
+  /* Premium surface used by page panels (tables, calendars, lists) */
+  .surface {
+    @apply rounded-xl border border-border/70 bg-card;
+    box-shadow: var(--shadow-md);
+  }
+
+  .surface-header {
+    @apply px-4 py-3 sm:px-5 border-b border-border/70 bg-muted/30;
   }
 
   .text-gradient {
