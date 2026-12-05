@@ -56,7 +56,7 @@ export const CorrectionRequestList = () => {
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 p-6 sm:p-12 text-center"
+        className="surface p-6 sm:p-10 text-center"
       >
         <Calendar className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
         <h3 className="text-lg font-semibold text-foreground mb-2">{t("attendanceCorrections.noRequests")}</h3>
@@ -72,9 +72,9 @@ export const CorrectionRequestList = () => {
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl shadow-2xl border-2 border-border/50 overflow-hidden"
+      className="surface overflow-hidden"
     >
-      <div className="p-4 sm:p-6 border-b border-border/50 bg-gradient-to-r from-primary/5 to-transparent">
+      <div className="surface-header">
         <h3 className="text-lg font-bold text-foreground">{t("attendanceCorrections.myRequests")}</h3>
         <p className="text-sm text-muted-foreground mt-1">
           {t("attendanceCorrections.requestsFound", { count: requests.length })}

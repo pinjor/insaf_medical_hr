@@ -20,6 +20,7 @@ import { employeeService } from "@/services/employees";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
+import { ShiftChip, ShiftTemplateChip } from "@/components/shifts/ShiftVisuals";
 
 // Mock templates for fallback
 const mockShiftTemplates = [
@@ -137,6 +138,7 @@ const Shifts = () => {
   const [editingShift, setEditingShift] = useState<{ id: string; templateId: string } | null>(null);
   const [nextTemplateId, setNextTemplateId] = useState<string>("");
   const [activeTab, setActiveTab] = useState("my-shifts");
+  const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
   const navigate = useNavigate();
   const { section } = useParams();
   
@@ -317,6 +319,228 @@ const Shifts = () => {
     });
   }, [shifts, templateMap, employeeMap, calendarDays]);
 
+  const openEditShift = (shift: { id: string; templateId: string }) => {
+    setEditingShift({ id: shift.id, templateId: shift.templateId });
+    setNextTemplateId(shift.templateId);
+    setEditShiftOpen(true);
+  };
+
+  const askDeleteShift = (shiftId: string) =>
+    confirm(
+      t("common.confirmDelete"),
+      async () => deleteShift.mutateAsync(shiftId),
+      { title: t("common.delete"), confirmText: t("common.delete"), type: "delete" }
+    );
+
+  const toggleDayExpanded = (key: string) =>
+    setExpandedDays((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  const renderTemplates = (editable: boolean) => (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-2.5"
+    >
+      {templatesLoading ? (
+        <div className="col-span-full flex items-center justify-center py-6">
+          <Loader2 className="w-5 h-5 animate-spin text-primary" />
+        </div>
+      ) : (
+        shiftTemplates.map((template) => (
+          <ShiftTemplateChip
+            key={template.id}
+            name={template.name}
+            color={template.color}
+            start={template.start_time}
+            end={template.end_time}
+            editLabel={t("common.edit")}
+            deleteLabel={t("common.delete")}
+            onEdit={
+              editable && canCreateTemplate
+                ? () => {
+                    setEditingTemplate(template);
+                    setTemplateDialogOpen(true);
+                  }
+                : undefined
+            }
+            onDelete={
+              editable && canCreateTemplate
+                ? () =>
+                    confirm(
+                      t("common.confirmDelete"),
+                      async () => deleteTemplate.mutateAsync(template.id),
+                      { title: t("common.delete"), confirmText: t("common.delete"), type: "delete" }
+                    )
+                : undefined
+            }
+          />
+        ))
+      )}
+    </motion.div>
+  );
+
+  const renderCalendar = (isTeam: boolean) => {
+    const canEdit = isTeam && canAssignShifts;
+    const loading = isTeam ? shiftsLoading : myShiftsLoading;
+    const isWeek = viewMode === "week";
+    const visibleLimit = isWeek ? 8 : 3;
+
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.05 }}
+        className="surface overflow-hidden"
+      >
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-border/70">
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigatePeriod("prev")} aria-label="Previous">
+              <ChevronLeft className="w-4 h-4" />
+            </Button>
+            <div className="flex items-center gap-2 px-1 min-w-0">
+              <CalendarIcon className="w-4 h-4 text-primary" />
+              <h3 className="text-base font-semibold text-foreground truncate">
+                {currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
+              </h3>
+            </div>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigatePeriod("next")} aria-label="Next">
+              <ChevronRight className="w-4 h-4" />
+            </Button>
+            <Button variant="outline" size="sm" className="ml-2" onClick={() => setCurrentDate(new Date())}>
+              {t("common.today", "Today")}
+            </Button>
+          </div>
+          <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5">
+            {(["week", "month"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setViewMode(mode)}
+                className={cn(
+                  "h-7 rounded-md px-3 text-xs font-semibold transition-all",
+                  viewMode === mode
+                    ? "bg-card text-primary shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {mode === "week" ? t("shiftsPage.week") : t("shiftsPage.month")}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Grid */}
+        <div className="overflow-x-auto">
+          <div className={cn("grid grid-cols-7", isWeek ? "min-w-[900px]" : "min-w-[860px]")}>
+            {weekLabels.map((dayName) => (
+              <div
+                key={dayName}
+                className="border-b border-r last:border-r-0 border-border/60 bg-muted/40 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+              >
+                {dayName}
+              </div>
+            ))}
+
+            {scheduleData.map((dayData, dayIndex) => {
+              const isCurrentMonth = dayData.isCurrentMonth !== false;
+              const dayKey = formatAppDate(dayData.fullDate);
+              const expanded = expandedDays.has(dayKey);
+              const shown = expanded ? dayData.shifts : dayData.shifts.slice(0, visibleLimit);
+              const hidden = dayData.shifts.length - shown.length;
+              return (
+                <div
+                  key={`${dayKey}-${dayIndex}`}
+                  className={cn(
+                    "group/day border-b border-r border-border/60 p-1.5 transition-colors",
+                    (dayIndex + 1) % 7 === 0 && "border-r-0",
+                    isWeek ? "min-h-[160px]" : "min-h-[104px]",
+                    dayData.isToday ? "bg-primary/[0.035]" : isCurrentMonth ? "bg-card hover:bg-muted/20" : "bg-muted/30"
+                  )}
+                >
+                  <div className="mb-1 flex items-center justify-between px-0.5">
+                    <span
+                      className={cn(
+                        "inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-semibold",
+                        dayData.isToday
+                          ? "bg-primary text-primary-foreground"
+                          : isCurrentMonth
+                          ? "text-foreground"
+                          : "text-muted-foreground/60"
+                      )}
+                    >
+                      {dayData.date}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {dayData.shifts.length > 0 && (
+                        <span className="text-[10px] font-medium text-muted-foreground">{dayData.shifts.length}</span>
+                      )}
+                      {canEdit && isCurrentMonth && (
+                        <button
+                          type="button"
+                          onClick={() => setAssignDialogOpen(true)}
+                          className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-primary/10 hover:text-primary group-hover/day:opacity-100"
+                          title={t("shiftsPage.assignShifts")}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {loading ? (
+                    <div className="flex h-10 items-center justify-center">
+                      <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                    </div>
+                  ) : dayData.shifts.length > 0 ? (
+                    <div className="space-y-1">
+                      {shown.map((shift: any, shiftIndex: number) => {
+                        const template = shift.template;
+                        if (!template) return null;
+                        const label = isTeam
+                          ? shift.employee?.full_name || template.name
+                          : template.name;
+                        return (
+                          <ShiftChip
+                            key={shift.id || shiftIndex}
+                            label={label}
+                            templateName={template.name}
+                            color={template.color}
+                            start={template.start_time}
+                            end={template.end_time}
+                            compact={!isWeek}
+                            editLabel={t("common.edit")}
+                            deleteLabel={t("common.delete")}
+                            onEdit={canEdit ? () => openEditShift(shift) : undefined}
+                            onDelete={canEdit ? () => askDeleteShift(shift.id) : undefined}
+                          />
+                        );
+                      })}
+                      {(hidden > 0 || expanded) && dayData.shifts.length > visibleLimit && (
+                        <button
+                          type="button"
+                          onClick={() => toggleDayExpanded(dayKey)}
+                          className="w-full rounded-md px-1.5 py-0.5 text-left text-[11px] font-medium text-primary hover:bg-primary/5"
+                        >
+                          {expanded ? t("common.showLess", "Show less") : `+${hidden} ${t("common.more", "more")}`}
+                        </button>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </motion.div>
+    );
+  };
+
   const navigatePeriod = (direction: "prev" | "next") => {
     const newDate = new Date(currentDate);
     if (viewMode === "week") {
@@ -337,13 +561,13 @@ const Shifts = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("shiftsPage.title")}</h1>
-          <p className="text-muted-foreground mt-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("shiftsPage.title")}</h1>
+          <p className="text-sm text-muted-foreground mt-1">
             {t("shiftsPage.subtitle")}
           </p>
         </div>
         {(canCreateTemplate || canAssignShifts) && (
-        <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+        <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
             {canCreateTemplate && (
           <Button 
             variant="outline"
@@ -384,692 +608,15 @@ const Shifts = () => {
       >
         {/* No TabsList to hide visual tabs */}
 
-        <TabsContent value="my-shifts" className="space-y-6">
-      {/* Shift Templates */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8"
-      >
-        {templatesLoading ? (
-          <div className="col-span-4 flex items-center justify-center py-8">
-            <Loader2 className="w-6 h-6 animate-spin text-primary" />
-          </div>
-        ) : (
-          shiftTemplates.map((template, index) => {
-            const formatTime = (timeStr: string) => {
-              return timeStr.slice(0, 5); // HH:MM
-            };
-            
-            const colorClass = template.color || "bg-primary";
-            const isPrimary = colorClass.includes("primary");
-            const isSecondary = colorClass.includes("secondary");
-            const isWarning = colorClass.includes("warning");
-            const isInfo = colorClass.includes("info");
-            
-            return (
-              <motion.div
-                key={template.id}
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.1 + index * 0.05 }}
-                whileHover={{ scale: 1.05, y: -2 }}
-                className={cn(
-                  "bg-gradient-to-br rounded-xl p-5 shadow-lg border-2 cursor-pointer group transition-all duration-300",
-                  isPrimary && "from-primary/20 to-primary/5 border-primary/30 hover:border-primary/50",
-                  isSecondary && "from-secondary/20 to-secondary/5 border-secondary/30 hover:border-secondary/50",
-                  isWarning && "from-warning/20 to-warning/5 border-warning/30 hover:border-warning/50",
-                  isInfo && "from-info/20 to-info/5 border-info/30 hover:border-info/50",
-                  !isPrimary && !isSecondary && !isWarning && !isInfo && "from-card to-card border-border/50"
-                )}
-              >
-                <div className="flex items-start gap-3">
-                  <div className={cn(
-                    "w-4 h-4 rounded-full mt-1 shadow-sm",
-                    template.color || "bg-primary"
-                  )} />
-                  <div className="flex-1">
-                    <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors mb-1">
-                      {template.name}
-                    </h3>
-                    <div className="flex items-center gap-2 text-sm">
-                      <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                      <span className="text-muted-foreground font-medium">
-                        {formatTime(template.start_time)} - {formatTime(template.end_time)}
-                      </span>
-                    </div>
-                  </div>
-                  {/* Per request: no template edit/delete actions in My Shifts */}
-                </div>
-              </motion.div>
-            );
-          })
-        )}
-      </motion.div>
-
-      {/* Calendar Navigation */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-        className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl p-4 sm:p-6 shadow-2xl border-2 border-border/50 backdrop-blur-sm"
-      >
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-6 pb-4 border-b border-border/50">
-          <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-4">
-            <Button 
-              variant="ghost" 
-              size="icon"
-              onClick={() => navigatePeriod("prev")}
-              className="hover:bg-primary/10 hover:text-primary transition-colors"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </Button>
-            <div className="flex items-center gap-2 min-w-0">
-              <CalendarIcon className="w-5 h-5 text-primary" />
-              <h3 className="text-base sm:text-xl font-bold text-foreground truncate">
-                {viewMode === "week" 
-                  ? currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })
-                  : currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
-              </h3>
-            </div>
-            <Button 
-              variant="ghost" 
-              size="icon"
-              onClick={() => navigatePeriod("next")}
-              className="hover:bg-primary/10 hover:text-primary transition-colors"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </Button>
-          </div>
-          <div className="flex gap-2 self-start lg:self-auto">
-            <Button 
-              variant={viewMode === "week" ? "default" : "outline"} 
-              size="sm"
-              onClick={() => setViewMode("week")}
-              className={viewMode === "week" ? "gradient-primary text-primary-foreground shadow-glow" : ""}
-            >
-              {t("shiftsPage.week")}
-            </Button>
-            <Button 
-              variant={viewMode === "month" ? "default" : "outline"} 
-              size="sm"
-              onClick={() => setViewMode("month")}
-              className={viewMode === "month" ? "gradient-primary text-primary-foreground shadow-glow" : ""}
-            >
-              {t("shiftsPage.month")}
-            </Button>
-          </div>
-        </div>
-
-        {/* Calendar Grid */}
-        <div className={cn(viewMode === "month" && "overflow-x-auto pb-2")}>
-          <div className={cn(
-            "grid gap-3",
-            viewMode === "week"
-              ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-7"
-              : "grid-cols-7 min-w-[860px] sm:min-w-[980px]"
-          )}>
-          {/* Day Headers - Only show once */}
-          {viewMode === "week" ? (
-            // Week view: Show day headers
-            weekLabels.map((dayName, index) => (
-              <motion.div
-                key={dayName}
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 + index * 0.05 }}
-                className="hidden lg:block text-center p-3 rounded-xl font-semibold transition-all duration-300 bg-muted/40 border border-border/30"
-              >
-                <p className="text-xs font-medium opacity-80 mb-1">{dayName}</p>
-              </motion.div>
-            ))
-          ) : (
-            // Month view: Show day headers
-            weekLabels.map((dayName, index) => (
-              <motion.div
-                key={dayName}
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 + index * 0.05 }}
-                className="text-center p-2 rounded-xl font-semibold transition-all duration-300 bg-muted/40 border border-border/30"
-              >
-                <p className="text-sm font-medium">{dayName}</p>
-              </motion.div>
-            ))
-          )}
-
-          {/* Shift Slots */}
-          {scheduleData.map((dayData, dayIndex) => {
-            const isCurrentMonth = dayData.isCurrentMonth !== false;
-            return (
-              <motion.div
-                key={`${dayData.fullDate.toISOString()}-${dayIndex}`}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 + (dayIndex % 7) * 0.01 }}
-                className={cn(
-                  "rounded-xl transition-all duration-300 border",
-                  viewMode === "week" 
-                    ? "space-y-2 min-h-[120px] sm:min-h-[150px] lg:min-h-[180px] p-3"
-                    : "min-h-[120px] p-2",
-                  dayData.isToday 
-                    ? "bg-primary/5 border-2 border-primary/20" 
-                    : isCurrentMonth
-                    ? "bg-muted/20 border-border/20 hover:border-border/40"
-                    : "bg-muted/5 border-border/10 opacity-50"
-                )}
-              >
-                {/* Date number */}
-                <div className={cn(
-                  "mb-2",
-                  viewMode === "month" && "flex items-center justify-between"
-                )}>
-                  {viewMode === "week" && (
-                    <p className="text-xs font-medium text-muted-foreground lg:hidden mb-1">
-                      {dayData.day}
-                    </p>
-                  )}
-                  <p className={cn(
-                    viewMode === "week" ? "text-xl font-bold" : "text-sm font-semibold",
-                    dayData.isToday ? "text-primary" : isCurrentMonth ? "text-foreground" : "text-muted-foreground"
-                  )}>
-                    {dayData.date}
-                  </p>
-                </div>
-
-                {(activeTab === "my-shifts" ? myShiftsLoading : shiftsLoading) ? (
-                  <div className="h-full flex items-center justify-center">
-                    <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                  </div>
-                ) : dayData.shifts.length > 0 ? (
-                  <div className={cn("space-y-1", viewMode === "month" && "overflow-y-auto max-h-[90px]")}>
-                    {dayData.shifts.slice(0, viewMode === "month" ? 3 : undefined).map((shift, shiftIndex) => {
-                      const template = shift.template;
-                      const employee = shift.employee;
-                      if (!template) return null;
-                      
-                      const colorClass = template.color || "bg-primary";
-                      const isPrimary = colorClass.includes("primary");
-                      const isSecondary = colorClass.includes("secondary");
-                      const isWarning = colorClass.includes("warning");
-                      const isInfo = colorClass.includes("info");
-                      
-                      return (
-                        <motion.div
-                          key={shift.id || shiftIndex}
-                          whileHover={{ scale: 1.02, y: -1 }}
-                          className={cn(
-                            "rounded-lg cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md border text-xs",
-                            viewMode === "month" ? "p-1.5" : "p-3",
-                            isPrimary && "bg-gradient-to-br from-primary/90 to-primary border-primary/30 hover:border-primary text-primary-foreground",
-                            isSecondary && "bg-gradient-to-br from-secondary/90 to-secondary border-secondary/30 hover:border-secondary text-secondary-foreground",
-                            isWarning && "bg-gradient-to-br from-warning/90 to-warning border-warning/30 hover:border-warning text-warning-foreground",
-                            isInfo && "bg-gradient-to-br from-info/90 to-info border-info/30 hover:border-info text-info-foreground",
-                            !isPrimary && !isSecondary && !isWarning && !isInfo && "bg-gradient-to-br from-primary/90 to-primary border-primary/30 text-primary-foreground"
-                          )}
-                        >
-                          {viewMode === "month" ? (
-                            <div className="space-y-0.5">
-                              <p className="font-semibold text-[10px] truncate">{template.name}</p>
-                              {employee && (
-                                <p className="text-[9px] opacity-90 truncate">{employee.full_name}</p>
-                              )}
-                              <div className="flex items-center gap-1 text-[9px] opacity-90">
-                                <Clock className="w-2.5 h-2.5" />
-                                <span>{template.start_time?.slice(0, 5)} - {template.end_time?.slice(0, 5)}</span>
-                              </div>
-                            </div>
-                          ) : (
-                            <>
-                              <div className="flex items-start justify-between gap-2 mb-2">
-                                <div className="flex-1 min-w-0">
-                                  <p className="font-semibold text-sm truncate">{template.name}</p>
-                                  {employee && (
-                                    <div className="flex items-center gap-1 mt-1">
-                                      <Users className="w-3 h-3 opacity-80" />
-                                      <span className="text-xs opacity-90 truncate">
-                                        {employee.full_name}
-                                      </span>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1.5 text-xs opacity-90">
-                                <Clock className="w-3.5 h-3.5" />
-                                <span className="font-medium">
-                                  {template.start_time?.slice(0, 5)} - {template.end_time?.slice(0, 5)}
-                                </span>
-                              </div>
-                            </>
-                          )}
-                        </motion.div>
-                      );
-                    })}
-                    {viewMode === "month" && dayData.shifts.length > 3 && (
-                      <p className="text-[10px] text-muted-foreground mt-1">
-                        +{dayData.shifts.length - 3} more
-                      </p>
-                    )}
-                  </div>
-                ) : isCurrentMonth ? (
-                  <motion.div 
-                    className="h-full flex flex-col items-center justify-center border-2 border-dashed border-border/40 rounded-lg hover:border-primary/40 hover:bg-primary/5 transition-all duration-300 group"
-                  >
-                    <span className="text-xs text-muted-foreground">{t("shiftsPage.noShifts")}</span>
-                  </motion.div>
-                ) : null}
-              </motion.div>
-            );
-          })}
-          </div>
-        </div>
-      </motion.div>
+        <TabsContent value="my-shifts" className="space-y-5 mt-0">
+          {renderTemplates(false)}
+          {renderCalendar(false)}
         </TabsContent>
 
-        {/* Team Shifts Tab - Only show if user has subordinates or is admin */}
         {shouldShowTeamShifts && (
-          <TabsContent value="team-shifts" className="space-y-6">
-        {/* Shift Templates - Show in Team Shifts tab */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8"
-        >
-          {templatesLoading ? (
-            <div className="col-span-4 flex items-center justify-center py-8">
-              <Loader2 className="w-6 h-6 animate-spin text-primary" />
-            </div>
-          ) : (
-            shiftTemplates.map((template, index) => {
-              const formatTime = (timeStr: string) => {
-                return timeStr.slice(0, 5); // HH:MM
-              };
-              
-              const colorClass = template.color || "bg-primary";
-              const isPrimary = colorClass.includes("primary");
-              const isSecondary = colorClass.includes("secondary");
-              const isWarning = colorClass.includes("warning");
-              const isInfo = colorClass.includes("info");
-              
-              return (
-                <motion.div
-                  key={template.id}
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.1 + index * 0.05 }}
-                  whileHover={{ scale: 1.05, y: -2 }}
-                  className={cn(
-                    "bg-gradient-to-br rounded-xl p-5 shadow-lg border-2 cursor-pointer group transition-all duration-300",
-                    isPrimary && "from-primary/20 to-primary/5 border-primary/30 hover:border-primary/50",
-                    isSecondary && "from-secondary/20 to-secondary/5 border-secondary/30 hover:border-secondary/50",
-                    isWarning && "from-warning/20 to-warning/5 border-warning/30 hover:border-warning/50",
-                    isInfo && "from-info/20 to-info/5 border-info/30 hover:border-info/50",
-                    !isPrimary && !isSecondary && !isWarning && !isInfo && "from-card to-card border-border/50"
-                  )}
-                >
-                  <div className="flex items-start gap-3">
-                    <div className={cn(
-                      "w-4 h-4 rounded-full mt-1 shadow-sm",
-                      template.color || "bg-primary"
-                    )} />
-                    <div className="flex-1">
-                      <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors mb-1">
-                        {template.name}
-                      </h3>
-                      <div className="flex items-center gap-2 text-sm">
-                        <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                        <span className="text-muted-foreground font-medium">
-                          {formatTime(template.start_time)} - {formatTime(template.end_time)}
-                        </span>
-                      </div>
-                    </div>
-                    {canCreateTemplate && (
-                      <div className="flex items-center gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingTemplate(template);
-                            setTemplateDialogOpen(true);
-                          }}
-                          title={t("common.edit")}
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            confirm(
-                              t("common.confirmDelete"),
-                              async () => deleteTemplate.mutateAsync(template.id),
-                              { title: t("common.delete"), confirmText: t("common.delete"), type: "delete" }
-                            );
-                          }}
-                          title={t("common.delete")}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
-              );
-            })
-          )}
-        </motion.div>
-
-        {/* Calendar Navigation */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="bg-gradient-to-br from-card via-card to-card/50 rounded-2xl p-4 sm:p-6 shadow-2xl border-2 border-border/50 backdrop-blur-sm"
-        >
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-6 pb-4 border-b border-border/50">
-            <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-4">
-              <Button 
-                variant="ghost" 
-                size="icon"
-                onClick={() => navigatePeriod("prev")}
-                className="hover:bg-primary/10 hover:text-primary transition-colors"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </Button>
-              <div className="flex items-center gap-2 min-w-0">
-                <CalendarIcon className="w-5 h-5 text-primary" />
-                <h3 className="text-base sm:text-xl font-bold text-foreground truncate">
-                  {viewMode === "week" 
-                    ? currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })
-                    : currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
-                </h3>
-              </div>
-              <Button 
-                variant="ghost" 
-                size="icon"
-                onClick={() => navigatePeriod("next")}
-                className="hover:bg-primary/10 hover:text-primary transition-colors"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </Button>
-            </div>
-            <div className="flex gap-2 self-start lg:self-auto">
-              <Button 
-                variant={viewMode === "week" ? "default" : "outline"} 
-                size="sm"
-                onClick={() => setViewMode("week")}
-                className={viewMode === "week" ? "gradient-primary text-primary-foreground shadow-glow" : ""}
-              >
-                {t("shiftsPage.week")}
-              </Button>
-              <Button 
-                variant={viewMode === "month" ? "default" : "outline"} 
-                size="sm"
-                onClick={() => setViewMode("month")}
-                className={viewMode === "month" ? "gradient-primary text-primary-foreground shadow-glow" : ""}
-              >
-                {t("shiftsPage.month")}
-              </Button>
-            </div>
-          </div>
-
-          {/* Calendar Grid */}
-          <div className={cn(viewMode === "month" && "overflow-x-auto pb-2")}>
-            <div className={cn(
-              "grid gap-3",
-              viewMode === "week"
-                ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-7"
-                : "grid-cols-7 min-w-[860px] sm:min-w-[980px]"
-            )}>
-            {/* Day Headers */}
-            {viewMode === "week" ? (
-              weekLabels.map((dayName, index) => (
-                <motion.div
-                  key={dayName}
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.3 + index * 0.05 }}
-                  className="hidden lg:block text-center p-3 rounded-xl font-semibold transition-all duration-300 bg-muted/40 border border-border/30"
-                >
-                  <p className="text-xs font-medium opacity-80 mb-1">{dayName}</p>
-                </motion.div>
-              ))
-            ) : (
-              weekLabels.map((dayName, index) => (
-                <motion.div
-                  key={dayName}
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.3 + index * 0.05 }}
-                  className="text-center p-2 rounded-xl font-semibold transition-all duration-300 bg-muted/40 border border-border/30"
-                >
-                  <p className="text-sm font-medium">{dayName}</p>
-                </motion.div>
-              ))
-            )}
-
-            {/* Shift Slots */}
-            {scheduleData.map((dayData, dayIndex) => {
-              const isCurrentMonth = dayData.isCurrentMonth !== false;
-              return (
-                <motion.div
-                  key={`${dayData.fullDate.toISOString()}-${dayIndex}`}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.4 + (dayIndex % 7) * 0.01 }}
-                  className={cn(
-                    "rounded-xl transition-all duration-300 border",
-                    viewMode === "week" 
-                      ? "space-y-2 min-h-[120px] sm:min-h-[150px] lg:min-h-[180px] p-3"
-                      : "min-h-[120px] p-2",
-                    dayData.isToday 
-                      ? "bg-primary/5 border-2 border-primary/20" 
-                      : isCurrentMonth
-                      ? "bg-muted/20 border-border/20 hover:border-border/40"
-                      : "bg-muted/5 border-border/10 opacity-50"
-                  )}
-                >
-                  {/* Date number */}
-                  <div className={cn(
-                    "mb-2",
-                    viewMode === "month" && "flex items-center justify-between"
-                  )}>
-                    {viewMode === "week" && (
-                      <p className="text-xs font-medium text-muted-foreground lg:hidden mb-1">
-                        {dayData.day}
-                      </p>
-                    )}
-                    <p className={cn(
-                      viewMode === "week" ? "text-xl font-bold" : "text-sm font-semibold",
-                      dayData.isToday ? "text-primary" : isCurrentMonth ? "text-foreground" : "text-muted-foreground"
-                    )}>
-                      {dayData.date}
-                    </p>
-                  </div>
-
-                  {(activeTab === "my-shifts" ? myShiftsLoading : shiftsLoading) ? (
-                    <div className="h-full flex items-center justify-center">
-                      <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                    </div>
-                  ) : dayData.shifts.length > 0 ? (
-                    <div className={cn("space-y-1", viewMode === "month" && "overflow-y-auto max-h-[90px]")}>
-                      {dayData.shifts.slice(0, viewMode === "month" ? 3 : undefined).map((shift, shiftIndex) => {
-                        const template = shift.template;
-                        const employee = shift.employee;
-                        if (!template) return null;
-                        
-                        const colorClass = template.color || "bg-primary";
-                        const isPrimary = colorClass.includes("primary");
-                        const isSecondary = colorClass.includes("secondary");
-                        const isWarning = colorClass.includes("warning");
-                        const isInfo = colorClass.includes("info");
-                        
-                        return (
-                          <motion.div
-                            key={shift.id || shiftIndex}
-                            whileHover={{ scale: 1.02, y: -1 }}
-                            className={cn(
-                              "rounded-lg cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md border text-xs",
-                              viewMode === "month" ? "p-1.5" : "p-3",
-                              isPrimary && "bg-gradient-to-br from-primary/90 to-primary border-primary/30 hover:border-primary text-primary-foreground",
-                              isSecondary && "bg-gradient-to-br from-secondary/90 to-secondary border-secondary/30 hover:border-secondary text-secondary-foreground",
-                              isWarning && "bg-gradient-to-br from-warning/90 to-warning border-warning/30 hover:border-warning text-warning-foreground",
-                              isInfo && "bg-gradient-to-br from-info/90 to-info border-info/30 hover:border-info text-info-foreground",
-                              !isPrimary && !isSecondary && !isWarning && !isInfo && "bg-gradient-to-br from-primary/90 to-primary border-primary/30 text-primary-foreground"
-                            )}
-                          >
-                            {viewMode === "month" ? (
-                              <div className="space-y-0.5">
-                                <p className="font-semibold text-[10px] truncate">{template.name}</p>
-                                {employee && (
-                                  <p className="text-[9px] opacity-90 truncate">{employee.full_name}</p>
-                                )}
-                                <div className="flex items-center gap-1 text-[9px] opacity-90">
-                                  <Clock className="w-2.5 h-2.5" />
-                                  <span>{template.start_time?.slice(0, 5)} - {template.end_time?.slice(0, 5)}</span>
-                                </div>
-                                {activeTab === "team-shifts" && canAssignShifts && (
-                                  <div className="flex items-center gap-1 pt-1">
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-5 w-5 text-primary-foreground/90 hover:bg-white/10"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setEditingShift({ id: shift.id, templateId: shift.templateId });
-                                        setNextTemplateId(shift.templateId);
-                                        setEditShiftOpen(true);
-                                      }}
-                                      title={t("common.edit")}
-                                    >
-                                      <Pencil className="w-3 h-3" />
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-5 w-5 text-primary-foreground/90 hover:bg-white/10"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        confirm(
-                                          t("common.confirmDelete"),
-                                          async () => deleteShift.mutateAsync(shift.id),
-                                          { title: t("common.delete"), confirmText: t("common.delete"), type: "delete" }
-                                        );
-                                      }}
-                                      title={t("common.delete")}
-                                    >
-                                      <Trash2 className="w-3 h-3" />
-                                    </Button>
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <>
-                                <div className="flex items-start justify-between gap-2 mb-2">
-                                  <div className="flex-1 min-w-0">
-                                    <p className="font-semibold text-sm truncate">{template.name}</p>
-                                    {employee && (
-                                      <div className="flex items-center gap-1 mt-1">
-                                        <Users className="w-3 h-3 opacity-80" />
-                                        <span className="text-xs opacity-90 truncate">
-                                          {employee.full_name}
-                                        </span>
-                                      </div>
-                                    )}
-                                  </div>
-                                {activeTab === "team-shifts" && canAssignShifts && (
-                                  <div className="flex items-center gap-1">
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-6 w-6 text-primary-foreground/90 hover:bg-white/10"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setEditingShift({ id: shift.id, templateId: shift.templateId });
-                                        setNextTemplateId(shift.templateId);
-                                        setEditShiftOpen(true);
-                                      }}
-                                      title={t("common.edit")}
-                                    >
-                                      <Pencil className="w-3.5 h-3.5" />
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-6 w-6 text-primary-foreground/90 hover:bg-white/10"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        confirm(
-                                          t("common.confirmDelete"),
-                                          async () => deleteShift.mutateAsync(shift.id),
-                                          { title: t("common.delete"), confirmText: t("common.delete"), type: "delete" }
-                                        );
-                                      }}
-                                      title={t("common.delete")}
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </Button>
-                                  </div>
-                                )}
-                                </div>
-                                <div className="flex items-center gap-1.5 text-xs opacity-90">
-                                  <Clock className="w-3.5 h-3.5" />
-                                  <span className="font-medium">
-                                    {template.start_time?.slice(0, 5)} - {template.end_time?.slice(0, 5)}
-                                  </span>
-                                </div>
-                              </>
-                            )}
-                          </motion.div>
-                        );
-                      })}
-                      {viewMode === "month" && dayData.shifts.length > 3 && (
-                        <p className="text-[10px] text-muted-foreground mt-1">
-                          +{dayData.shifts.length - 3} more
-                        </p>
-                      )}
-                    </div>
-                  ) : isCurrentMonth ? (
-                    <motion.div 
-                      className="h-full flex flex-col items-center justify-center border-2 border-dashed border-border/40 rounded-lg hover:border-primary/40 hover:bg-primary/5 transition-all duration-300 group cursor-pointer"
-                      whileHover={{ scale: 1.02 }}
-                      onClick={() => activeTab === "team-shifts" && canAssignShifts && setAssignDialogOpen(true)}
-                    >
-                      {activeTab === "team-shifts" && canAssignShifts ? (
-                        <>
-                    <Plus className={cn(
-                      "text-muted-foreground group-hover:text-primary transition-colors",
-                      viewMode === "month" ? "w-4 h-4" : "w-5 h-5 mb-1"
-                    )} />
-                    {viewMode === "week" && (
-                      <span className="text-xs text-muted-foreground group-hover:text-primary transition-colors">
-                        Assign
-                      </span>
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">{t("shiftsPage.noShifts")}</span>
-                    )}
-                  </motion.div>
-                ) : null}
-              </motion.div>
-            );
-          })}
-            </div>
-          </div>
-      </motion.div>
+          <TabsContent value="team-shifts" className="space-y-5 mt-0">
+            {renderTemplates(true)}
+            {renderCalendar(true)}
           </TabsContent>
         )}
       </Tabs>

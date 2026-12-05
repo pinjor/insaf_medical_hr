@@ -265,8 +265,8 @@ const Reports = () => {
         className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6"
       >
         <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("reportsPage.title")}</h1>
-          <p className="text-muted-foreground mt-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("reportsPage.title")}</h1>
+          <p className="text-sm text-muted-foreground mt-1">
             {t("reportsPage.subtitle")}
           </p>
         </div>
